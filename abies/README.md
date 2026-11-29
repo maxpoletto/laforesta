@@ -133,7 +133,11 @@ MS_OAUTH_CLIENT_ID
 MS_OAUTH_SECRET
 ```
 
-To test Ipso data uploads, also set `ABIES_IPSO_SECRET` there.
+Local Ipso reference downloads, maps and uploads require `ABIES_IPSO_SECRET`
+in `compose/.env.local`. After starting the server, open
+`http://127.0.0.1:8000/ipso/#secret=<local-secret>` once to provision the
+browser. Use the same hostname and port on subsequent visits, since browsers
+store the credential and offline data separately for each origin.
 
 Start the development server and terrain worker together with `make run-local`.
 
