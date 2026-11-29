@@ -15,6 +15,8 @@ const State = {
   mode: null,         // current IpsoModes entry
   reference: null,    // parsed reference.json
   parcelFeatures: null, // parsed parcel features for all regions
+  mapOverlays: null,   // validated display geometry with its ETag
+  mapOverlaysStale: false,
   bearerToken: '',    // non-public bearer from authenticated Abies bootstrap
   db: null,           // open IDBDatabase
   session: null,      // current session row (null until pre_session submits)
@@ -265,6 +267,7 @@ async function boot() {
   // A cached bundle makes refresh non-blocking. A newly provisioned device has
   // no cache yet, so its first online reference download remains a prerequisite.
   if (State.bearerToken) {
+    refreshMapOverlaySnapshot();
     const refresh = refreshBootResources();
     if (!State.reference) await refresh;
     else refresh.catch((e) => showToast(S.TOAST_BOOT_CACHE_ERROR(e.message)));
@@ -431,6 +434,33 @@ function validateParcelFeatures(value) {
   return value;
 }
 
+function validateMapOverlays(data) {
+  const validPosition = (p) => Array.isArray(p) && p.length >= 2 &&
+    Number.isFinite(p[0]) && Math.abs(p[0]) <= 180 &&
+    Number.isFinite(p[1]) && Math.abs(p[1]) <= 90;
+  const validLine = (line) => Array.isArray(line) && line.length >= 2 && line.every(validPosition);
+  const validPart = (part) => isObject(part) && (
+    (part.type === 'Point' && validPosition(part.coordinates)) ||
+    (part.type === 'LineString' && validLine(part.coordinates)) ||
+    (part.type === 'Polygon' && Array.isArray(part.coordinates) && part.coordinates.length > 0 &&
+      part.coordinates.every(ring => Array.isArray(ring) && ring.length >= 4 && ring.every(validPosition)))
+  );
+  const validIds = (feature) => feature?.type === 'Feature' &&
+    ipsoPositiveInt(feature.id) && ipsoPositiveInt(feature.properties?.region_id) &&
+    typeof feature.properties.name === 'string';
+  const validCollection = (collection, check) => collection?.type === 'FeatureCollection' &&
+    Array.isArray(collection.features) && collection.features.every(f => validIds(f) && check(f));
+
+  if (!validCollection(data?.roads, (f) => f.geometry?.type === 'LineString' &&
+      validPart(f.geometry) && ipsoPositiveInt(f.properties.road_type_id) &&
+      typeof f.properties.road_type === 'string' && Number.isInteger(f.properties.sort_order)) ||
+      !validCollection(data?.drawings, (f) => f.geometry?.type === 'GeometryCollection' &&
+        Array.isArray(f.geometry.geometries) && f.geometry.geometries.every(validPart))) {
+    throw new Error(S.ERROR_GEOJSON_INVALID);
+  }
+  return data;
+}
+
 async function restoreCachedBootResources() {
   const cached = await Store.getCachedBootResources(State.db);
   const errors = [];
@@ -446,6 +476,13 @@ async function restoreCachedBootResources() {
       State.parcelFeatures = validateParcelFeatures(cached.terreni);
     } catch (e) {
       errors.push(e.message);
+    }
+  }
+  if (cached.mapOverlays) {
+    try {
+      State.mapOverlays = {...cached.mapOverlays, data: validateMapOverlays(cached.mapOverlays.data)};
+    } catch (e) {
+      State.mapOverlaysStale = true;
     }
   }
   if (errors.length) throw new Error(errors.join('; '));
@@ -518,6 +555,29 @@ async function fetchParcelFeatures() {
   const gj = await r.json();
   if (!gj || !Array.isArray(gj.features)) throw new Error(S.ERROR_GEOJSON_INVALID);
   return validateParcelFeatures(gj.features);
+}
+
+async function fetchMapOverlays() {
+  const cached = State.mapOverlays;
+  const headers = bearerHeaders();
+  if (cached?.etag) headers['If-None-Match'] = cached.etag;
+  const response = await fetch('map-overlays.json', {cache: 'no-store', headers});
+  if (response.status === 304 && cached) return cached;
+  if (!response.ok) throw new Error(S.ERROR_HTTP_STATUS(response.status));
+  return {data: validateMapOverlays(await response.json()), etag: response.headers.get('ETag')};
+}
+
+async function refreshMapOverlaySnapshot() {
+  try {
+    const value = await fetchMapOverlays();
+    State.mapOverlaysStale = false;
+    if (value !== State.mapOverlays) {
+      State.mapOverlays = value;
+      await persistBootResource(Store.cacheMapOverlays, value);
+    }
+  } catch (_) {
+    State.mapOverlaysStale = true;
+  }
 }
 
 async function requestPersist() {

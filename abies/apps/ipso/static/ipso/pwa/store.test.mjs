@@ -297,11 +297,14 @@ check(
   const db = makeMetaDb();
   const reference = { reference_version: 'v1', parcels: [{ parcel_id: 7 }] };
   const terreni = [{ type: 'Feature', properties: { parcel_id: 7 } }];
+  const mapOverlays = {data: {roads: [], drawings: []}, etag: 'W/"overlays"'};
   await Store.cacheReference(db, reference);
   await Store.cacheTerreni(db, terreni);
+  await Store.cacheMapOverlays(db, mapOverlays);
   const cached = await Store.getCachedBootResources(db);
   check(same(cached.reference, reference), 'reference snapshot round-trips through meta');
   check(same(cached.terreni, terreni), 'parcel geometry snapshot round-trips through meta');
+  check(same(cached.mapOverlays, mapOverlays), 'overlay geometry and validator round-trip together');
 
   const replacement = { reference_version: 'v2', parcels: [{ parcel_id: 8 }] };
   await Store.cacheReference(db, replacement);

@@ -38,6 +38,7 @@ const STORE_META = 'meta';
 // are replaced only after app-level validation succeeds.
 const META_KEY_REFERENCE = 'boot:reference';
 const META_KEY_TERRENI = 'boot:terreni';
+const META_KEY_MAP_OVERLAYS = 'boot:map-overlays';
 const META_KEY_HISTORY_PREFIX = 'history:';
 
 // Meta-store key namespace for per-operator, per-mode "next tree number"
@@ -215,13 +216,15 @@ function req(r) {
 async function getCachedBootResources(db) {
   return tx(db, [STORE_META], 'readonly', async (t) => {
     const store = t.objectStore(STORE_META);
-    const [referenceRow, terreniRow] = await Promise.all([
+    const [referenceRow, terreniRow, overlaysRow] = await Promise.all([
       req(store.get(META_KEY_REFERENCE)),
       req(store.get(META_KEY_TERRENI)),
+      req(store.get(META_KEY_MAP_OVERLAYS)),
     ]);
     return {
       reference: referenceRow ? referenceRow.value : null,
       terreni: terreniRow ? terreniRow.value : null,
+      mapOverlays: overlaysRow ? overlaysRow.value : null,
     };
   });
 }
@@ -232,6 +235,10 @@ async function cacheReference(db, reference) {
 
 async function cacheTerreni(db, terreni) {
   await cacheBootResource(db, META_KEY_TERRENI, terreni);
+}
+
+async function cacheMapOverlays(db, overlays) {
+  await cacheBootResource(db, META_KEY_MAP_OVERLAYS, overlays);
 }
 
 async function cacheBootResource(db, key, value) {
@@ -636,7 +643,7 @@ const Store = {
   normalizeOperator, numberMetaKey,
   nextNumberAfterSave, nextNumberAfterDelete, nextSeqAfterRows, nextSeqForSession,
   openDb,
-  getCachedBootResources, cacheReference, cacheTerreni,
+  getCachedBootResources, cacheReference, cacheTerreni, cacheMapOverlays,
   historyMetaKey, getCachedHistoryDetail, cacheHistoryDetail,
   startSession, getSession, listResumableSessions, listRecoverableSessions,
   setSessionStatus, setSessionPendingUpload, freezePendingPayload,

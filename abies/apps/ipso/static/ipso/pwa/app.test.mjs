@@ -25,7 +25,7 @@ const appSource = fs.readFileSync(path.join(here, 'app.js'), 'utf8') + `\n` +
   `shouldAutoHeight, populateSpeciesOptions, validateReference, validateParcelFeatures, ` +
   `validateHistoryItem, validateHistoryDetail, formatHistoryMapRecordText, ` +
   `showScreen, wireHistory, showHistoryScreen, loadHistoryDetail, ` +
-  `restoreCachedBootResources, refreshBootResources, wireAppUpdateButton, ` +
+  `restoreCachedBootResources, refreshBootResources, fetchMapOverlays, refreshMapOverlaySnapshot, wireAppUpdateButton, ` +
   `registerServiceWorker, watchServiceWorkerUpdates, activatePendingAppUpdate, ` +
   `showResumeDiscardModal, confirmResumeDiscard, hideResumeDiscardModal, ` +
   `loadBearerToken, bearerHeaders };\n`;
@@ -806,6 +806,35 @@ const session = {
 }
 
 // Cached protected resources are validated and restored before network work.
+{
+  const { context } = makeHarness();
+  const app = context.__ipsoAppTest;
+  const collection = {type: 'FeatureCollection', features: []};
+  const cached = {
+    data: {roads: collection, drawings: collection},
+    etag: 'W/"prior"',
+  };
+  context.Store.getCachedBootResources = async () => ({reference: null, terreni: null, mapOverlays: cached});
+  await app.restoreCachedBootResources();
+  eq(app.State.mapOverlays, cached, 'cold start restores the last good map overlays');
+  app.State.bearerToken = 'map-token';
+  context.fetch = async (url, options) => {
+    eq([url, options.cache, options.headers.Authorization, options.headers['If-None-Match']],
+       ['map-overlays.json', 'no-store', 'Bearer map-token', cached.etag],
+       'map overlay refresh conditionally fetches bearer-protected data');
+    return {status: 304};
+  };
+  if (app.fetchMapOverlays) {
+    eq(await app.fetchMapOverlays(), cached, 'a 304 retains cached overlay geometry');
+  } else {
+    check(false, 'map overlay refresh supports conditional validation');
+  }
+  context.fetch = async () => ({ok: true, json: async () => ({drawings: []})});
+  await app.refreshMapOverlaySnapshot();
+  eq(app.State.mapOverlays, cached, 'invalid downloads leave the last good overlay snapshot in use');
+}
+
+// History filters, cache, and detail validation.
 {
   const { context, elements } = makeHarness();
   const app = context.__ipsoAppTest;

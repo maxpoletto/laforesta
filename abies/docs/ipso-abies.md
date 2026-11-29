@@ -134,6 +134,8 @@ selection in the mobile app.
 includes every saved cartography drawing, identified by drawing and compresa
 ID, with its name and geometry. Provisioned devices can download these drawing
 geometries. The response carries an ETag for conditional refresh.
+Ipso saves the validated overlay geometry and ETag together in IndexedDB, so
+an offline start or a failed refresh can use the last successful download.
 
 Ipso and Abies use the same vendored GeographicLib WGS84 ellipsoid for distances
 and parcel areas (`a = 6378137 m`, `f = 1 / 298.257223563`). The numerical
