@@ -137,6 +137,14 @@ geometries. The response carries an ETag for conditional refresh.
 Ipso saves the validated overlay geometry and ETag together in IndexedDB, so
 an offline start or a failed refresh can use the last successful download.
 
+The map's **Visualizza** screen controls parcel boundaries, roads by type, and
+individual drawings. Boundaries and all road types start visible. Drawings
+start hidden as a group, with every individual drawing enabled. Switches for
+roads and drawings preserve their individual choices when a group is off.
+The top eye shows or hides all drawings in the current list. **Conferma**
+saves display preferences on the device and **Annulla** discards the changes.
+Both return to the same map view while field recording continues.
+
 Ipso and Abies use the same vendored GeographicLib WGS84 ellipsoid for distances
 and parcel areas (`a = 6378137 m`, `f = 1 / 298.257223563`). The numerical
 library and `base/js/geodesy.js` are precached for offline use. Proximity and
@@ -266,6 +274,8 @@ The combined list is sorted by descending year. Marks precede surveys when the
 year is equal; labels provide the stable order within the same kind and year.
 Both structured and unstructured surveys are eligible, including inactive
 surveys, as long as they contain measurements.
+The **Cerca…** field matches the displayed label and year, ignoring case and
+accents. Returning from a history map restores the filter and scroll position.
 
 Selecting a row requests its `detail_url` with the shared bearer. The endpoint
 returns only the fields needed by the field map: common species name and

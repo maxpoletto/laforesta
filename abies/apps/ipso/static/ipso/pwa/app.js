@@ -39,6 +39,8 @@ const State = {
   sampleAreaId: null,  // selected/inferred sample-area id in sample mode
   parcelName: null,    // selected/inferred parcel name in parcel-based modes
   map: null,           // lazy orientation map controller
+  mapLayerPreferences: null,
+  mapLayerSettings: null,
   mapReturnScreen: 'screen-rec',
   mapStandalone: false,
   mapGpsStandalone: false,
@@ -221,7 +223,7 @@ async function boot() {
   document.getElementById('resume-title').textContent = S.RESUME_TITLE;
   document.getElementById('resume-body').textContent = S.RESUME_BODY;
   document.getElementById('end-title').textContent = S.END_TITLE;
-  document.getElementById('end-cancel').textContent = S.REC_CANCEL;
+  document.getElementById('end-cancel').textContent = S.CANCEL;
   document.getElementById('end-confirm').textContent = S.END_CONFIRM;
   document.getElementById('done-title').textContent = S.DONE_TITLE;
   document.getElementById('btn-new-session').textContent = S.DONE_NEW;
@@ -265,10 +267,10 @@ async function boot() {
   // A cached bundle makes refresh non-blocking. A newly provisioned device has
   // no cache yet, so its first online reference download remains a prerequisite.
   if (State.bearerToken) {
-    refreshMapOverlaySnapshot();
     const refresh = refreshBootResources();
     if (!State.reference) await refresh;
     else refresh.catch((e) => showToast(S.TOAST_BOOT_CACHE_ERROR(e.message)));
+    refreshMapOverlaySnapshot();
   } else if (State.reference) {
     showReferenceWarning(S.REFERENCE_OFFLINE_WARNING);
   }
@@ -501,7 +503,10 @@ async function refreshBootResources() {
   }
   if (parcelFeaturesResult.value) {
     await persistBootResource(Store.cacheTerreni, parcelFeaturesResult.value);
-    if (!State.session) State.parcelFeatures = parcelFeaturesResult.value;
+    if (!State.session) {
+      State.parcelFeatures = parcelFeaturesResult.value;
+      refreshMapParcels();
+    }
   }
 
   if (referenceResult.error || parcelFeaturesResult.error) {
@@ -566,15 +571,22 @@ async function fetchMapOverlays() {
 }
 
 async function refreshMapOverlaySnapshot() {
+  let changed = false;
   try {
     const value = await fetchMapOverlays();
     State.mapOverlaysStale = false;
     if (value !== State.mapOverlays) {
       State.mapOverlays = value;
+      changed = true;
       await persistBootResource(Store.cacheMapOverlays, value);
     }
   } catch (_) {
     State.mapOverlaysStale = true;
+  }
+  if (changed && State.currentScreen === 'screen-map') renderMapOverlays();
+  if (State.currentScreen === 'screen-map-layers') {
+    if (changed) State.mapLayerSettings.refresh(...mapLayerSettingsContext());
+    else State.mapLayerSettings.setStatus(mapOverlayStatus());
   }
 }
 
@@ -1187,7 +1199,7 @@ function wirePoints() {
   const el = id => document.getElementById(id);
   for (const [id, label] of [
     ['lbl-point-name', S.POINT_NAME], ['lbl-point-note', S.POINT_NOTE],
-    ['point-add', S.POINT_ADD], ['point-save', S.POINT_SAVE], ['point-cancel', S.REC_CANCEL],
+    ['point-add', S.POINT_ADD], ['point-save', S.POINT_SAVE], ['point-cancel', S.CANCEL],
   ]) el(id).textContent = label;
   el('trace-toggle').addEventListener('click', () => {
     if (State.closingSession) return;
@@ -1239,6 +1251,9 @@ function updatePointControls() {
 }
 
 function wireMap() {
+  State.mapLayerPreferences = IpsoMapLayers.load();
+  State.mapLayerSettings = IpsoMapLayers.createSettings(closeMapLayers);
+  document.getElementById('map-layers-title').textContent = S.MAP_LAYERS;
   document.getElementById('btn-rec-map').addEventListener('click', () => {
     enterMapScreen('screen-rec');
   });
@@ -1249,12 +1264,16 @@ function wireMap() {
   for (const [id, label, action] of [
     ['btn-map-position', S.MAP_POSITION, centerMapOnPosition],
     ['btn-map-frame', S.MAP_FRAME, frameMap],
+    ['btn-map-layers', S.MAP_LAYERS, openMapLayers],
   ]) {
     const button = document.getElementById(id);
     button.setAttribute('aria-label', label);
     button.title = label;
     button.addEventListener('click', action);
   }
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && State.currentScreen === 'screen-map-layers') closeMapLayers(null);
+  });
 }
 
 function enterRecording() {
@@ -2296,7 +2315,9 @@ async function enterMapScreen(returnScreen, options) {
   const standalone = !!(options && options.standalone);
   const history = !!(options && options.history);
   if (!State.session && !standalone && !history) return;
-  if (standalone && !history && (!State.parcelFeatures || !State.parcelFeatures.length)) {
+  const allOverlays = IpsoMapLayers.forRegion(State.mapOverlays?.data, null);
+  if (standalone && !history && !State.parcelFeatures?.length &&
+      !allOverlays.roads.length && !allOverlays.drawings.length) {
     showToast(S.MAP_UNAVAILABLE);
     return;
   }
@@ -2325,6 +2346,7 @@ async function enterMapScreen(returnScreen, options) {
     return;
   }
   renderMapParcels();
+  renderMapOverlays();
   renderMapSampleAreas();
   await renderMapRecords();
   renderMapPai();
@@ -2387,11 +2409,66 @@ function ensureMap() {
 
 function currentMapFeatures() {
   if (!State.parcelFeatures) return [];
-  if (State.mapStandalone || !State.session) return State.parcelFeatures;
-  const regionName = State.session.compresa;
+  const region = mapSessionRegion();
+  if (!region) return State.parcelFeatures;
   return State.parcelFeatures.filter(
-    (f) => f.properties && f.properties.layer === regionName
+    (f) => f.properties && f.properties.layer === region.name
   );
+}
+
+function mapSessionRegion() {
+  if (State.mapStandalone || !State.session) return null;
+  const id = ipsoPositiveInt(State.session[FIELD_REGION_ID]);
+  const name = State.session.compresa;
+  const region = mapRegionCatalog().find(row => id == null ? row.name === name : row.id === id);
+  return region || {id, name};
+}
+
+function mapRegionCatalog() {
+  return State.reference?.[FIELD_REGIONS] || sessionRegions();
+}
+
+function currentMapOverlays() {
+  const region = mapSessionRegion();
+  return IpsoMapLayers.forRegion(State.mapOverlays?.data, region ? region.id ?? undefined : null);
+}
+
+function renderMapOverlays() {
+  if (!State.map?.ready()) return;
+  const prefs = State.mapLayerPreferences;
+  State.map.setParcelsVisible(prefs.parcels);
+  State.map.renderOverlays(IpsoMapLayers.visible(currentMapOverlays(), prefs));
+}
+
+function mapOverlayStatus() {
+  if (!State.mapOverlays) return S.MAP_OVERLAYS_UNAVAILABLE;
+  return State.mapOverlaysStale ? S.MAP_OVERLAYS_STALE : '';
+}
+
+function mapLayerSettingsContext() {
+  const regionNames = !mapSessionRegion()
+    ? new Map(mapRegionCatalog().map(region => [region.id, region.name]))
+    : null;
+  return [currentMapOverlays(), regionNames, mapOverlayStatus()];
+}
+
+function openMapLayers() {
+  if (State.currentScreen !== 'screen-map' || !State.map?.ready()) return;
+  State.mapLayerSettings.open(State.mapLayerPreferences, ...mapLayerSettingsContext());
+  showScreen('screen-map-layers');
+  document.getElementById('map-layer-parcels').focus();
+}
+
+function closeMapLayers(prefs) {
+  if (prefs) {
+    State.mapLayerPreferences = prefs;
+    IpsoMapLayers.save(prefs);
+  }
+  showScreen('screen-map');
+  State.map.invalidate();
+  renderMapOverlays();
+  renderMapRecords();
+  document.getElementById('btn-map-layers').focus();
 }
 
 function renderMapParcels() {
@@ -2543,7 +2620,7 @@ function centerMapOnContext() {
     sampleArea: currentSampleArea(),
     committedFeature: State.locator ? State.locator.getCommitted() : null,
   });
-  if (!ok) showToast(S.MAP_NO_PARCELS);
+  if (!ok && !fitMapOverlays()) showToast(S.MAP_NO_GEOMETRY);
 }
 
 function centerMapOnPosition() {
@@ -2557,7 +2634,12 @@ function frameMap() {
   if (!State.map?.ready()) return;
   State.mapPendingCenterOnFix = false;
   if (State.mapHistory && State.map.fitRecords(State.historyDetail?.[FIELD_TREES])) return;
-  if (!State.map.center()) showToast(S.MAP_NO_PARCELS);
+  if (!State.map.center() && !fitMapOverlays()) showToast(S.MAP_NO_GEOMETRY);
+}
+
+function fitMapOverlays() {
+  const {roads, drawings} = currentMapOverlays();
+  return State.map.fitFeatures([...roads, ...drawings]);
 }
 
 function updateMapHeader() {
@@ -2958,7 +3040,7 @@ function wireResumeDiscardModal() {
   if (!title || !body || !cancel || !confirm) return;
   title.textContent = S.RESUME_DISCARD_TITLE;
   body.textContent = S.RESUME_DISCARD_CONFIRM;
-  cancel.textContent = S.REC_CANCEL;
+  cancel.textContent = S.CANCEL;
   confirm.textContent = S.RESUME_DISCARD;
   cancel.addEventListener('click', hideResumeDiscardModal);
   confirm.addEventListener('click', confirmResumeDiscard);
@@ -3188,7 +3270,7 @@ function showScreen(id) {
   State.currentScreen = id;
   updateAppBar(id);
   document.getElementById('app-footer').hidden = id !== 'screen-mode';
-  if (!['screen-map', 'screen-rec', 'screen-data'].includes(id)) {
+  if (!['screen-map', 'screen-map-layers', 'screen-rec', 'screen-data'].includes(id)) {
     document.getElementById('gps-warning').hidden = true;
   }
   for (const el of document.querySelectorAll('main > section.screen')) {
@@ -3198,11 +3280,12 @@ function showScreen(id) {
 }
 
 function updateAppBar(screen) {
+  const isMap = screen === 'screen-map' || screen === 'screen-map-layers';
   let section = '';
   let name = '';
-  if (screen === 'screen-history' || (screen === 'screen-map' && State.mapHistory)) {
+  if (screen === 'screen-history' || (isMap && State.mapHistory)) {
     section = S.MODE_HISTORY;
-  } else if (screen === 'screen-map' && State.mapStandalone) {
+  } else if (isMap && State.mapStandalone) {
     section = S.MODE_MAP;
   } else if (screen !== 'screen-mode') {
     const mode = activeMode();

@@ -1,9 +1,11 @@
 // Adversarial tests for Ipso history-map point validation and fitting.
 
 import { createRequire } from 'node:module';
+import assert from 'node:assert/strict';
 
 const require = createRequire(import.meta.url);
 const { recordLatLng, recordLatLngs, fitRecordPoints } = require('./map.js');
+const { IpsoMapLayers } = require('./map-layers.js');
 
 const points = recordLatLngs([
   { lat: '38.5', lon: '16.1' },
@@ -58,6 +60,36 @@ if (fitRecordPoints(leaflet, points, {
   latLngBounds: () => ({ isValid: () => false }),
 })) {
   throw new Error('invalid Leaflet bounds must not be reported as fitted');
+}
+
+{
+  const road = (region_id, road_type_id) => ({
+    properties: {region_id, road_type_id, road_type: 'Strada ' + road_type_id, sort_order: road_type_id},
+  });
+  const drawing = (id, region_id) => ({id, properties: {region_id}});
+  const data = {
+    roads: {features: [road(1, 20), road(1, 10), road(1, 10), road(2, 30)]},
+    drawings: {features: [drawing(1, 1), drawing(2, 1), drawing(3, 2)]},
+  };
+  const scope = IpsoMapLayers.forRegion(data, 1);
+  assert.deepEqual(IpsoMapLayers.roadTypes(scope.roads).map(row => row.road_type_id), [10, 20]);
+  assert.deepEqual(IpsoMapLayers.visible(scope, IpsoMapLayers.preferences()), {
+    roads: scope.roads, drawings: [],
+  });
+  const prefs = IpsoMapLayers.preferences({hiddenRoadTypes: [20], hiddenDrawings: [2], drawings: true});
+  const draft = IpsoMapLayers.preferences(prefs);
+  draft.roads = false;
+  draft.drawings = false;
+  assert.deepEqual(IpsoMapLayers.visible(scope, draft), {roads: [], drawings: []});
+  draft.roads = draft.drawings = true;
+  assert.deepEqual(IpsoMapLayers.visible(scope, draft), {
+    roads: [scope.roads[1], scope.roads[2]], drawings: [scope.drawings[0]],
+  });
+  draft.hiddenDrawings = IpsoMapLayers.setVisible([2, 3], [1, 2], true);
+  assert.deepEqual(draft.hiddenDrawings, [3], 'show all affects only the current list');
+  draft.hiddenDrawings = IpsoMapLayers.setVisible([2, 3], [1, 2], false);
+  assert.deepEqual(draft.hiddenDrawings, [2, 3, 1]);
+  assert.deepEqual(prefs.hiddenDrawings, [2], 'discarding the draft leaves saved preferences intact');
 }
 
 console.log('Ipso map tests passed.');

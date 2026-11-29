@@ -11,6 +11,7 @@ import { buildBboxIndex, parcelIdentity } from '../../../../base/static/base/js/
 const here = path.dirname(fileURLToPath(import.meta.url));
 const styleSource = fs.readFileSync(path.join(here, 'style.css'), 'utf8');
 const shellSource = fs.readFileSync(path.join(here, 'index.html'), 'utf8');
+const mapLayersSource = fs.readFileSync(path.join(here, 'map-layers.js'), 'utf8');
 const { Store: RealStore } = createRequire(import.meta.url)('./store.js');
 const RealUpload = createRequire(import.meta.url)('./upload.js');
 const RealIpso = createRequire(import.meta.url)('./ipso.js');
@@ -89,6 +90,9 @@ class MockElement {
     this.children.push(child);
     return child;
   }
+  append(...children) {
+    for (const child of children) this.appendChild(child);
+  }
   remove() {
     if (this.parentNode) {
       this.parentNode.children = this.parentNode.children.filter(c => c !== this);
@@ -100,9 +104,11 @@ class MockElement {
     for (const child of children) this.appendChild(child);
   }
   setAttribute(name, value) { this[name] = String(value); }
+  getAttribute(name) { return this[name] ?? null; }
   closest() { return { hidden: false }; }
   querySelector() { return null; }
   reset() {}
+  focus() {}
   addEventListener(type, fn) { (this._listeners[type] ||= []).push(fn); }
   async click() {
     for (const fn of this._listeners.click || []) {
@@ -112,6 +118,10 @@ class MockElement {
   input(value) {
     this.value = value;
     for (const fn of this._listeners.input || []) fn({target: this});
+  }
+  change(checked) {
+    this.checked = checked;
+    for (const fn of this._listeners.change || []) fn({target: this});
   }
 }
 
@@ -223,7 +233,7 @@ function makeHarness({ storedToken = 'test-token', hash = '', serviceWorker = nu
     RESUME_EXPORT: 'Esporta',
     RESUME_DISCARD: 'Scarta',
     RESUME_DISCARD_TITLE: 'Scarta sessione',
-    REC_CANCEL: 'Annulla',
+    CANCEL: 'Annulla',
     RESUME_ARCHIVE_TITLE: 'Archivio locale',
     RESUME_ARCHIVE_BODY: 'archive body',
     RESUME_STATUS_EXPORTED: 'esportata',
@@ -467,6 +477,7 @@ function makeHarness({ storedToken = 'test-token', hash = '', serviceWorker = nu
     fetch: async () => { throw new Error('offline'); },
   };
   vm.createContext(context);
+  vm.runInContext(mapLayersSource, context, { filename: 'map-layers.js' });
   vm.runInContext(appSource, context, { filename: 'app.js' });
   return { context, events, elements, buttons, localValues };
 }
@@ -493,7 +504,46 @@ const session = {
   tree_count: 1,
 };
 
-// The app bar follows screen and recording context.
+// The position control and the framing control use separate map targets.
+{
+  const { context, elements } = makeHarness();
+  const app = context.__ipsoAppTest;
+  const calls = [];
+  app.State.map = {
+    ready: () => true, invalidate() {},
+    setParcelsVisible(visible) { calls.push(['parcels', visible]); },
+    renderOverlays(scope) { calls.push(['overlays', scope]); },
+    renderRecords() {},
+  };
+  const road = (id) => ({
+    properties: {region_id: 1, road_type_id: id, road_type: 'Strada ' + id, sort_order: id},
+  });
+  app.State.mapStandalone = true;
+  app.State.mapOverlays = {data: {roads: {features: [road(1), road(2)]}}};
+  app.wireMap();
+  app.showScreen('screen-map');
+  await elements.get('btn-map-layers')?.click();
+  eq(app.State.currentScreen, 'screen-map-layers', 'the layers button opens display settings');
+  if (app.State.currentScreen === 'screen-map-layers') {
+    const master = elements.get('map-layer-roads');
+    const [, second] = elements.get('map-road-types').children;
+    second.children[0].change(false);
+    master.change(false);
+    check(elements.get('map-road-controls').disabled, 'an off master disables its subcontrols');
+    master.change(true);
+    check(!second.children[0].checked, 're-enabling roads preserves individual road types');
+    check(calls.length === 0, 'the layer choices are a draft until confirmation');
+    await elements.get('map-layers-confirm').click();
+    eq(calls.at(-1), ['overlays', {roads: [road(1)], drawings: []}], 'confirmation redraws the filtered overlay');
+    await elements.get('btn-map-layers').click();
+    elements.get('map-layer-parcels').change(false);
+    await elements.get('map-layers-cancel').click();
+    check(JSON.parse(context.localStorage.getItem('ipso.map_layers')).parcels,
+          'cancel keeps the previous parcel visibility');
+  }
+}
+
+// Map layer edits remain a draft until confirmed.
 {
   const { context, elements } = makeHarness();
   const app = context.__ipsoAppTest;
@@ -826,7 +876,7 @@ const session = {
         'installed service worker shows the update button');
 }
 
-// Cached protected resources are validated and restored before network work.
+// Overlay snapshots survive failed revalidation and invalid downloads.
 {
   const { context } = makeHarness();
   const app = context.__ipsoAppTest;

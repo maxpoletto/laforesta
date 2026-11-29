@@ -227,7 +227,8 @@ def test_ipso_version_uses_abies_version_and_precaches_the_public_shell(db, sett
     assert constants['APP_VERSION'] == '2.0.0'
     assert 'no-cache' in response['Cache-Control']
     shell = set(constants['IPSO_SHELL'])
-    assert {'./', './index.html', './version.js', './strings_it.js',
+    assert {'./', './index.html', './version.js', './strings_it.js', './map-layers.js',
+            './img/layers.webp', '/static/impostazioni/img/hide.webp', '/static/impostazioni/img/show.webp',
             '/static/base/js/map-common.js', '/static/base/js/map-tools.js',
             '/static/base/img/icons/pin.webp', './img/map.webp', '/static/base/css/map-basemaps.css',
             '/static/base/js/strings.js', '/static/base/js/strings_it.js',
@@ -306,7 +307,7 @@ def test_referenced_static_helpers_are_served(db, path, needle):
     assert needle in _body(resp)
 
 
-@pytest.mark.parametrize('name', ['map'])
+@pytest.mark.parametrize('name', ['layers', 'map'])
 def test_ipso_map_icons_are_served_as_webp(db, name):
     response = Client().get(f'/ipso/img/{name}.webp')
     assert response.status_code == 200

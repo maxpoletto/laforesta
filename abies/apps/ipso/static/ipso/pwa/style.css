@@ -569,10 +569,67 @@ button {
   height: 48px;
   padding: 0;
   cursor: pointer;
+  flex-shrink: 0;
 }
 .map-icon-button img { width: 24px; height: 24px; }
 .ipso-map-tools .map-icon-button { background: white; border: 0; }
 .ipso-map-tools .map-icon-button + .map-icon-button { border-top: 1px solid var(--gray-4); }
+
+#screen-map-layers { gap: 4px; }
+.map-layer-subgroup {
+  min-width: 0;
+  margin: 0 0 0 32px;
+  padding: 0;
+  border: 0;
+}
+.map-layer-subgroup:disabled { opacity: 0.5; }
+.map-layer-drawing-scroll {
+  max-height: calc(7 * 48px + 2px);
+  overflow: auto;
+  scrollbar-gutter: stable;
+  border: 1px solid var(--gray-4);
+  border-radius: 4px;
+}
+.map-layer-drawing-header {
+  position: sticky;
+  top: 0;
+  display: flex;
+  justify-content: flex-end;
+  background: var(--bg);
+}
+.map-layer-drawing-list { list-style: none; margin: 0; padding: 0; }
+.map-layer-drawing {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 48px;
+  padding-inline-start: 8px;
+  gap: 4px;
+}
+.map-layer-drawing span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.map-layer-eye {
+  flex: 0 0 48px;
+  width: 48px;
+  height: 48px;
+  border: 0;
+  background: transparent url('/static/impostazioni/img/show.webp') center / 22px no-repeat;
+  cursor: pointer;
+}
+.map-layer-eye[aria-pressed="false"] { background-image: url('/static/impostazioni/img/hide.webp'); }
+.map-layer-eye:disabled { cursor: default; }
+.map-layer-empty { margin: 0; padding: 4px; color: var(--gray-2); font-size: 14px; }
+.map-layer-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 12px;
+}
+.map-layer-actions button { flex: 1; min-height: 48px; }
+.map-layer-actions .btn-secondary { background: var(--gray-5); }
 
 .map-canvas {
   flex: 1;
@@ -615,9 +672,9 @@ button {
 .banner {
   background: #fff3cd;
   color: #8a6d3b;
+  margin: 0 0 4px;
   padding: 8px 12px;
   font-size: 14px;
-  border-bottom: 1px solid #f0e0a8;
 }
 
 .toast {

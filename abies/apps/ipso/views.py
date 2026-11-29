@@ -183,6 +183,7 @@ ASSET_FILES = {
     'ipso.js',
     'manifest.webmanifest',
     'map.js',
+    'map-layers.js',
     'modes.js',
     'numpad.js',
     'palette.js',
@@ -200,6 +201,7 @@ ASSET_FILES = {
     'img/icon-512.png',
     'img/icon-512-maskable.png',
     'img/map.webp',
+    'img/layers.webp',
 }
 
 SHARED_SHELL_FILES = (
@@ -220,6 +222,8 @@ SHARED_SHELL_FILES = (
     'base/img/basemap-topo.png',
     'base/img/basemap-sat.png',
     'base/img/icons/pin.webp',
+    'impostazioni/img/hide.webp',
+    'impostazioni/img/show.webp',
 )
 
 _DATE_RE = re.compile(r'^\d{4}-\d{2}-\d{2}$')

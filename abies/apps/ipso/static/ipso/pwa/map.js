@@ -1,7 +1,7 @@
 // ipso orientation map - shared Abies map wrapper plus Ipso layers.
 //
 // Basemap creation and the chooser control come from base/js/map-common.js.
-// This file only owns Ipso-specific parcel, GPS, and local-record overlays.
+// This file owns Ipso's cartography, GPS, and local-record overlays.
 'use strict';
 
 if (typeof module !== 'undefined' && typeof require !== 'undefined' &&
@@ -62,6 +62,8 @@ function createOrientationMap(opts) {
   let wrapper = null;
   let leaflet = null;
   let parcelsLayer = null;
+  let roadsLayer = null;
+  let drawingsLayer = null;
   let recordsLayer = null;
   let sampleAreasLayer = null;
   let paiLayer = null;
@@ -105,6 +107,10 @@ function createOrientationMap(opts) {
         style: featureStyle,
         onEachFeature: bindFeature,
       }).addTo(leaflet);
+      roadsLayer = createOverlay('ipsoRoads', 390, {color: '#b55419', weight: 4});
+      drawingsLayer = createOverlay('ipsoDrawings', 395, {
+        color: '#215f9a', weight: 3, fillOpacity: 0.15,
+      });
       recordsLayer = L.layerGroup().addTo(leaflet);
       sampleAreasLayer = L.layerGroup().addTo(leaflet);
       paiLayer = L.layerGroup().addTo(leaflet);
@@ -142,6 +148,30 @@ function createOrientationMap(opts) {
     parcelsLayer.clearLayers();
     if (!features || !features.length) return;
     parcelsLayer.addData({ type: 'FeatureCollection', features });
+  }
+
+  function setParcelsVisible(show) {
+    if (show && !leaflet.hasLayer(parcelsLayer)) parcelsLayer.addTo(leaflet);
+    if (!show && leaflet.hasLayer(parcelsLayer)) parcelsLayer.remove();
+  }
+
+  function createOverlay(pane, zIndex, style) {
+    leaflet.createPane(pane).style.zIndex = String(zIndex);
+    return L.geoJSON(null, {
+      pane, style,
+      pointToLayer: (_feature, point) => L.circleMarker(point, {pane, radius: 5, ...style}),
+      onEachFeature(feature, layer) {
+        if (!feature.properties.name) return;
+        const label = document.createElement('span');
+        label.textContent = feature.properties.name;
+        layer.bindTooltip(label, {sticky: true});
+      },
+    }).addTo(leaflet);
+  }
+
+  function renderOverlays({roads, drawings}) {
+    roadsLayer.clearLayers().addData(roads);
+    drawingsLayer.clearLayers().addData(drawings);
   }
 
   function featureStyle(feature) {
@@ -375,6 +405,10 @@ function createOrientationMap(opts) {
     return true;
   }
 
+  function fitFeatures(features) {
+    return features.length > 0 && fitFeature({type: 'FeatureCollection', features});
+  }
+
   function fitRecords(records) {
     return fitRecordPoints(leaflet, recordLatLngs(records), L);
   }
@@ -384,8 +418,9 @@ function createOrientationMap(opts) {
   }
 
   return {
-    ensure, ready, renderParcels, renderRecords, renderSampleAreas, renderPai,
-    updatePosition, updateHeading, center, fitRecords, invalidate,
+    ensure, ready, renderParcels, setParcelsVisible, renderOverlays,
+    renderRecords, renderSampleAreas, renderPai,
+    updatePosition, updateHeading, center, fitRecords, fitFeatures, invalidate,
   };
 }
 

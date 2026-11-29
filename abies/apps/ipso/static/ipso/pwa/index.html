@@ -224,6 +224,9 @@
           <div class="map-title" id="map-title" hidden></div>
           <div class="map-sub" id="map-sub"></div>
         </div>
+        <button id="btn-map-layers" class="btn-secondary map-icon-button" type="button">
+          <img src="img/layers.webp" alt="">
+        </button>
       </div>
       <div id="map" class="map-canvas" role="application">
         <div id="map-location-tools" class="leaflet-bar ipso-map-tools" hidden>
@@ -234,6 +237,45 @@
             <img src="img/map.webp" alt="">
           </button>
         </div>
+      </div>
+    </section>
+
+    <section id="screen-map-layers" class="screen" hidden>
+      <h1 id="map-layers-title"></h1>
+      <p id="map-overlay-status" class="banner" role="status" hidden></p>
+      <label class="check">
+        <input id="map-layer-parcels" type="checkbox" checked>
+        <span id="map-label-parcels"></span>
+      </label>
+      <div>
+        <label class="check">
+          <input id="map-layer-roads" type="checkbox" checked>
+          <span id="map-label-roads"></span>
+        </label>
+        <fieldset id="map-road-controls" class="map-layer-subgroup" aria-labelledby="map-label-roads">
+          <div id="map-road-types"></div>
+          <p id="map-road-empty" class="map-layer-empty" hidden></p>
+        </fieldset>
+      </div>
+      <div>
+        <label class="check">
+          <input id="map-layer-drawings" type="checkbox">
+          <span id="map-label-drawings"></span>
+        </label>
+        <fieldset id="map-drawing-controls" class="map-layer-subgroup"
+                  aria-labelledby="map-label-drawings" disabled>
+          <div id="map-drawing-scroll" class="map-layer-drawing-scroll" hidden>
+            <div class="map-layer-drawing-header">
+              <button id="map-drawings-toggle-all" class="map-layer-eye" type="button"></button>
+            </div>
+            <ul id="map-drawing-list" class="map-layer-drawing-list"></ul>
+          </div>
+          <p id="map-drawing-empty" class="map-layer-empty" hidden></p>
+        </fieldset>
+      </div>
+      <div class="map-layer-actions">
+        <button id="map-layers-cancel" class="btn-secondary" type="button"></button>
+        <button id="map-layers-confirm" class="btn-primary" type="button"></button>
       </div>
     </section>
 
@@ -321,6 +363,7 @@
   <script src="upload-flow.js"></script>
   <script src="/static/vendor/leaflet/leaflet.js"></script>
   <script src="map.js"></script>
+  <script src="map-layers.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
