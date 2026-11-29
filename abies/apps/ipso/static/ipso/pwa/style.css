@@ -571,8 +571,18 @@ button {
   flex-shrink: 0;
 }
 .map-icon-button img { width: 24px; height: 24px; }
-.ipso-map-tools .map-icon-button { background: white; border: 0; }
-.ipso-map-tools .map-icon-button + .map-icon-button { border-top: 1px solid var(--gray-4); }
+.ipso-map-tools { display: grid; gap: 10px; }
+
+/* Match the dimensions of Leaflet's zoom buttons inside each bar. */
+.ipso-map-tools .map-icon-button {
+  width: 26px;
+  height: 26px;
+  background: white;
+  border: 0;
+  border-radius: inherit;
+}
+.leaflet-touch .ipso-map-tools .map-icon-button { width: 30px; height: 30px; }
+.ipso-map-tools .map-icon-button img { width: 18px; height: 18px; }
 
 #screen-map-layers { gap: 4px; }
 .map-layer-subgroup {
