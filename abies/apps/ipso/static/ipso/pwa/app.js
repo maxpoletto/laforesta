@@ -166,7 +166,6 @@ async function boot() {
   setMode(IpsoModes.MARTELLATE);
   document.getElementById('footer-version').textContent = APP_VERSION;
   wireAppUpdateButton();
-  document.getElementById('mode-title').textContent = S.MODE_TITLE;
   document.getElementById('btn-mode-history').textContent = S.MODE_HISTORY;
   document.getElementById('btn-history-back').textContent = S.MODE_BACK;
   document.getElementById('lbl-operatore').textContent = S.PRE_OPERATOR;

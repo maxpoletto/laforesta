@@ -9,7 +9,6 @@ const S = {
   APP_UPDATING: 'Aggiornamento…',
 
   // Mode select screen
-  MODE_TITLE: 'Ipso',
   MODE_MARTELLATE: 'Martellata',
   MODE_SAMPLES: 'Rilevamento alberi',
   MODE_POINTS: 'Rilevamento punti',

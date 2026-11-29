@@ -10,6 +10,7 @@ import { buildBboxIndex, parcelIdentity } from '../../../../base/static/base/js/
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const styleSource = fs.readFileSync(path.join(here, 'style.css'), 'utf8');
+const shellSource = fs.readFileSync(path.join(here, 'index.html'), 'utf8');
 const { Store: RealStore } = createRequire(import.meta.url)('./store.js');
 const RealUpload = createRequire(import.meta.url)('./upload.js');
 const RealIpso = createRequire(import.meta.url)('./ipso.js');
@@ -43,6 +44,10 @@ function eq(actual, expected, msg) {
 
 check(/\bmain\s*\{[^}]*\bpadding:\s*8px\s*;/.test(styleSource),
       'the Ipso main area has 8px padding');
+const landingMarkup = shellSource.match(/<section id="screen-mode"[^>]*>([\s\S]*?)<\/section>/)[1];
+check(!landingMarkup.includes('<h1'), 'the landing page uses the Ipso title in the app bar');
+check(/\.mode-list\s*\{[^}]*\bflex:\s*1\s*;/.test(styleSource),
+      'the landing button list fills its available height');
 
 class MockElement {
   constructor(tag, id = '') {

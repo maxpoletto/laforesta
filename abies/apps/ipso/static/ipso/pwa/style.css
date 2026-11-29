@@ -31,6 +31,7 @@ html, body {
 /* Lock to portrait visually even if the OS doesn't honour the manifest. */
 body {
   min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
 }
@@ -98,6 +99,13 @@ h1 { font-size: 22px; margin: 6px 0 8px 0; }
   display: flex;
   flex-direction: column;
   gap: 10px;
+  flex: 1;
+}
+
+.mode-list > .btn-big {
+  flex: 1 0 48px;
+  height: auto;
+  min-height: 48px;
 }
 
 .btn-secondary:disabled {
