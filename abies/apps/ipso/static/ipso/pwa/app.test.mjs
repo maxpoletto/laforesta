@@ -747,15 +747,25 @@ const session = {
         'waiting service worker shows the update button');
   check(button.textContent === 'Aggiorna app',
         'update button uses the localized label');
+  app.showScreen('screen-rec');
+  check(elements.get('app-footer')?.hidden, 'the version footer is hidden during recording');
+  await button.click();
+  eq(workerMessages, [], 'recording blocks direct activation of a waiting worker');
+  workerMessages.length = 0;
+  app.showScreen('screen-mode');
+  check(elements.get('app-footer')?.hidden === false, 'the version footer appears on the landing page');
   await button.click();
   eq(workerMessages, [{ type: 'SKIP_WAITING' }],
      'update button asks the waiting worker to activate');
   check(button.disabled, 'update button is disabled while activation is pending');
   check(button.textContent === 'Aggiornamento…',
         'update button switches to the localized pending label');
+  app.showScreen('screen-rec');
   swListeners.controllerchange();
-  check(events.includes('reload'),
-        'controllerchange reloads the page into the new shell');
+  check(!events.includes('reload'), 'a worker change during recording does not reload Ipso');
+  app.showScreen('screen-mode');
+  eq(events.filter(event => event === 'reload'), ['reload'],
+     'the pending worker change reloads Ipso on return to the landing page');
 }
 
 // Installing workers only expose the update action once they reach installed.

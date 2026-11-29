@@ -77,7 +77,7 @@ This avoids putting bearer-protected responses in a shared HTTP cache while
 still supporting an offline cold start.
 
 Django generates `/ipso/version.js` from the shared Abies release version.
-The Ipso footer shows the same version as Impostazioni. The script supplies the
+The Ipso landing page shows the same version as Impostazioni. The script supplies the
 offline asset list and a fingerprint of its contents, including the service
 worker and shared map assets. The fingerprint names the service-worker cache,
 so changes to those assets can ship under the same release number. The upload
@@ -86,10 +86,10 @@ protocol and IndexedDB schema have their own compatibility versions.
 The page registers the service worker with `updateViaCache: 'none'` and asks
 it to check for updates on boot and whenever the app returns to the foreground. A
 newly installed worker remains in `waiting` until either the app is fully closed
-or the operator presses the footer `Aggiorna app` button, which is shown only
-when a waiting worker exists. Pressing the button sends the worker an explicit
-activation message and reloads the page once the new worker controls it, keeping
-version switches visible and operator-driven.
+or the operator presses `Aggiorna app` on the landing page. The button appears
+when a waiting worker exists. Pressing it requests activation. A change of
+controlling worker reloads Ipso at the landing page, including when another tab
+activates the worker during a field workflow.
 
 Recording guards against overlapping saves and closing-session races.
 The shared save handler acquires an in-progress guard before any await;

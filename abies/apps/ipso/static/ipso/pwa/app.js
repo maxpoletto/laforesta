@@ -56,6 +56,7 @@ const State = {
   heading: null,
   bootReady: false,    // true once controls are wired and may be refreshed
   appUpdateRegistration: null, // SW registration with a waiting update
+  appReloadPending: false,
 };
 
 // ---------------------------------------------------------------------------
@@ -72,12 +73,15 @@ function wireAppUpdateButton() {
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
 
-  let reloadPending = false;
+  let hadController = !!navigator.serviceWorker.controller;
   if (navigator.serviceWorker.addEventListener) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (reloadPending) return;
-      reloadPending = true;
-      window.location.reload();
+      if (!hadController) {
+        hadController = true;
+        return;
+      }
+      State.appReloadPending = true;
+      reloadAppOnLanding();
     });
   }
 
@@ -145,6 +149,7 @@ function hideAppUpdateButton() {
 }
 
 function activatePendingAppUpdate() {
+  if (State.currentScreen !== 'screen-mode') return;
   const registration = State.appUpdateRegistration;
   const worker = registration && registration.waiting;
   if (!worker || !worker.postMessage) {
@@ -157,6 +162,13 @@ function activatePendingAppUpdate() {
     button.textContent = S.APP_UPDATING;
   }
   worker.postMessage({ type: 'SKIP_WAITING' });
+}
+
+function reloadAppOnLanding() {
+  if (State.appReloadPending && State.currentScreen === 'screen-mode') {
+    State.appReloadPending = false;
+    window.location.reload();
+  }
 }
 
 async function boot() {
@@ -3095,12 +3107,14 @@ function formatItalianDate(ymd) {
 function showScreen(id) {
   State.currentScreen = id;
   updateAppBar(id);
+  document.getElementById('app-footer').hidden = id !== 'screen-mode';
   if (!['screen-map', 'screen-rec', 'screen-data'].includes(id)) {
     document.getElementById('gps-warning').hidden = true;
   }
   for (const el of document.querySelectorAll('main > section.screen')) {
     el.hidden = el.id !== id;
   }
+  reloadAppOnLanding();
 }
 
 function updateAppBar(screen) {
