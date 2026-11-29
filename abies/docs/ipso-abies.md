@@ -274,11 +274,12 @@ both the total tree count and `mapped_tree_count`. The total includes legacy
 records without coordinates; those records cannot produce map dots.
 
 The history map reuses the standard Ipso orientation map, including parcel
-geometry, basemap chooser, `Indietro`, `Centra`, live GPS position, and heading
+geometry, basemap chooser, `Indietro`, live GPS position, and heading
 arrow. It initially fits the selected tree coordinates. Historical trees use
 standard green dots; tapping one opens species, diameter in centimeters, and
-height in meters. `Centra` retains its normal meaning and returns to the current
-GPS position when a fix is available.
+height in meters. The position pin centers on live GPS. The map icon fits the
+selected trees in Storico, the session compresa during fieldwork, or all
+compresa outlines when Mappa is opened from the landing page.
 
 History detail responses use `Cache-Control: no-store`, so the service worker
 does not retain bearer-protected data. After shape and identity validation, the

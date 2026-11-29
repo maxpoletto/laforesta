@@ -151,6 +151,7 @@ ASSET_CONTENT_TYPES = {
     '.js': 'text/javascript; charset=utf-8',
     '.png': 'image/png',
     '.webmanifest': 'application/manifest+json',
+    '.webp': 'image/webp',
 }
 
 
@@ -198,6 +199,7 @@ ASSET_FILES = {
     'img/icon-192.png',
     'img/icon-512.png',
     'img/icon-512-maskable.png',
+    'img/map.webp',
 }
 
 SHARED_SHELL_FILES = (
@@ -206,6 +208,7 @@ SHARED_SHELL_FILES = (
     'vendor/leaflet/leaflet.js',
     'base/js/map-common.js',
     'base/js/map-palette.js',
+    'base/js/map-tools.js',
     'base/js/palette-core.js',
     'base/js/geo.js',
     'base/js/geodesy.js',
@@ -216,6 +219,7 @@ SHARED_SHELL_FILES = (
     'base/img/basemap-osm.png',
     'base/img/basemap-topo.png',
     'base/img/basemap-sat.png',
+    'base/img/icons/pin.webp',
 )
 
 _DATE_RE = re.compile(r'^\d{4}-\d{2}-\d{2}$')

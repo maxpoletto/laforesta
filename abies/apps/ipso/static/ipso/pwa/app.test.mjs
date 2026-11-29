@@ -21,7 +21,7 @@ const appSource = fs.readFileSync(path.join(here, 'app.js'), 'utf8') + `\n` +
   `globalThis.__ipsoAppTest = { State, boot, onSave, onEnd, onDeleteTree, updateSaveEnabled, ` +
   `showResumeModal, prefillNumber, currentRecord, currentObservationRecord, renderTreesTable, ` +
   `renderObservationsTable, onObservationPhotosPicked, renderGpsStatus, ` +
-  `captureCameraPhotoPosition, wireModeSelection, wirePreSession, ensureMap, onHeightMeasuredToggle, recomputeAutoH, ` +
+  `captureCameraPhotoPosition, wireModeSelection, wirePreSession, wireMap, ensureMap, onHeightMeasuredToggle, recomputeAutoH, ` +
   `shouldAutoHeight, populateSpeciesOptions, validateReference, validateParcelFeatures, ` +
   `validateHistoryItem, validateHistoryDetail, formatHistoryMapRecordText, ` +
   `showScreen, wireHistory, showHistoryScreen, loadHistoryDetail, ` +
@@ -48,6 +48,7 @@ const landingMarkup = shellSource.match(/<section id="screen-mode"[^>]*>([\s\S]*
 check(!landingMarkup.includes('<h1'), 'the landing page uses the Ipso title in the app bar');
 check(/\.mode-list\s*\{[^}]*\bflex:\s*1\s*;/.test(styleSource),
       'the landing button list fills its available height');
+check(!shellSource.includes('id="btn-map-center"'), 'the map uses separate GPS and framing controls');
 
 class MockElement {
   constructor(tag, id = '') {
@@ -491,6 +492,26 @@ const session = {
   operatore: 'Mario',
   tree_count: 1,
 };
+
+// The app bar follows screen and recording context.
+{
+  const { context, elements } = makeHarness();
+  const app = context.__ipsoAppTest;
+  const calls = [];
+  app.State.map = {
+    ready: () => true,
+    center(options = {}) { calls.push(options); return true; },
+    fitRecords(records) { calls.push(records); return true; },
+  };
+  app.State.lastFix = {lat: 38, lon: 16};
+  app.wireMap();
+  for (const id of ['btn-map-position', 'btn-map-frame']) await elements.get(id)?.click();
+  eq(calls, [{fix: app.State.lastFix}, {}], 'GPS centers on a fix and framing ignores it');
+  app.State.mapHistory = true;
+  app.State.historyDetail = {trees: [{lat: 38.5, lon: 16.5}]};
+  await elements.get('btn-map-frame')?.click();
+  eq(calls.at(-1), app.State.historyDetail.trees, 'the framing button fits the selected history trees');
+}
 
 // The app bar follows screen and recording context.
 {

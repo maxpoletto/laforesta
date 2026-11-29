@@ -555,13 +555,24 @@ button {
   white-space: nowrap;
 }
 
-.map-back,
-.map-center {
+.map-back {
   height: 48px;
   padding: 0 12px;
   font-size: 16px;
   flex: 0 0 auto;
 }
+
+.map-icon-button {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  cursor: pointer;
+}
+.map-icon-button img { width: 24px; height: 24px; }
+.ipso-map-tools .map-icon-button { background: white; border: 0; }
+.ipso-map-tools .map-icon-button + .map-icon-button { border-top: 1px solid var(--gray-4); }
 
 .map-canvas {
   flex: 1;

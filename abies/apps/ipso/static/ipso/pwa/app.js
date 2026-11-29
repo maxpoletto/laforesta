@@ -216,10 +216,8 @@ async function boot() {
   document.getElementById('data-trees-h').textContent = S.DATA_TREES;
   document.getElementById('btn-data-map').textContent = S.REC_MAP;
   document.getElementById('btn-data-close').textContent = S.DATA_CLOSE;
-  document.getElementById('map-title').textContent = S.MAP_TITLE;
-  document.getElementById('btn-map-back').textContent = S.MAP_BACK;
-  document.getElementById('btn-map-center').textContent = S.MAP_CENTER;
-  document.getElementById('map').setAttribute('aria-label', S.MAP_TITLE);
+  document.getElementById('btn-map-back').textContent = S.MODE_BACK;
+  document.getElementById('map').setAttribute('aria-label', S.MODE_MAP);
   document.getElementById('resume-title').textContent = S.RESUME_TITLE;
   document.getElementById('resume-body').textContent = S.RESUME_BODY;
   document.getElementById('end-title').textContent = S.END_TITLE;
@@ -1248,7 +1246,15 @@ function wireMap() {
     enterMapScreen('screen-data');
   });
   document.getElementById('btn-map-back').addEventListener('click', exitMapScreen);
-  document.getElementById('btn-map-center').addEventListener('click', centerMapOnContext);
+  for (const [id, label, action] of [
+    ['btn-map-position', S.MAP_POSITION, centerMapOnPosition],
+    ['btn-map-frame', S.MAP_FRAME, frameMap],
+  ]) {
+    const button = document.getElementById(id);
+    button.setAttribute('aria-label', label);
+    button.title = label;
+    button.addEventListener('click', action);
+  }
 }
 
 function enterRecording() {
@@ -1657,9 +1663,8 @@ function renderGpsStatus(st) {
     if (isSamplesMode()) refreshSampleAreaSelect();
     updateMapPosition();
     updateMapHeader();
-    if (State.mapPendingCenterOnFix && State.currentScreen === 'screen-map') {
-      State.mapPendingCenterOnFix = false;
-      centerMapOnContext();
+    if (State.mapPendingCenterOnFix && State.currentScreen === 'screen-map' && State.map?.ready()) {
+      centerMapOnPosition();
     }
   } else if (st.error === 'denied') {
     State.lastFix = null;
@@ -2303,7 +2308,7 @@ async function enterMapScreen(returnScreen, options) {
   State.mapStandalone = standalone || history;
   State.mapHistory = history;
   if (State.mapStandalone && !State.gps) State.lastFix = null;
-  State.mapPendingCenterOnFix = standalone && !history && !State.lastFix;
+  State.mapPendingCenterOnFix = false;
   if (State.mapStandalone && !State.gps) {
     startGps();
     State.mapGpsStandalone = true;
@@ -2327,12 +2332,10 @@ async function enterMapScreen(returnScreen, options) {
   updateMapDirection();
   updateMapHeader();
   setTimeout(() => {
-    if (!State.map || !State.map.ready()) return;
+    if (State.currentScreen !== 'screen-map' || !State.map?.ready()) return;
     State.map.invalidate();
-    if (!State.mapHistory || !State.map.fitRecords ||
-        !State.map.fitRecords(State.historyDetail && State.historyDetail[FIELD_TREES])) {
-      centerMapOnContext();
-    }
+    if (State.mapStandalone) frameMap();
+    else centerMapOnContext();
   }, 0);
 }
 
@@ -2358,6 +2361,7 @@ function ensureMap() {
   if (State.map) return;
   State.map = createOrientationMap({
     elementId: 'map',
+    locationTools: document.getElementById('map-location-tools'),
     formatFeatureLabel: formatParcelText,
     featureName: parcelName,
     formatRecordLabel: formatMapRecordText,
@@ -2542,19 +2546,35 @@ function centerMapOnContext() {
   if (!ok) showToast(S.MAP_NO_PARCELS);
 }
 
+function centerMapOnPosition() {
+  if (!State.map?.ready()) return;
+  State.mapPendingCenterOnFix = !State.lastFix;
+  if (State.lastFix) State.map.center({fix: State.lastFix});
+  else showToast(S.MAP_WAITING);
+}
+
+function frameMap() {
+  if (!State.map?.ready()) return;
+  State.mapPendingCenterOnFix = false;
+  if (State.mapHistory && State.map.fitRecords(State.historyDetail?.[FIELD_TREES])) return;
+  if (!State.map.center()) showToast(S.MAP_NO_PARCELS);
+}
+
 function updateMapHeader() {
   const title = document.getElementById('map-title');
   const sub = document.getElementById('map-sub');
   if (!title || !sub) return;
   if (State.mapHistory && State.historyDetail) {
     title.textContent = State.historyDetail[FIELD_LABEL];
+    title.hidden = false;
     sub.textContent = S.HISTORY_MAP_COUNTS(
       State.historyDetail[FIELD_MAPPED_TREE_COUNT],
       State.historyDetail[FIELD_TREE_COUNT]
     );
     return;
   }
-  title.textContent = State.session ? S.where(State.session) : S.MAP_TITLE;
+  title.textContent = State.session ? S.where(State.session) : '';
+  title.hidden = !title.textContent;
   const committed = State.locator ? State.locator.getCommitted() : null;
   const sampleArea = currentSampleArea();
   if (sampleArea) {

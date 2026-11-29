@@ -83,6 +83,8 @@ The shared table and map controls also use local WebP versions of th studio’s
 Cartografia uses th studio’s [Distance](https://www.flaticon.com/free-icon/distance_7481955)
 for **Segui confine** and [Shrink](https://www.flaticon.com/free-icon/shrink_4663276)
 for **Riduci vertici**.
+Ipso reuses the shared Location Pin and uses a local WebP of th studio's
+[Map](https://www.flaticon.com/free-icon/map_7482019) for framing its map.
 The Cartografia and Bosco guides share a local WebP of the Flaticon
 [Help icon](https://www.flaticon.com/free-icon/help_4989511), linked in the same footer.
 

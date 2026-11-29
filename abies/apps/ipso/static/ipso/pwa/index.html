@@ -221,12 +221,20 @@
       <div class="map-header">
         <button id="btn-map-back" class="btn-secondary map-back" type="button"></button>
         <div class="map-status">
-          <div class="map-title" id="map-title"></div>
+          <div class="map-title" id="map-title" hidden></div>
           <div class="map-sub" id="map-sub"></div>
         </div>
-        <button id="btn-map-center" class="btn-secondary map-center" type="button"></button>
       </div>
-      <div id="map" class="map-canvas" role="application"></div>
+      <div id="map" class="map-canvas" role="application">
+        <div id="map-location-tools" class="leaflet-bar ipso-map-tools" hidden>
+          <button id="btn-map-position" class="map-icon-button" type="button">
+            <img src="/static/base/img/icons/pin.webp" alt="">
+          </button>
+          <button id="btn-map-frame" class="map-icon-button" type="button">
+            <img src="img/map.webp" alt="">
+          </button>
+        </div>
+      </div>
     </section>
 
     <!-- ============= UPLOAD ============= -->

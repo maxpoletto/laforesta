@@ -228,7 +228,8 @@ def test_ipso_version_uses_abies_version_and_precaches_the_public_shell(db, sett
     assert 'no-cache' in response['Cache-Control']
     shell = set(constants['IPSO_SHELL'])
     assert {'./', './index.html', './version.js', './strings_it.js',
-            '/static/base/js/map-common.js', '/static/base/css/map-basemaps.css',
+            '/static/base/js/map-common.js', '/static/base/js/map-tools.js',
+            '/static/base/img/icons/pin.webp', './img/map.webp', '/static/base/css/map-basemaps.css',
             '/static/base/js/strings.js', '/static/base/js/strings_it.js',
             '/static/base/js/geodesy.js',
             '/static/vendor/geographiclib/geographiclib-geodesic.min.js'} <= shell
@@ -303,6 +304,14 @@ def test_referenced_static_helpers_are_served(db, path, needle):
     assert resp.status_code == 200
     assert resp['Content-Type'].startswith('text/javascript')
     assert needle in _body(resp)
+
+
+@pytest.mark.parametrize('name', ['map'])
+def test_ipso_map_icons_are_served_as_webp(db, name):
+    response = Client().get(f'/ipso/img/{name}.webp')
+    assert response.status_code == 200
+    assert response['Content-Type'] == 'image/webp'
+    assert _body(response)[8:12] == b'WEBP'
 
 
 def test_ipso_string_catalog_is_explicitly_localized(db):

@@ -81,9 +81,10 @@ function createOrientationMap(opts) {
   async function init() {
     if (typeof L === 'undefined') throw new Error(S.MAP_ERROR_LEAFLET_MISSING);
     try {
-      const [mapModule, paletteModule] = await Promise.all([
+      const [mapModule, paletteModule, {attachTopLeftControl}] = await Promise.all([
         import('/static/base/js/map-common.js'),
         import('/static/base/js/map-palette.js'),
+        import('/static/base/js/map-tools.js'),
       ]);
       const MapCommon = mapModule.default || mapModule.MapCommon || mapModule;
       mapPalette = paletteModule;
@@ -108,6 +109,10 @@ function createOrientationMap(opts) {
       sampleAreasLayer = L.layerGroup().addTo(leaflet);
       paiLayer = L.layerGroup().addTo(leaflet);
       positionLayer = L.layerGroup().addTo(leaflet);
+      if (opts.locationTools) {
+        attachTopLeftControl(leaflet, opts.locationTools);
+        opts.locationTools.hidden = false;
+      }
       setupPaiControl();
       updatePaiLayerVisibility();
     } catch (e) {
