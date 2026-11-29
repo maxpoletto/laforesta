@@ -104,6 +104,7 @@ Protected data endpoints require the shared bearer:
 
 - `/ipso/reference.json`
 - `/ipso/map.geojson` (legacy alias `/ipso/terreni.geojson`)
+- `/ipso/map-overlays.json`
 - `/api/ipso/history/<mark|survey>/<id>/`
 
 `reference.json` contains the current Abies reference bundle used by Ipso:
@@ -127,6 +128,12 @@ Tree coordinates and measurements are never included in `reference.json`.
 
 `map.geojson` contains database-backed parcel geometry for GPS-driven orientation and parcel
 selection in the mobile app.
+
+`map-overlays.json` supplies two GeoJSON collections for display on the device.
+`roads` includes published roads with their type and compresa IDs. `drawings`
+includes every saved cartography drawing, identified by drawing and compresa
+ID, with its name and geometry. Provisioned devices can download these drawing
+geometries. The response carries an ETag for conditional refresh.
 
 Ipso and Abies use the same vendored GeographicLib WGS84 ellipsoid for distances
 and parcel areas (`a = 6378137 m`, `f = 1 / 298.257223563`). The numerical
@@ -531,6 +538,7 @@ Device endpoints using the shared bearer:
 
 - `GET /ipso/reference.json`
 - `GET /ipso/map.geojson` (legacy alias `/ipso/terreni.geojson`)
+- `GET /ipso/map-overlays.json`
 - `GET /api/ipso/history/<mark|survey>/<id>/`
 - `POST /api/ipso/uploads/`
 - `POST /api/ipso/uploads/pages/`

@@ -30,6 +30,7 @@ from django.utils import timezone as django_timezone
 from django.utils.dateparse import parse_datetime
 from django.utils.cache import get_conditional_response, patch_vary_headers
 from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.gzip import gzip_page
 from django.views.decorators.http import require_GET, require_POST, require_http_methods
 
 from apps.base.auth import require_admin, require_writer
@@ -42,10 +43,10 @@ from apps.base.http import (
     conditional_file_response, file_content_etag,
 )
 from apps.base.digests import mark_stale
-from apps.base.map_data import map_response
+from apps.base.map_data import map_response, road_geojson
 from apps.base.models import (
     HYPSO_FUNC_LN, HarvestPlanItem, HarvestPlanItemState, HypsoParam,
-    HypsoParamSet, Observation, ObservationCategory,
+    HypsoParamSet, MapDrawing, Observation, ObservationCategory,
     ObservationCategoryAssignment, ObservationPhoto, Parcel, Region, SampleArea,
     Species, Survey, TreeMark, TreeSample,
     natural_sort_key, parcel_sort_key,
@@ -703,6 +704,31 @@ def device_map(request: HttpRequest) -> HttpResponse:
     if not _upload_authorized(request):
         return _auth_error()
     return _authorized_data_response(map_response(request, CACHE_NO_STORE))
+
+
+@require_GET
+@gzip_page
+def device_map_overlays(request: HttpRequest) -> HttpResponse:
+    if not _upload_authorized(request):
+        return _auth_error()
+    with transaction.atomic():
+        roads = road_geojson()
+        drawings = [{
+            'type': 'Feature', 'id': pk,
+            'properties': {'name': name, 'region_id': region_id},
+            'geometry': {'type': 'GeometryCollection', 'geometries': [
+                {'type': part['type'], 'coordinates': part['coordinates']} for part in parts
+            ]},
+        } for pk, region_id, name, parts in MapDrawing.objects.values_list(
+            'id', 'region_id', 'name', 'parts',
+        )]
+    response = _json_response({
+        'roads': roads,
+        'drawings': {'type': 'FeatureCollection', 'features': drawings},
+    }, content_type='application/json')
+    etag = 'W/"' + hashlib.sha256(response.content).hexdigest() + '"'
+    response['ETag'] = etag
+    return _authorized_data_response(get_conditional_response(request, etag=etag, response=response))
 
 
 IPSO_INBOX_STATE_COL = '_ipso_state'

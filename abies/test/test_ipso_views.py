@@ -25,9 +25,9 @@ from django.urls import reverse
 
 from apps.base.models import (
     HYPSO_FUNC_LN, HarvestPlan, HarvestPlanItem, HarvestPlanItemState,
-    HypsoParam, HypsoParamSet, HypsoParamSource, Observation,
+    HypsoParam, HypsoParamSet, HypsoParamSource, MapDrawing, MapFeature, Observation,
     ObservationCategory, ObservationPhoto, Parcel, Sample, SampleArea,
-    SampleGrid, Survey, Tree, TreeMark,
+    RoadType, SampleGrid, Survey, Tree, TreeMark,
     TreeSample, UsedNonce, tree_mass_q,
 )
 from apps.base.tabacchi import tabacchi_volume_m3
@@ -233,7 +233,7 @@ def test_ipso_version_uses_abies_version_and_precaches_the_public_shell(db, sett
             '/static/base/js/geodesy.js',
             '/static/vendor/geographiclib/geographiclib-geodesic.min.js'} <= shell
     assert {'./sw.js', './strings.js', './upload-config.js', './reference.json',
-            './map.geojson', './terreni.geojson'}.isdisjoint(shell)
+            './map.geojson', './terreni.geojson', './map-overlays.json'}.isdisjoint(shell)
     assert not ipso_views.finders.find('ipso/pwa/version.js')
     cached = client.get('/ipso/version.js', HTTP_IF_NONE_MATCH=response['ETag'])
     assert cached.status_code == 304
@@ -651,6 +651,42 @@ def test_terreni_geojson_has_empty_fallback(db):
     assert 'no-store' in resp['Cache-Control']
     assert resp['Content-Type'] == 'application/geo+json'
     assert resp.json() == {'type': 'FeatureCollection', 'features': []}
+
+
+@override_settings(IPSO_SECRET='test-token')
+def test_map_overlays_share_display_geometry_with_provisioned_devices(regions):
+    region = regions[0]
+    road_type = RoadType.objects.create(name='Strada di prova', sort_order=15)
+    line = {'type': 'LineString', 'coordinates': [[16, 38], [16.1, 38.1]]}
+    road = MapFeature.objects.create(region=region, road_type=road_type, geometry=line)
+    MapFeature.objects.create(region=region, road_type=road_type, geometry=line, published=False)
+    drawing = MapDrawing.objects.create(region=region, name='Traccia', parts=[
+        line, {'type': 'Point', 'coordinates': [16, 38], 'fixes': [[3, 'Private note']]},
+    ])
+    client = Client()
+    url = '/ipso/map-overlays.json'
+    assert client.get(url).status_code == 401
+    auth = {'HTTP_AUTHORIZATION': 'Bearer test-token'}
+    response = client.get(url, **auth)
+    assert response.status_code == 200
+    assert 'no-store' in response['Cache-Control']
+    assert 'Authorization' in response['Vary']
+    roads, = response.json()['roads']['features']
+    assert roads['id'] == road.id
+    assert roads['properties']['road_type_id'] == road_type.id
+    draft, = response.json()['drawings']['features']
+    assert draft == {
+        'id': drawing.id, 'type': 'Feature',
+        'properties': {'name': drawing.name, 'region_id': region.id},
+        'geometry': {'type': 'GeometryCollection', 'geometries': [
+            line, {'type': 'Point', 'coordinates': [16, 38]},
+        ]},
+    }
+    assert client.get(url, HTTP_IF_NONE_MATCH=response['ETag'], **auth).status_code == 304
+    drawing.delete()
+    updated = client.get(url, HTTP_IF_NONE_MATCH=response['ETag'], **auth)
+    assert updated.status_code == 200
+    assert updated.json()['drawings']['features'] == []
 
 
 def _upload_payload(
