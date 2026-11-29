@@ -1,4 +1,4 @@
-"""Restore an online production snapshot into this checkout's stopped local instance."""
+"""Mirror an online production snapshot into this checkout's stopped local instance."""
 
 import argparse
 import os

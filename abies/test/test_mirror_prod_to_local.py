@@ -13,11 +13,11 @@ import pytest
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SCRIPT = ROOT / 'bin/sync-prod-to-local.py'
+SCRIPT = ROOT / 'bin/mirror-prod-to-local.py'
 
 
 @pytest.mark.parametrize('legacy_map', [False, True])
-def test_sync_restores_production_runtime_into_local_checkout(transactional_db, tmp_path, legacy_map):
+def test_mirror_restores_production_runtime_into_local_checkout(transactional_db, tmp_path, legacy_map):
     from django.contrib.sessions.models import Session
     from django.db import connection
     from django.db.migrations.executor import MigrationExecutor

@@ -26,7 +26,6 @@ ref ?=
 REF ?= $(ref)
 DEPLOY_ARGS ?=
 MIRROR_ARGS ?=
-SYNC_ARGS ?=
 
 LOCAL_ENV = set -a; [ ! -f "$(LOCAL_ENV_FILE)" ] || . "$(LOCAL_ENV_FILE)"; set +a;
 SATELLITE_ENV = set -a; [ ! -f "$(SATELLITE_ENV_FILE)" ] || . "$(abspath $(SATELLITE_ENV_FILE))"; set +a;
@@ -40,7 +39,7 @@ SATELLITE_MANAGE = $(LOCAL_ENV) $(SATELLITE_ENV) env $(LOCAL_DJANGO_ENV) $(PYTHO
 # unsuffixed <name>.html symlinks are materialized at install time.
 
 .PHONY: help \
-        local run-local stop-local deploy-local reset-local mirror-prod-to-local sync-prod-to-local \
+        local run-local stop-local deploy-local reset-local mirror-prod-to-local \
         serve terrain-worker check migrate load-canonical-data bootstrap geo stage-marks-uploads digest admin link-templates \
         test test-js test-print-js-coverage \
         deploy-dev deploy-prod deploy-instance backup-dev backup-prod backup-instance \
@@ -118,9 +117,7 @@ reset-local: sync-branding link-templates
 	$(MAKE) admin
 
 mirror-prod-to-local: link-templates
-	$(LOCAL_ENV) env $(LOCAL_DJANGO_ENV) ABIES_DOCKER_CONTEXT="$(ABIES_DOCKER_CONTEXT)" $(PYTHON) bin/sync-prod-to-local.py $(or $(MIRROR_ARGS),$(SYNC_ARGS))
-
-sync-prod-to-local: mirror-prod-to-local
+	$(LOCAL_ENV) env $(LOCAL_DJANGO_ENV) ABIES_DOCKER_CONTEXT="$(ABIES_DOCKER_CONTEXT)" $(PYTHON) bin/mirror-prod-to-local.py $(MIRROR_ARGS)
 
 geo:
 	$(MANAGE) build_geo "$(MAP_GEOJSON)"

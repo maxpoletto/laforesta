@@ -95,7 +95,7 @@ To test with current production records, run `make stop-local`, then
 database, observation photos and Ipso inbox. The command asks before replacing
 local data (`MIRROR_ARGS=--yes` confirms in a script). It applies local migrations
 and regenerates digests before replacing local state. On older deployments,
-it also fetches the parcel map so migrations can import it. The sync keeps local
+it also fetches the parcel map so migrations can import it. The mirror keeps local
 Copernicus credentials and writes the previous runtime state to
 `data/.pre-sync-*`. Copied sessions are cleared. The snapshot contains real
 production records and photos, so keep it on an access-controlled machine.
