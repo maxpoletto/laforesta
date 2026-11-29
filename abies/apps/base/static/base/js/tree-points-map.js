@@ -9,15 +9,10 @@
  */
 
 import { ParcelMap } from './parcel-map.js';
+import { treeMarkerStyle } from './map-palette.js';
 import { ROW_ID } from './constants.js';
 import { fmtDecimal2, fmtInt } from './format.js';
 import * as S from './strings.js';
-
-const TREE_MARKER_RADIUS = 5;
-const TREE_MARKER_COLOR = '#2d5d2c'; // abies dark green
-const TREE_MARKER_BORDER = '#000';
-const TREE_MARKER_BORDER_OPACITY = 0.8;
-const TREE_MARKER_FILL_OPACITY = 0.85;
 
 const DEFAULT_COLUMN_NAMES = {
   id: ROW_ID,
@@ -56,18 +51,12 @@ export class TreePointsMap extends ParcelMap {
    */
   setTrees(trees) {
     this._clearMarkers();
+    const style = treeMarkerStyle(this.wrapper.getBasemap());
     for (const tree of trees || []) {
       const lat = numericValue(tree.lat);
       const lon = numericValue(tree.lon);
       if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
-      const marker = L.circleMarker([lat, lon], this.semanticMarkerStyle('dark', {
-        radius: TREE_MARKER_RADIUS,
-        color: TREE_MARKER_BORDER,
-        weight: 1,
-        opacity: TREE_MARKER_BORDER_OPACITY,
-        fillColor: TREE_MARKER_COLOR,
-        fillOpacity: TREE_MARKER_FILL_OPACITY,
-      }));
+      const marker = L.circleMarker([lat, lon], style);
       marker.bindTooltip(treeTooltipContent(tree), { sticky: true, direction: 'top' });
       if (this.onTreeClick) {
         marker.on('click', (e) => {

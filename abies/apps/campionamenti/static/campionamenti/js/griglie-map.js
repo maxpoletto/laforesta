@@ -10,9 +10,6 @@
 import { ParcelMap } from '../../base/js/parcel-map.js';
 import * as S from '../../base/js/strings.js';
 
-const MARKER_COLOR = '#2d5d2c';        // abies dark green
-const MARKER_FILL_OPACITY = 0.85;
-
 export class GriglieMap extends ParcelMap {
   /**
    * @param {object} opts
@@ -52,9 +49,7 @@ export class GriglieMap extends ParcelMap {
     this._clearMarkers();
     for (const area of areas) {
       this._addAreaMarker(area, {
-        fillColor: MARKER_COLOR,
         fillTone: 'dark',
-        fillOpacity: MARKER_FILL_OPACITY,
         tooltip: this._areaTooltip(S.TOOLTIP_SAMPLE_AREA, area),
         onClick: (a) => { if (this.onAreaClick) this.onAreaClick(a); },
       });

@@ -11,6 +11,8 @@
  */
 
 import MapCommon from './map-common.js';
+import { parcelBoundaryStyle, parcelStyle } from './map-palette.js';
+import '../../../../../test/js/map-css.mjs';
 
 let pass = 0;
 const failures = [];
@@ -96,17 +98,23 @@ global.L = {
   layerGroup() { return fakeLayerGroup(); },
   geoJSON(data, opts) {
     const layer = {
+      layers: [],
       featureClicks: [],
       tooltips: [],
       addTo() { return this; },
       getBounds() { return { isValid: () => true }; },
+      on(event, handler) { if (event === 'layeradd') this.onLayerAdd = handler; return this; },
+      removeLayer(lyr) { this.layers = this.layers.filter(item => item !== lyr); },
+      addLayer(lyr) { this.layers.push(lyr); this.onLayerAdd?.({ layer: lyr }); },
+      eachLayer(callback) { this.layers.forEach(callback); },
     };
     (data.features || []).forEach(f => {
-      const lyr = {
-        bindTooltip(t, options) { layer.tooltips.push({ f, tooltip: t, options }); return this; },
-        on(ev, cb) { if (ev === 'click') layer.featureClicks.push({ f, cb }); },
-      };
+      const style = typeof opts.style === 'function' ? opts.style(f) : opts.style;
+      const lyr = fakeMarker(null, style);
+      lyr.bindTooltip = (t, options) => layer.tooltips.push({ f, tooltip: t, options });
+      lyr.on = (ev, cb) => { if (ev === 'click') layer.featureClicks.push({ f, cb }); };
       opts.onEachFeature?.(f, lyr);
+      layer.layers.push(lyr);
     });
     lastParcelLayer = layer;
     return layer;
@@ -142,7 +150,7 @@ function parcel(layer, name, props = {}) {
   };
 }
 
-const { ParcelMap, PARCEL_STYLE, parcelBoundaryStyle } = await import('./parcel-map.js');
+const { ParcelMap } = await import('./parcel-map.js');
 
 for (const [basemap, color] of [
   ['satellite', '#ffff00'], ['osm', '#006400'], ['topo', '#ff0000'],
@@ -152,10 +160,10 @@ for (const [basemap, color] of [
   check(style.fill !== false, 'transparent interiors retain parcel hover targets');
   check(style.color === color,
         'boundary color contrasts with the active basemap');
-  check(style.weight === PARCEL_STYLE.weight && style.opacity === 1,
+  check(style.weight === parcelStyle(basemap).weight && style.opacity === 1,
         'boundary-only outlines retain their readable width and full opacity');
 }
-check(PARCEL_STYLE.fillOpacity > 0, 'boundary-only styling does not mutate the shared parcel style');
+check(parcelStyle('satellite').fillOpacity > 0, 'boundary-only styling keeps the standard parcel fill');
 
 function newMap(opts = {}) {
   return new ParcelMap({
@@ -170,6 +178,16 @@ function newMap(opts = {}) {
 const m0 = newMap({ tools: {}, basemap: 'topo' });
 check(lastCreateOpts.basemap === 'topo', 'basemap passed through to MapCommon.create');
 check(m0._toolHandles.length === 0, 'tools:{} → no tools attached');
+const [ordinaryParcel, styledParcel] = m0.parcelLayer.layers;
+check(ordinaryParcel.options.color === '#ff0000', 'initial parcel outlines contrast with Topo');
+styledParcel.setStyle({abiesParcelBoundary: false, color: '#123456'});
+m0.wrapper.syncBasemap('satellite');
+check(ordinaryParcel.options.color === '#ffff00', 'existing outlines update in place on Satellite');
+check(styledParcel.options.color === '#123456', 'basemap changes preserve explicit parcel colors');
+m0.parcelLayer.removeLayer(ordinaryParcel);
+m0.wrapper.syncBasemap('osm');
+m0.parcelLayer.addLayer(ordinaryParcel);
+check(ordinaryParcel.options.color === '#006400', 'a restored parcel uses the current outline color');
 const mt = newMap({ tools: { measure: true, location: true } });
 check(mt._toolHandles.length === 2 && lastMap.controlsAdded === 2,
       'tools:{measure,location} → both attached (2 controls)');
@@ -242,9 +260,9 @@ check(mc.length === 2 && mc[0].feature === null && mc[1].feature.properties.laye
 let picked = [];
 const a1 = { id: 11, lat: 1, lon: 2 };
 const a2 = { id: 22, lat: 3, lon: 4 };
-m._addAreaMarker(a1, { fillColor: '#0a0', fillOpacity: 0.8, tooltip: 't1',
+m._addAreaMarker(a1, { fillTone: 'dark', tooltip: 't1',
                        onClick: (a) => picked.push(a.id) });
-m._addAreaMarker(a2, { fillColor: '#0a0', fillOpacity: 0.8, tooltip: 't2',
+m._addAreaMarker(a2, { fillTone: 'dark', tooltip: 't2',
                        onClick: (a) => picked.push(a.id) });
 check(m.markers.size === 2 && m.markerLayer.layers.length === 2,
       '_addAreaMarker: tracked in markers map + marker layer');
@@ -277,10 +295,10 @@ check(m.markers.size === 0 && m.markerLayer.layers.length === 0,
 // --- Semantic marker palette follows basemap changes -----------------------
 const paletteMap = newMap({ basemap: 'topo' });
 paletteMap._addAreaMarker(a1, {
-  fillColor: '#2d5d2c', fillTone: 'dark', fillOpacity: 0.8,
+  fillTone: 'dark',
 });
 paletteMap._addAreaMarker(a2, {
-  fillColor: '#8fbf8e', fillTone: 'light', fillOpacity: 0.5,
+  fillTone: 'light',
 });
 check(paletteMap.markers.get(a1.id).style.fillColor === '#2d5d2c'
       && paletteMap.markers.get(a2.id).style.fillColor === '#8fbf8e',

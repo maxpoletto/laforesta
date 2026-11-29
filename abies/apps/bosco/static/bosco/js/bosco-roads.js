@@ -1,3 +1,5 @@
+import { roadStyle } from '../../base/js/map-palette.js';
+
 /** Published roads for one compresa, independently switchable by type. */
 export class BoscoRoads {
   constructor(map, features, panel, onToggle) {
@@ -7,6 +9,7 @@ export class BoscoRoads {
     controls.replaceChildren();
     panel.hidden = !features.length;
     const renderer = L.svg();
+    const style = {...roadStyle(), renderer, className: 'bosco-road'};
     for (const feature of [...features].sort((a, b) =>
       a.properties.sort_order - b.properties.sort_order ||
       a.properties.road_type.localeCompare(b.properties.road_type))) {
@@ -24,7 +27,7 @@ export class BoscoRoads {
       const tip = document.createElement('span');
       tip.textContent = name + ' · ' + road_type;
       L.geoJSON(feature, {
-        style: {renderer, className: 'bosco-road', color: '#b55419', weight: 4},
+        style,
       }).bindTooltip(tip, {sticky: true}).addTo(this.groups.get(road_type_id).layer);
     }
   }

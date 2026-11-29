@@ -7,6 +7,7 @@
 import MapCommon from './map-common.js';
 import { ROW_ID } from './constants.js';
 import * as S from './strings.js';
+import '../../../../../test/js/map-css.mjs';
 
 let pass = 0;
 const failures = [];
@@ -104,6 +105,7 @@ global.L = {
   geoJSON(data, opts) {
     const layer = {
       addTo() { return this; },
+      on() {},
       getBounds() { return fakeBounds((data.features || []).length > 0); },
     };
     for (const feature of data.features || []) {

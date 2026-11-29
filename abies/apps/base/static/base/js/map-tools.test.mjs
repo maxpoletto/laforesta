@@ -2,11 +2,12 @@
  * Unit tests for map-tools.js's pure `formatDistance` helper.
  *
  * Run with: node apps/base/static/base/js/map-tools.test.mjs (part of `make
- * test-js`).  format.js has no `document` in node, so it defaults to the
+ * test-js`).  With no document language, format.js defaults to the
  * Italian locale — these assertions therefore also prove the distance is
  * formatted locale-aware (comma decimal), NOT via `.toFixed()` (dot).
  */
 import { attachMeasure, formatDistance } from './map-tools.js';
+import '../../../../../test/js/map-css.mjs';
 
 let pass = 0;
 const failures = [];

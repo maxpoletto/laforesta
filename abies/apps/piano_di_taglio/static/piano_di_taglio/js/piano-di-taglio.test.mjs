@@ -1,5 +1,6 @@
 import { csvImportTemplate } from '../../../../../test/js-csv-modal.mjs';
 import { copyGeodesicVendor } from '../../../../../test/js-static.mjs';
+import '../../../../../test/js/map-css.mjs';
 // Regression tests for Piano di taglio async item-view state.
 // Run with: node apps/piano_di_taglio/static/piano_di_taglio/js/piano-di-taglio.test.mjs
 
@@ -711,6 +712,7 @@ function installLeafletMock() {
     geoJSON(data, opts) {
       const layer = {
         addTo() { return this; },
+        on() {},
         getBounds() { return { isValid: () => true }; },
         tooltips: [],
       };

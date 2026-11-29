@@ -9,6 +9,7 @@
  */
 
 import { ParcelMap } from '../../base/js/parcel-map.js';
+import { mapColor } from '../../base/js/map-palette.js';
 import {
   featureArea, parcelIdentity, planGridForTarget, sortFeaturesByArea,
 } from '../../base/js/geo.js';
@@ -24,11 +25,6 @@ import {
 
 const TERRENI_URL = '/api/geo/map.geojson';
 const SAVE_URL = '/api/campionamenti/grid/save-auto/';
-
-const POINT_STYLE = {
-  radius: 5, fillColor: '#ff4444', color: '#000', weight: 1, opacity: 1,
-  fillOpacity: 0.8,
-};
 
 export class GridPlanner {
   /**
@@ -269,7 +265,10 @@ export class GridPlanner {
     this.points.forEach((pt) => {
       const n = (countByRegion[pt.compresa] || 0) + 1;
       countByRegion[pt.compresa] = n;
-      const m = L.circleMarker([pt.lat, pt.lon], POINT_STYLE);
+      const m = L.circleMarker([pt.lat, pt.lon], {
+        radius: 5, fillColor: mapColor('grid-preview'), color: mapColor('marker-outline'), weight: 1,
+        opacity: 1, fillOpacity: 0.8,
+      });
       m.bindTooltip(S.TOOLTIP_ADC(n, pt.compresa, pt.particella));
       m.addTo(this.pointLayer);
     });

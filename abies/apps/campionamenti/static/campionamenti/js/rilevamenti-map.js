@@ -9,11 +9,6 @@
 import { ParcelMap } from '../../base/js/parcel-map.js';
 import * as S from '../../base/js/strings.js';
 
-const VISITED_COLOR = '#2d5d2c';       // abies dark green
-const UNVISITED_COLOR = '#8fbf8e';     // abies light green
-const VISITED_FILL_OPACITY = 0.85;
-const UNVISITED_FILL_OPACITY = 0.5;
-
 export class RilevamentiMap extends ParcelMap {
   /**
    * @param {object} opts
@@ -63,9 +58,7 @@ export class RilevamentiMap extends ParcelMap {
           )
         : this._areaTooltip(S.TOOLTIP_SAMPLE_AREA, area);
       this._addAreaMarker(area, {
-        fillColor: isVisited ? VISITED_COLOR : UNVISITED_COLOR,
         fillTone: isVisited ? 'dark' : 'light',
-        fillOpacity: isVisited ? VISITED_FILL_OPACITY : UNVISITED_FILL_OPACITY,
         tooltip,
         onClick: (a) => this.onAreaSelect(a.id),
       });

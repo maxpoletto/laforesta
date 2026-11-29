@@ -240,17 +240,17 @@ selects. Present on every map; the choice persists in the `mt=` URL param.
 OSM and Satellite allow zoom 20 and enlarge level-19 tiles at that scale.
 Topo stops at zoom 17. Switching to Topo from a closer view zooms out to 17.
 
-**Parcel style.** All maps share one look — a warm yellow border with low fill
-opacity, so the imagery shows through. Don't inline a style block in a new map
-renderer; reuse the shared `PARCEL_STYLE` so the look stays consistent across
-maps and basemaps.
+**Map colors.** Abies and Ipso share named color variables in
+`base/css/map-basemaps.css`. Ordinary parcel outlines use dark green on OSM,
+red on Topo, and bright yellow on Satellite. Roads are blue and drawings are
+orange. Use the shared styles from `map-palette.js` for geographic features.
 
 **Point-marker palette.** Semantic dark/light-green points (trees,
 observations, and visited/unvisited sample areas) remain green on OSM and Topo,
 but switch to dark yellow / pale straw on Satellite so they remain visible over
 forest imagery. Categorical colors such as species and parcel types do not
-switch. Use the shared semantic marker helpers documented in
-[`ui-maps.md`](ui-maps.md), rather than testing the basemap in page code.
+switch. The shared marker helpers select the appropriate color.
+[`ui-maps.md`](ui-maps.md)
 
 ## Modals
 

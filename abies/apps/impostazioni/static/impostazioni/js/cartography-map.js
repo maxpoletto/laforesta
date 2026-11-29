@@ -1,4 +1,5 @@
-import { FIT_PADDING, PARCEL_STYLE, ParcelMap } from '../../base/js/parcel-map.js';
+import { FIT_PADDING, ParcelMap } from '../../base/js/parcel-map.js';
+import { drawingStyle, mapColor, parcelStyle, roadStyle } from '../../base/js/map-palette.js';
 import { geometryPolygons, parcelIdentity } from '../../base/js/geo.js';
 import { fmtDecimal } from '../../base/js/format.js';
 import * as S from '../../base/js/strings.js';
@@ -6,9 +7,6 @@ import * as S from '../../base/js/strings.js';
 import { handPart, isEndpoint, rings } from './drawing-parts.js';
 import { boundaryTargetMode, referenceVertices, vertexKey } from './boundary-targets.js';
 
-const drawingStyle = { color: '#ad4c00', weight: 4 };
-const roadStyle = { color: '#244c86', weight: 4 };
-const selectedStyle = { color: '#db9500', weight: 6 };
 const SNAP_RADIUS = 12;
 const MAX_REFERENCE_MARKERS = 250;
 
@@ -20,6 +18,11 @@ function fixLabel(fix) {
 
 export class CartographyMap {
   constructor(container, parcels, regionName, onSelect, basemap, onPlace, controls, initialView) {
+    this.styles = {
+      drawing: drawingStyle(),
+      road: roadStyle(),
+      selected: {color: mapColor('selection'), weight: 6},
+    };
     const features = parcels.features.filter(f => parcelIdentity(f).regionName === regionName);
     this.editTools = controls.querySelector('[data-role=map-tools]');
     this.parcels = new ParcelMap({
@@ -80,7 +83,7 @@ export class CartographyMap {
         if (this.isVisible(kind, row.id)) group.addTo(this.objects);
         const parts = kind === 'drawing' ? row.parts : [row.geometry];
         for (const part of parts) {
-          const layer = this.partLayer(part, kind === 'road' ? roadStyle : drawingStyle).addTo(group);
+          const layer = this.partLayer(part, this.styles[kind]).addTo(group);
           if (part.type === 'Point' && part.fixes?.[0]) layer.bindTooltip(fixLabel(part.fixes[0]));
           layer.on('click', () => this.onSelect(kind, row.id));
         }
@@ -135,10 +138,14 @@ export class CartographyMap {
     this.preview.clearLayers();
     for (const [key, layer] of this.layers) {
       if (!this.hiddenLayers.has(key)) this.objects.addLayer(layer);
-      layer.setStyle(key === kind + row?.id ? selectedStyle : key.startsWith('road') ? roadStyle : drawingStyle);
+      const style = key === kind + row?.id ? 'selected' : key.startsWith('road') ? 'road' : 'drawing';
+      layer.setStyle(this.styles[style]);
     }
+    const normal = parcelStyle(this.parcels.wrapper.getBasemap());
+    const selected = {...normal, ...this.styles.selected, abiesParcelBoundary: false};
     for (const [name, pieces] of this.parcelLayers) {
-      for (const piece of pieces) piece.setStyle(kind === 'parcel' && name === row?.id ? selectedStyle : PARCEL_STYLE);
+      const style = kind === 'parcel' && name === row?.id ? selected : normal;
+      for (const piece of pieces) piece.setStyle(style);
     }
     if (!row || kind === 'parcel' || !this.isVisible(kind, row.id)) return;
     this.layers.get(kind + row.id).bringToFront();
@@ -167,7 +174,7 @@ export class CartographyMap {
       for (const feature of draft.features) {
         if (!draft.neighbors.includes(feature.name)) continue;
         for (const part of feature.parts) {
-          this.partLayer(part, {...selectedStyle, weight: 3, dashArray: '6 4'}).addTo(this.preview);
+          this.partLayer(part, {...this.styles.selected, weight: 3, dashArray: '6 4'}).addTo(this.preview);
         }
       }
     } else if (draft.id) {
@@ -175,7 +182,7 @@ export class CartographyMap {
     }
 
     draft.parts?.forEach((part, i) => {
-      const style = i === draft.active ? selectedStyle : drawingStyle;
+      const style = i === draft.active ? this.styles.selected : this.styles.drawing;
       const layer = this.partLayer(part, {
         ...style, renderer: this.editRenderer, className: 'cartography-draft-part',
       }).addTo(this.preview);
@@ -197,11 +204,11 @@ export class CartographyMap {
   drawSketch(draft, callbacks) {
     const {tool, vertices} = draft;
     if (draft.completedSketch) {
-      this.partLayer(draft.completedSketch, selectedStyle).addTo(this.preview);
+      this.partLayer(draft.completedSketch, this.styles.selected).addTo(this.preview);
       return;
     }
     const path = handPart('LineString', vertices);
-    if (path) this.partLayer(path, selectedStyle).addTo(this.preview).on('click', e => callbacks.place(e.latlng));
+    if (path) this.partLayer(path, this.styles.selected).addTo(this.preview).on('click', e => callbacks.place(e.latlng));
     if (tool === 'Polygon') {
       this.watchHandles(() => {
         this.drawBoundaryTargets(draft, callbacks);
@@ -314,7 +321,7 @@ export class CartographyMap {
   showTrace(path) {
     if (this.tracePreview) this.preview.removeLayer(this.tracePreview);
     this.tracePreview = path ? L.polyline(path.map(([lon, lat]) => [lat, lon]), {
-      ...selectedStyle, className: 'cartography-trace-preview', dashArray: '6 4', interactive: false,
+      ...this.styles.selected, className: 'cartography-trace-preview', dashArray: '6 4', interactive: false,
       renderer: this.editRenderer,
     }).addTo(this.preview) : null;
   }
@@ -416,7 +423,7 @@ export class CartographyMap {
             const marker = callbacks ? L.marker(ll, {
               draggable: !draft?.following, zIndexOffset: referenceMode ? 1000 : 0,
               icon: L.divIcon({className, iconSize: [15, 15]}),
-            }) : L.circleMarker(ll, {radius: 4, color: drawingStyle.color, bubblingMouseEvents: false});
+            }) : L.circleMarker(ll, {radius: 4, color: this.styles.drawing.color, bubblingMouseEvents: false});
             marker.addTo(this.handles);
             if (fix) marker.bindTooltip(fixLabel(fix)).on('click', () => marker.openTooltip());
             if (callbacks) {

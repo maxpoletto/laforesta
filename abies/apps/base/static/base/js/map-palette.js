@@ -1,5 +1,6 @@
 /**
- * Basemap-aware colors for semantic map points.
+ * Shared geographic feature styles. Canvas needs resolved colors, so read
+ * the shared CSS variables once instead of passing it var() expressions.
  *
  * Green is legible on OSM/topo but disappears into satellite forest imagery.
  * Semantic dark/light-green points therefore become dark/pale yellow on the
@@ -10,15 +11,45 @@
 export const MARKER_TONE_DARK = 'dark';
 export const MARKER_TONE_LIGHT = 'light';
 
-export const SATELLITE_MARKER_COLORS = Object.freeze({
-  [MARKER_TONE_DARK]: '#d6a800',
-  [MARKER_TONE_LIGHT]: '#f0dda0',
-});
+const colors = new Map();
 
-const DEFAULT_MARKER_COLORS = Object.freeze({
-  [MARKER_TONE_DARK]: '#2d5d2c',
-  [MARKER_TONE_LIGHT]: '#8fbf8e',
-});
+export function mapColor(name) {
+  if (!colors.has(name)) {
+    const value = getComputedStyle(document.documentElement).getPropertyValue(`--map-${name}`).trim();
+    colors.set(name, value);
+  }
+  return colors.get(name);
+}
+
+function parcelOutline(basemap) {
+  return mapColor(`parcel-${basemap}`);
+}
+
+export function parcelStyle(basemap) {
+  return {
+    color: parcelOutline(basemap), weight: 2, opacity: 1,
+    fillColor: mapColor('marker-background'), fillOpacity: 0.04,
+    abiesParcelBoundary: true,
+  };
+}
+
+/** Transparent parcel interiors retain hover and click targets. */
+export function parcelBoundaryStyle(basemap) {
+  return { ...parcelStyle(basemap), fillOpacity: 0 };
+}
+
+export function refreshParcelBoundaries(layer, basemap) {
+  if (layer.options?.abiesParcelBoundary) layer.setStyle({ color: parcelOutline(basemap) });
+  else layer.eachLayer?.(child => refreshParcelBoundaries(child, basemap));
+}
+
+export function roadStyle() {
+  return { color: mapColor('road'), weight: 4 };
+}
+
+export function drawingStyle() {
+  return { color: mapColor('drawing'), weight: 4, fillOpacity: 0.2 };
+}
 
 function normalizedTone(tone) {
   return tone === MARKER_TONE_LIGHT ? MARKER_TONE_LIGHT : MARKER_TONE_DARK;
@@ -26,8 +57,8 @@ function normalizedTone(tone) {
 
 export function markerFillColor(basemap, tone, standardFillColor = null) {
   const normalized = normalizedTone(tone);
-  if (basemap === 'satellite') return SATELLITE_MARKER_COLORS[normalized];
-  return standardFillColor || DEFAULT_MARKER_COLORS[normalized];
+  if (basemap === 'satellite') return mapColor(`marker-satellite-${normalized}`);
+  return standardFillColor || mapColor(`marker-${normalized}`);
 }
 
 /**
@@ -37,13 +68,53 @@ export function markerFillColor(basemap, tone, standardFillColor = null) {
  */
 export function semanticMarkerStyle(basemap, tone, style = {}) {
   const normalized = normalizedTone(tone);
-  const standardFillColor = style.fillColor || DEFAULT_MARKER_COLORS[normalized];
+  const standardFillColor = style.fillColor || mapColor(`marker-${normalized}`);
   return {
     ...style,
     fillColor: markerFillColor(basemap, normalized, standardFillColor),
     abiesMarkerTone: normalized,
     abiesStandardFillColor: standardFillColor,
   };
+}
+
+export function treeMarkerStyle(basemap) {
+  return semanticMarkerStyle(basemap, MARKER_TONE_DARK, {
+    radius: 5, color: mapColor('marker-outline'), weight: 1, opacity: 0.8, fillOpacity: 0.85,
+  });
+}
+
+export function observationMarkerStyle(basemap) {
+  return semanticMarkerStyle(basemap, MARKER_TONE_DARK, {
+    radius: 6, color: mapColor('observation-outline'), weight: 1, opacity: 0.95,
+    fillColor: mapColor('observation'), fillOpacity: 0.9, bubblingMouseEvents: false,
+  });
+}
+
+export function sampleAreaMarkerStyle(basemap, tone) {
+  return semanticMarkerStyle(basemap, tone, {
+    radius: 7, color: mapColor('marker-outline'), weight: 1, opacity: 0.8,
+    fillOpacity: tone === MARKER_TONE_LIGHT ? 0.5 : 0.85,
+  });
+}
+
+export function preservedTreeStyle(speciesColor) {
+  return {
+    radius: 6, color: mapColor('preserved-tree-outline'), weight: 1, opacity: 0.9,
+    fillColor: speciesColor || mapColor('no-data'), fillOpacity: 0.88, bubblingMouseEvents: false,
+  };
+}
+
+export function locationMarkerStyle(basemap) {
+  return semanticMarkerStyle(basemap, MARKER_TONE_DARK, {
+    radius: 8, fillColor: mapColor('location'), color: mapColor('marker-background'), weight: 2,
+    opacity: 1, fillOpacity: 1,
+  });
+}
+
+export function locationAccuracyStyle(basemap, radius) {
+  return semanticMarkerStyle(basemap, MARKER_TONE_DARK, {
+    radius, color: mapColor('location'), fillColor: mapColor('location'), weight: 2, fillOpacity: 0.15,
+  });
 }
 
 /**

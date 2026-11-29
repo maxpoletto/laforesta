@@ -279,14 +279,14 @@ details.cartography-section > .cartography-list-header {
 .cartography-import .form-group { min-width: 0; }
 
 .cartography-insert-vertex {
-  background: white;
-  border: 1px solid #ad4c00;
+  background: var(--map-marker-background);
+  border: 1px solid var(--map-drawing);
   border-radius: 50%;
   cursor: crosshair;
 }
 
 .cartography-vertex {
-  background: white;
+  background: var(--map-marker-background);
   border: 2px solid var(--color-bosco-green);
   border-radius: 50%;
 }
@@ -295,24 +295,24 @@ details.cartography-section > .cartography-list-header {
 .cartography-buttons[hidden] { display: none; }
 .cartography-map-icon[aria-pressed="true"] { background: var(--color-abies-yellow, #ffcc00); }
 .cartography-endpoint {
-  border: 2px solid #182e43;
+  border: 2px solid var(--map-edit-endpoint);
   border-radius: 50%;
-  background: white;
+  background: var(--map-marker-background);
   cursor: pointer;
 }
-.cartography-active-vertex { background: var(--color-abies-yellow, #ffcc00); }
+.cartography-active-vertex { background: var(--map-selection-marker); }
 
 .cartography-sketch-start button {
   display: block;
   width: 100%;
   height: 100%;
-  background: #ffe082;
-  border: 2px solid #8f5400;
+  background: var(--map-edit-target-fill);
+  border: 2px solid var(--map-edit-target);
   border-radius: 50%;
 }
 .cartography-sketch-start.can-close button {
   background: var(--color-bosco-green);
-  border-color: white;
+  border-color: var(--map-marker-background);
   box-shadow: 0 0 0 2px var(--color-bosco-green);
   cursor: pointer;
 }
@@ -327,18 +327,18 @@ details.cartography-section > .cartography-list-header {
   content: '';
   width: 10px;
   height: 10px;
-  border: 2px solid #8f5400;
+  border: 2px solid var(--map-edit-target);
   border-radius: 50%;
-  box-shadow: 0 0 0 1px white;
+  box-shadow: 0 0 0 1px var(--map-marker-background);
 }
 :is(.cartography-boundary-target, .cartography-inactive-endpoint):is(:hover, :focus-visible, .cartography-target-hover)::before {
-  background: #ffe082;
+  background: var(--map-edit-target-fill);
   border-width: 3px;
 }
 .cartography-shared-vertex.cartography-vertex,
 .cartography-sketch-start.cartography-shared-vertex button,
 .cartography-sketch-vertex {
-  border: 3px solid #b85c00;
+  border: 3px solid var(--map-edit-shared-vertex);
   border-radius: 50%;
-  box-shadow: 0 0 0 1px white;
+  box-shadow: 0 0 0 1px var(--map-marker-background);
 }

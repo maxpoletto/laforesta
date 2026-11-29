@@ -1,6 +1,6 @@
 // Offline Ipso palette helpers.
 //
-// Uses the shared pure palette core while retaining mobile marker styling.
+// Uses the shared categorical palette for series and species.
 'use strict';
 
 if (typeof module !== 'undefined' && typeof require !== 'undefined') {
@@ -8,9 +8,6 @@ if (typeof module !== 'undefined' && typeof require !== 'undefined') {
 }
 
 const IpsoPalette = (function() {
-  const PAI_MARKER_BORDER_COLOR = '#222';
-  const PAI_MARKER_FALLBACK_COLOR = '#777';
-
   const chartSeriesColor = index => globalThis.AbiesPalette.chartSeriesColor(index);
   function speciesColorMap(names, allNames) {
     return globalThis.AbiesPalette.speciesColorMap(names, allNames, locale());
@@ -30,24 +27,11 @@ const IpsoPalette = (function() {
     ]));
   }
 
-  function paiMarkerStyle(speciesId, speciesColors) {
-    const colors = speciesColors || new Map();
-    return {
-      radius: 6,
-      color: PAI_MARKER_BORDER_COLOR,
-      weight: 1,
-      opacity: 0.9,
-      fillColor: colors.get(speciesId) || PAI_MARKER_FALLBACK_COLOR,
-      fillOpacity: 0.88,
-      bubblingMouseEvents: false,
-    };
-  }
-
   function locale() {
     return (globalThis.document && globalThis.document.documentElement.lang) || 'it';
   }
 
-  return { chartSeriesColor, speciesColorMap, speciesColorById, paiMarkerStyle };
+  return { chartSeriesColor, speciesColorMap, speciesColorById };
 })();
 
 if (typeof module !== 'undefined') module.exports = { IpsoPalette };

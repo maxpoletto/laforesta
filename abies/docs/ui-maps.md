@@ -78,7 +78,7 @@ module for offline use. [Dependency locks and update process](dependencies.md)
    take a raw Leaflet map.
 
 3. **`base/js/parcel-map.js` — `ParcelMap`, the general map abstraction.**  Built
-   on the shim. Renders parcel polygons (shared `PARCEL_STYLE` +
+   on the shim. Renders parcel polygons (shared `parcelStyle()` +
    `parcelTooltipContent` hover tooltips), frames the map (fit-to-parcels or a restored `initialView`)
    and reports view changes, exposes the unified click callback
    `onMapClick(latlng, feature|null)`, and opts into tools via `tools: { measure,
@@ -86,8 +86,8 @@ module for offline use. [Dependency locks and update process](dependencies.md)
    existing element such as a help control, places it below the other tools,
    and restores it to its host when the map is destroyed. ParcelMap provides
    a sample-area marker layer with active-highlight for the maps that need it. It also
-   updates registered semantic marker layers when the basemap changes. Owns
-   `PARCEL_STYLE` and `FIT_PADDING`.
+   updates parcel outlines and registered semantic marker layers when the
+   basemap changes. Owns `FIT_PADDING`.
 
 ```
 map-common.js (shim) ─┐
@@ -125,22 +125,24 @@ marker still notifies the page), while the public **`setActiveAreaId(id)`** is
 the page-driven path and is idempotent. Don't route the marker click through
 `setActiveAreaId` — the early-out would swallow a repeat selection.
 
-### Basemap-aware point colors
+### Map colors and basemaps
 
-`map-palette.js` owns the two semantic point tones. Each marker keeps its
-original green on OSM/topo and uses dark yellow or pale straw on satellite.
-Build standalone vector options with
-`semanticMarkerStyle(basemap, tone, style)`. In a `ParcelMap`, prefer
-`parcelMap.semanticMarkerStyle(tone, style)` and register app-owned layer groups
-with `registerSemanticMarkerLayer(layer)`; the built-in marker layer is already
-registered. HTML `DivIcon` markers can use the `mc-basemap-satellite` class
-which `MapCommon` maintains on the map container.
+`map-basemaps.css` defines the shared `--map-*` color variables and the
+categorical `--chart-series-*` palette used for species markers and charts.
+`map-palette.js` resolves those variables to concrete values for Leaflet's
+Canvas renderer. Abies and Ipso use the same style functions for parcels,
+roads, drawings, trees, observations, sample-area centers and GPS fixes.
+Semantic markers keep their green tone on OSM and Topo and use dark yellow
+or pale straw on Satellite. In a `ParcelMap`, register app-owned layer groups
+with `registerSemanticMarkerLayer(layer)`. The built-in marker layer is
+already registered. HTML `DivIcon` markers can use the CSS variables directly
+and use the `mc-basemap-satellite` class for Satellite styling.
 
 The palette update runs only on `basemapstylechange`. With the default Canvas
 renderer, Leaflet coalesces the markers' `setStyle` calls into one redraw, so a
-basemap switch costs one linear pass over semantic point layers; pan, zoom, and
-filter updates incur no palette work. Do not use it for categorical colors
-(species, forest type, or data scales), which must remain stable.
+basemap switch updates visible parcel outlines and semantic point layers in
+place. Categorical colors (species, forest type, and data scales) and explicit
+selection colors remain stable.
 
 ## Adding a new map
 
@@ -163,14 +165,15 @@ on read. Separate pieces of one parcel remain separate features. After fetching,
 `sortFeaturesByArea(geojson)` (`geo.js`) so smaller polygons render — and
 tooltip — on top of the larger ones that contain them.
 
-`parcelBoundaryStyle(basemap)` opts into fully transparent parcel interiors
-with bright-yellow Satellite outlines, red Topo outlines, or dark-green OSM
-outlines. It keeps the shared border width and transparent polygon hit targets.
-Bosco's **Solo confini** characteristic reapplies this style on basemap changes;
-other characteristic styles restore their own fill opacity when selected.
+`parcelStyle(basemap)` applies a faint fill and chooses bright-yellow Satellite
+outlines, red Topo outlines, or dark-green OSM outlines. Ipso and Bosco's
+**Solo confini** characteristic use `parcelBoundaryStyle(basemap)` for transparent
+interiors that still respond to hover and clicks. The palette refresh updates
+only outlines that opt in through the shared style. Bosco's metric fills and
+Cartografia's selected features set explicit styles.
 
-`ParcelMap` styles every polygon with the shared `PARCEL_STYLE` and binds the
-hover tooltip automatically. `parcelLabel(feature)` (`geo.js`) stays pure and
+`ParcelMap` applies the shared parcel style and binds the hover tooltip
+automatically. `parcelLabel(feature)` (`geo.js`) stays pure and
 returns `{title, type}` label data; `parcelTooltipContent(feature)`
 (`parcel-map.js`) turns that data into the shared tooltip DOM. Raw features
 render as `"<Compresa> <particella>"`; enriched features add a second line with

@@ -75,9 +75,6 @@ check(leaflet.basemap.options.maxZoom === 20 && leaflet.basemap.options.maxNativ
       'satellite zoom 20 enlarges level-19 imagery');
 check(leaflet.container.classList.contains('mc-basemap-satellite'),
       'initial satellite basemap marks the map container');
-check(leaflet.container.style.properties['--mc-semantic-marker-dark'] === '#d6a800'
-      && leaflet.container.style.properties['--mc-semantic-marker-light'] === '#f0dda0',
-      'initial basemap exposes both semantic colors to HTML markers');
 
 const styles = [];
 const userChanges = [];
@@ -86,8 +83,7 @@ leaflet.on('basemapchange', event => userChanges.push(event.name));
 wrapper.syncBasemap('topo');
 check(leaflet.basemap.options.maxZoom === 17, 'Topo display stops at zoom 17');
 check(wrapper.getBasemap() === 'topo'
-      && !leaflet.container.classList.contains('mc-basemap-satellite')
-      && leaflet.container.style.properties['--mc-semantic-marker-dark'] === '#2d5d2c',
+      && !leaflet.container.classList.contains('mc-basemap-satellite'),
       'synchronized topo change updates the basemap and container class');
 check(JSON.stringify(styles) === JSON.stringify(['topo']) && userChanges.length === 0,
       'synchronized change fires style event without the user-sync event');

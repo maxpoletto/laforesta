@@ -1,4 +1,5 @@
 import { copyGeodesicVendor } from '../../../../../test/js-static.mjs';
+import '../../../../../test/js/map-css.mjs';
 // Regression tests for Ipso import preview maps.
 // Run with: node apps/ipso/static/ipso/js/importazione.test.mjs
 
@@ -406,6 +407,7 @@ function installLeafletMock() {
     geoJSON(data, opts) {
       const layer = {
         addTo() { return this; },
+        on() {},
         getBounds() { return { isValid: () => true }; },
         tooltips: [],
       };

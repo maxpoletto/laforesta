@@ -10,7 +10,6 @@
 
 import * as S from './strings.js';
 import { fmtCoord } from './format.js';
-import { markerFillColor } from './map-palette.js';
 
 const $ = id => document.getElementById(id);
 
@@ -67,10 +66,6 @@ const MapCommon = (function() {
         function applyBasemapAppearance(name, notify = true) {
             const container = leafletMap.getContainer();
             container?.classList?.toggle(SATELLITE_CLASS, name === 'satellite');
-            container?.style?.setProperty?.(
-                '--mc-semantic-marker-dark', markerFillColor(name, 'dark'));
-            container?.style?.setProperty?.(
-                '--mc-semantic-marker-light', markerFillColor(name, 'light'));
             if (notify) leafletMap.fire('basemapstylechange', { name });
         }
         applyBasemapAppearance(activeBasemapName, false);

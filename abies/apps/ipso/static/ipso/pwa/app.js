@@ -2496,7 +2496,7 @@ async function renderMapRecords() {
   if (!State.map || !State.map.ready()) return;
   if (State.mapHistory) {
     const trees = State.historyDetail && State.historyDetail[FIELD_TREES] || [];
-    State.map.renderRecords(trees, { green: true, popup: true });
+    State.map.renderRecords(trees, { popup: true });
     return;
   }
   if (!State.session) {
@@ -2504,9 +2504,10 @@ async function renderMapRecords() {
     return;
   }
   try {
-    const trees = await Store.listTrees(State.db, State.session.id);
-    trees.sort((a, b) => a.seq - b.seq);
-    State.map.renderRecords(trees);
+    const kind = isObservationMode() ? 'observation' : isPointSession() ? 'point' : 'tree';
+    const records = await Store.listTrees(State.db, State.session.id);
+    records.sort((a, b) => a.seq - b.seq);
+    State.map.renderRecords(records, {kind});
   } catch (e) {
     showToast(S.TOAST_MAP_POINTS_LOAD_ERROR(e.message));
   }

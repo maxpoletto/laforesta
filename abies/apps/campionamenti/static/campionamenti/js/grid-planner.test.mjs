@@ -1,5 +1,6 @@
 import { copyGeodesicVendor } from '../../../../../test/js-static.mjs';
 import { installDOM } from '../../../../../test/js-dom.mjs';
+import '../../../../../test/js/map-css.mjs';
 // Regression tests for the automatic grid planner.
 // Run with: node apps/campionamenti/static/campionamenti/js/grid-planner.test.mjs
 
@@ -85,8 +86,8 @@ eq(created, { rowId: 42, data: { row_id: 42 } }, 'planner calls onCreated after 
 // Newly imported maps can use standard GeoJSON without exporter-specific properties.
 const mapHost = installDOM();
 const { default: mapCommon } = await import(staticModule('base/js/map-common.js'));
-mapCommon.create = () => ({ getLeafletMap: () => ({ on() {} }) });
-const layer = { addTo() { return this; }, getBounds: () => ({ isValid: () => false }) };
+mapCommon.create = () => ({ getLeafletMap: () => ({ on() {} }), getBasemap: () => 'satellite' });
+const layer = { addTo() { return this; }, on() {}, getBounds: () => ({ isValid: () => false }) };
 globalThis.L = { geoJSON: () => layer, layerGroup: () => layer };
 const ring = [[16, 38], [16.1, 38], [16, 38.1], [16, 38]];
 const single = { type: 'Feature', properties: { layer: 'Costa-Nord', name: 'Costa-Nord-01' },

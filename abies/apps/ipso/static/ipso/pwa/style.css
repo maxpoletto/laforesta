@@ -668,10 +668,14 @@ button {
   height: 0;
   border-left: 7px solid transparent;
   border-right: 7px solid transparent;
-  border-bottom: 20px solid var(--green-dark);
-  filter: drop-shadow(0 0 2px #fff);
+  border-bottom: 20px solid var(--map-location);
+  filter: drop-shadow(0 0 2px var(--map-marker-background));
   transform: translate(-50%, -78%) rotate(var(--ipso-heading, 0deg));
   transform-origin: 50% 78%;
+}
+
+.mc-basemap-satellite .ipso-position-heading-icon span {
+  border-bottom-color: var(--map-marker-satellite-dark);
 }
 
 /* ----------------------------------------------------------------------- */

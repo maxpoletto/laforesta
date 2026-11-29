@@ -12,29 +12,13 @@
  */
 import * as S from './strings.js';
 import { fmtDecimal1, fmtDecimal2, fmtInt } from './format.js';
-import { refreshSemanticMarkers, semanticMarkerStyle } from './map-palette.js';
+import { locationAccuracyStyle, locationMarkerStyle, mapColor, refreshSemanticMarkers } from './map-palette.js';
 import { distanceMeters } from './geo.js';
 
 const $ = id => document.getElementById(id);
 
 const KM_THRESHOLD_M = 1000;          // switch from meters to kilometers here
 const SIDEBAR_RESIZE_MS = 300;        // wait out the sidebar CSS transition
-
-const MEASURE_POINT_STYLE = {
-  radius: 4, fillColor: '#ff0000', color: '#fff', weight: 2, opacity: 1,
-  fillOpacity: 0.8,
-};
-const MEASURE_LINE_STYLE = { color: '#ff0000', weight: 2, opacity: 0.7 };
-
-const LOCATION_COLOR = '#4CAF50';
-const LOCATION_MARKER_STYLE = {
-  radius: 8, fillColor: LOCATION_COLOR, color: '#fff', weight: 2,
-  opacity: 1, fillOpacity: 1,
-};
-// Accuracy circle; `radius` (in meters) is filled in per fix.
-const LOCATION_CIRCLE_STYLE = {
-  color: LOCATION_COLOR, fillColor: LOCATION_COLOR, fillOpacity: 0.15, weight: 2,
-};
 
 /** Human-readable distance, locale-aware ("12,3 m" / "1,23 km" in Italian). */
 export function formatDistance(meters) {
@@ -104,9 +88,13 @@ export function attachMeasure(leaflet) {
     if (!active) return;
     points.push(latlng);
     if (!layer) layer = L.layerGroup().addTo(leaflet);
-    L.circleMarker(latlng, MEASURE_POINT_STYLE).addTo(layer);
+    const color = mapColor('measure');
+    L.circleMarker(latlng, {
+      radius: 4, fillColor: color, color: mapColor('marker-background'), weight: 2,
+      opacity: 1, fillOpacity: 0.8,
+    }).addTo(layer);
     if (points.length > 1) {
-      L.polyline(points, MEASURE_LINE_STYLE).addTo(layer);
+    L.polyline(points, { color, weight: 2, opacity: 0.7 }).addTo(layer);
       let total = 0;
       for (let i = 1; i < points.length; i++) {
         const previous = points[i - 1], current = points[i];
@@ -174,13 +162,9 @@ export function attachLocation(leaflet) {
 
   function onFound(e) {
     clearGraphics();
-    circle = L.circle(e.latlng, semanticMarkerStyle(
-      currentBasemap(), 'dark', { ...LOCATION_CIRCLE_STYLE, radius: e.accuracy },
-    ))
-      .addTo(leaflet);
-    marker = L.circleMarker(
-      e.latlng, semanticMarkerStyle(currentBasemap(), 'dark', LOCATION_MARKER_STYLE),
-    ).addTo(leaflet);
+    const basemap = currentBasemap();
+    circle = L.circle(e.latlng, locationAccuracyStyle(basemap, e.accuracy)).addTo(leaflet);
+    marker = L.circleMarker(e.latlng, locationMarkerStyle(basemap)).addTo(leaflet);
     marker.bindTooltip(
       `<b>${S.MAP_LOCATION_CURRENT}</b><br>${
         S.MAP_LOCATION_ACCURACY_LABEL(fmtInt(Math.round(e.accuracy)))}`,

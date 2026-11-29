@@ -16,28 +16,10 @@
 import MapCommon from './map-common.js';
 import { parcelLabel } from './geo.js';
 import { attachMeasure, attachLocation, attachSidebarToggle, attachTopLeftControl } from './map-tools.js';
-import { refreshSemanticMarkers, semanticMarkerStyle } from './map-palette.js';
+import { mapColor, parcelStyle, refreshParcelBoundaries, refreshSemanticMarkers, sampleAreaMarkerStyle } from './map-palette.js';
 
-export const MARKER_RADIUS = 7;
-const MARKER_BORDER = '#000';
-const MARKER_BORDER_OPACITY = 0.8;
-const ACTIVE_COLOR = '#ffcc00';
 const ACTIVE_WEIGHT = 3;
 const INACTIVE_WEIGHT = 1;
-
-// Shared Leaflet style for parcel polygons.  Warm yellow against satellite
-// green/brown gives strong border contrast on every basemap; fillOpacity stays
-// low so imagery shows through.
-export const PARCEL_STYLE = {
-  color: '#ffd54f', weight: 2, opacity: 0.9, fillColor: '#fff', fillOpacity: 0.04,
-};
-
-/** Transparent parcel interiors retain hover/click targets on every basemap. */
-export function parcelBoundaryStyle(basemap) {
-  const color = basemap === 'satellite' ? '#ffff00'
-    : basemap === 'topo' ? '#ff0000' : '#006400';
-  return { ...PARCEL_STYLE, color, opacity: 1, fillOpacity: 0 };
-}
 
 export function parcelTooltipContent(feature) {
   const label = parcelLabel(feature);
@@ -117,7 +99,10 @@ export class ParcelMap {
     this._renderParcels();
     this.markerLayer = L.layerGroup().addTo(this.leaflet);
     this._semanticMarkerLayers = new Set([this.markerLayer]);
-    this._onBasemapStyleChange = e => this._refreshSemanticMarkerLayers(e.name);
+    this._onBasemapStyleChange = e => {
+      refreshParcelBoundaries(this.parcelLayer, e.name);
+      this._refreshSemanticMarkerLayers(e.name);
+    };
     this.leaflet.on('basemapstylechange', this._onBasemapStyleChange);
 
     if (opts.initialView) {
@@ -168,7 +153,7 @@ export class ParcelMap {
 
   _renderParcels() {
     this.parcelLayer = L.geoJSON(this.geojson, {
-      style: PARCEL_STYLE,
+      style: () => parcelStyle(this.wrapper.getBasemap()),
       onEachFeature: (feature, lyr) => {
         const label = parcelTooltipContent(feature);
         if (label) lyr.bindTooltip(label, { sticky: true, direction: 'top' });
@@ -185,16 +170,14 @@ export class ParcelMap {
         });
       },
     }).addTo(this.leaflet);
+    this.parcelLayer.on('layeradd', ({layer}) => {
+      refreshParcelBoundaries(layer, this.wrapper.getBasemap());
+    });
   }
 
   _clearMarkers() {
     this.markerLayer.clearLayers();
     this.markers.clear();
-  }
-
-  /** Build a semantic vector style for this map's current basemap. */
-  semanticMarkerStyle(tone, style = {}) {
-    return semanticMarkerStyle(this.wrapper.getBasemap(), tone, style);
   }
 
   /** Include an app-owned layer in automatic basemap palette updates. */
@@ -221,12 +204,8 @@ export class ParcelMap {
    * re-fires `onClick` even for the already-active marker, matching prior
    * behaviour.
    */
-  _addAreaMarker(area, { fillColor, fillTone = null, fillOpacity, tooltip, onClick }) {
-    const baseStyle = {
-      radius: MARKER_RADIUS, color: MARKER_BORDER, weight: INACTIVE_WEIGHT,
-      opacity: MARKER_BORDER_OPACITY, fillColor, fillOpacity,
-    };
-    const style = fillTone ? this.semanticMarkerStyle(fillTone, baseStyle) : baseStyle;
+  _addAreaMarker(area, { fillTone, tooltip, onClick }) {
+    const style = sampleAreaMarkerStyle(this.wrapper.getBasemap(), fillTone);
     const m = L.circleMarker([area.lat, area.lon], style);
     if (tooltip) m.bindTooltip(tooltip, { direction: 'top', offset: [0, -5] });
     m.on('click', (e) => {
@@ -259,7 +238,7 @@ export class ParcelMap {
     for (const [id, m] of this.markers) {
       const isActive = id === this.activeAreaId;
       m.setStyle({ weight: isActive ? ACTIVE_WEIGHT : INACTIVE_WEIGHT,
-                   color: isActive ? ACTIVE_COLOR : MARKER_BORDER });
+                   color: mapColor(isActive ? 'selection-marker' : 'marker-outline') });
       if (isActive) m.bringToFront();
     }
   }

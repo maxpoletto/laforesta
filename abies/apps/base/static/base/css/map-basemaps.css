@@ -1,3 +1,56 @@
+:root {
+  /* Species markers and charts use the same categorical palette. */
+  --chart-series-1: #2e7d32;
+  --chart-series-2: #11bb1d;
+  --chart-series-3: #144b99;
+  --chart-series-4: #f899cd;
+  --chart-series-5: #d55e00;
+  --chart-series-6: #d508f0;
+  --chart-series-7: #6f8acf;
+  --chart-series-8: #e69f00;
+  --chart-series-9: #17becf;
+  --chart-series-10: #dddd1c;
+  --chart-series-11: #fd0303;
+  --chart-series-12: #7f7f7f;
+
+  --map-parcel-osm: #006400;
+  --map-parcel-topo: #ff0000;
+  --map-parcel-satellite: #ffff00;
+  --map-road: #244c86;
+  --map-drawing: #ad4c00;
+  --map-selection: #db9500;
+  --map-selection-marker: #ffcc00;
+  --map-manual-parcel: #c52727;
+  --map-manual-parcel-fill: #f2d6d6;
+  --map-active-parcel-fill: #d6e8d4;
+  --map-marker-dark: #2d5d2c;
+  --map-marker-light: #8fbf8e;
+  --map-marker-satellite-dark: #d6a800;
+  --map-marker-satellite-light: #f0dda0;
+  --map-marker-outline: #000;
+  --map-marker-background: #fff;
+  --map-observation: #17613a;
+  --map-observation-outline: #143d24;
+  --map-observation-satellite-outline: #6f5700;
+  --map-observation-satellite-label: #111;
+  --map-preserved-tree-outline: #222;
+  --map-no-data: #777;
+  --map-no-data-fill: #d6d6d6;
+  --map-location: #4caf50;
+  --map-measure: #ff0000;
+  --map-grid-preview: #ff4444;
+  --map-highforest-outline: #17613a;
+  --map-highforest-fill: #2f8f58;
+  --map-coppice-outline: #8a6500;
+  --map-coppice-fill: #d7aa27;
+  --map-value-outline: #244126;
+  --map-difference-outline: #333;
+  --map-edit-endpoint: #182e43;
+  --map-edit-target: #8f5400;
+  --map-edit-target-fill: #ffe082;
+  --map-edit-shared-vertex: #b85c00;
+}
+
 /* --- Map basemap switcher (Leaflet control) ----------------------------- */
 
 /* Horizontal row of thumbnail buttons; collapses to just the active one. */

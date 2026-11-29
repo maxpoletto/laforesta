@@ -1,6 +1,7 @@
+import '../../../../../test/js/map-css.mjs';
 import {
-  SATELLITE_MARKER_COLORS, markerFillColor, refreshSemanticMarkers,
-  semanticMarkerStyle,
+  drawingStyle, markerFillColor, observationMarkerStyle, preservedTreeStyle,
+  refreshSemanticMarkers, roadStyle, semanticMarkerStyle, treeMarkerStyle,
 } from './map-palette.js';
 
 let pass = 0;
@@ -10,8 +11,8 @@ const check = (ok, msg) => { if (ok) pass++; else failures.push(msg); };
 check(markerFillColor('topo', 'dark') === '#2d5d2c'
       && markerFillColor('osm', 'light') === '#8fbf8e',
       'OSM/topo use the default dark/light greens');
-check(markerFillColor('satellite', 'dark') === SATELLITE_MARKER_COLORS.dark
-      && markerFillColor('satellite', 'light') === SATELLITE_MARKER_COLORS.light,
+check(markerFillColor('satellite', 'dark') === '#d6a800'
+      && markerFillColor('satellite', 'light') === '#f0dda0',
       'satellite uses dark yellow and pale straw');
 
 const topoStyle = semanticMarkerStyle('topo', 'dark', { fillColor: '#17613a' });
@@ -22,7 +23,7 @@ check(topoStyle.fillColor === '#17613a'
 const satelliteStyle = semanticMarkerStyle(
   'satellite', 'dark', { fillColor: '#17613a' },
 );
-check(satelliteStyle.fillColor === SATELLITE_MARKER_COLORS.dark,
+check(satelliteStyle.fillColor === '#d6a800',
       'semantic style substitutes the satellite color');
 
 function vector(style) {
@@ -48,6 +49,16 @@ check(dark.options.fillColor === '#17613a'
       'recursive refresh restores each semantic marker\'s exact standard color');
 check(categorical.options.fillColor === '#cc33aa',
       'recursive refresh leaves categorical markers unchanged');
+check(treeMarkerStyle('osm').fillColor === '#2d5d2c'
+      && observationMarkerStyle('osm').fillColor === '#17613a'
+      && observationMarkerStyle('satellite').fillColor === treeMarkerStyle('satellite').fillColor,
+      'trees and observations retain their standard greens and share the satellite tone');
+check(roadStyle().color === '#244c86' && drawingStyle().color === '#ad4c00',
+      'roads and drawings have distinct shared colors');
+const preserved = vector(preservedTreeStyle('#494989'));
+refreshSemanticMarkers(preserved, 'satellite');
+check(preserved.options.fillColor === '#494989' && preservedTreeStyle().fillColor === '#777',
+      'preserved trees keep their species colors and share a neutral fallback');
 
 console.log('map-palette.js');
 if (failures.length) {

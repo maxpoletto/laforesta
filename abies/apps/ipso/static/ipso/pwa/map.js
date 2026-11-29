@@ -98,8 +98,10 @@ function createOrientationMap(opts) {
       leaflet.setView([38.6, 16.3], 10);
       leaflet.on('basemapchange', (e) => writeBasemap(e.name));
       leaflet.on('basemapstylechange', (e) => {
-        mapPalette.refreshSemanticMarkers(recordsLayer, e.name);
-        mapPalette.refreshSemanticMarkers(positionLayer, e.name);
+        mapPalette.refreshParcelBoundaries(parcelsLayer, e.name);
+        for (const layer of [recordsLayer, positionLayer, sampleAreasLayer]) {
+          mapPalette.refreshSemanticMarkers(layer, e.name);
+        }
       });
       L.control.scale({ metric: true, imperial: false }).addTo(leaflet);
       setupPaiPane();
@@ -107,10 +109,8 @@ function createOrientationMap(opts) {
         style: featureStyle,
         onEachFeature: bindFeature,
       }).addTo(leaflet);
-      roadsLayer = createOverlay('ipsoRoads', 390, {color: '#b55419', weight: 4});
-      drawingsLayer = createOverlay('ipsoDrawings', 395, {
-        color: '#215f9a', weight: 3, fillOpacity: 0.15,
-      });
+      roadsLayer = createOverlay('ipsoRoads', 390, mapPalette.roadStyle());
+      drawingsLayer = createOverlay('ipsoDrawings', 395, mapPalette.drawingStyle());
       recordsLayer = L.layerGroup().addTo(leaflet);
       sampleAreasLayer = L.layerGroup().addTo(leaflet);
       paiLayer = L.layerGroup().addTo(leaflet);
@@ -178,15 +178,19 @@ function createOrientationMap(opts) {
     const name = featureName(feature);
     const activeName = getActiveName();
     const manualName = getManualName();
-    const active = name && name === activeName;
-    const manual = name && manualName && name === manualName;
-    return {
-      color: active ? '#1f5b1a' : manual ? '#c52727' : '#2e8b27',
-      weight: active || manual ? 3 : 1,
-      dashArray: manual && !active ? '5 4' : null,
-      fillColor: active ? '#d6e8d4' : manual ? '#f2d6d6' : '#ffffff',
-      fillOpacity: active || manual ? 0.45 : 0.18,
-    };
+    const style = mapPalette.parcelBoundaryStyle(wrapper.getBasemap());
+    if (!name) return style;
+    if (name === activeName) {
+      return {...style, weight: 3, fillColor: mapPalette.mapColor('active-parcel-fill'), fillOpacity: 0.45};
+    }
+    if (name === manualName) {
+      return {
+        ...style, color: mapPalette.mapColor('manual-parcel'), weight: 3, dashArray: '5 4',
+        fillColor: mapPalette.mapColor('manual-parcel-fill'), fillOpacity: 0.45,
+        abiesParcelBoundary: false,
+      };
+    }
+    return style;
   }
 
   function bindFeature(feature, layer) {
@@ -198,25 +202,17 @@ function createOrientationMap(opts) {
     });
   }
 
-  function renderRecords(records, options) {
+  function renderRecords(records, {kind = 'tree', popup = false} = {}) {
     if (!recordsLayer) return;
     recordsLayer.clearLayers();
     if (!records || !records.length) return;
-    const green = !!(options && options.green);
-    const popup = !!(options && options.popup);
+    const basemap = wrapper.getBasemap();
+    const style = kind === 'observation' ? mapPalette.observationMarkerStyle(basemap)
+      : kind === 'point' ? {...mapPalette.drawingStyle(), radius: 5}
+        : mapPalette.treeMarkerStyle(basemap);
     for (const rec of records) {
       const point = recordLatLng(rec);
       if (!point) continue;
-      const baseStyle = {
-        radius: 5,
-        color: '#1f5b1a',
-        weight: 2,
-        fillColor: green ? '#2e8b27' : '#d6a02a',
-        fillOpacity: 0.9,
-      };
-      const style = green
-        ? mapPalette.semanticMarkerStyle(wrapper.getBasemap(), 'dark', baseStyle)
-        : baseStyle;
       const marker = L.circleMarker(point, style).addTo(recordsLayer);
       const label = formatRecordLabel ? formatRecordLabel(rec) : '';
       if (label && popup) {
@@ -241,20 +237,9 @@ function createOrientationMap(opts) {
     const lon = Number(area && area.lon);
     if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
     const radius = Number.isFinite(area.r_m) ? area.r_m : sampleAreaDefaultRadius;
-    const circle = L.circle([lat, lon], {
-      radius,
-      color: '#215f9a',
-      weight: 2,
-      fillColor: '#d7e8f7',
-      fillOpacity: 0.28,
-    }).addTo(sampleAreasLayer);
-    const marker = L.circleMarker([lat, lon], {
-      radius: 4,
-      color: '#215f9a',
-      weight: 2,
-      fillColor: '#ffffff',
-      fillOpacity: 1,
-    }).addTo(sampleAreasLayer);
+    const style = mapPalette.sampleAreaMarkerStyle(wrapper.getBasemap(), 'dark');
+    const circle = L.circle([lat, lon], {...style, radius, fillOpacity: 0.18}).addTo(sampleAreasLayer);
+    const marker = L.circleMarker([lat, lon], style).addTo(sampleAreasLayer);
     const label = formatSampleAreaLabel ? formatSampleAreaLabel(area) : '';
     if (label) {
       circle.bindTooltip(label, { sticky: true });
@@ -277,7 +262,7 @@ function createOrientationMap(opts) {
     const lon = Number(rec && rec.lon);
     if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
     const marker = L.circleMarker([lat, lon], {
-      ...IpsoPalette.paiMarkerStyle(rec && rec[FIELD_SPECIES_ID], speciesColors),
+      ...mapPalette.preservedTreeStyle(speciesColors?.get(rec?.[FIELD_SPECIES_ID])),
       pane: PAI_PANE,
     }).addTo(paiLayer);
     const label = formatPaiLabel ? formatPaiLabel(rec) : '';
@@ -337,20 +322,9 @@ function createOrientationMap(opts) {
     if (!currentFix) return;
     const latlng = [currentFix.lat, currentFix.lon];
     const radius = Math.max(3, Math.round(currentFix.acc || 0));
-    L.circle(latlng, mapPalette.semanticMarkerStyle(wrapper.getBasemap(), 'dark', {
-      radius,
-      color: '#1f5b1a',
-      weight: 1,
-      fillColor: '#2e8b27',
-      fillOpacity: 0.12,
-    })).addTo(positionLayer);
-    L.circleMarker(latlng, mapPalette.semanticMarkerStyle(wrapper.getBasemap(), 'dark', {
-      radius: 7,
-      color: '#ffffff',
-      weight: 2,
-      fillColor: '#1f5b1a',
-      fillOpacity: 1,
-    })).addTo(positionLayer);
+    const basemap = wrapper.getBasemap();
+    L.circle(latlng, mapPalette.locationAccuracyStyle(basemap, radius)).addTo(positionLayer);
+    L.circleMarker(latlng, mapPalette.locationMarkerStyle(basemap)).addTo(positionLayer);
     const heading = Number.isFinite(currentHeading)
       ? currentHeading
       : currentFix && Number.isFinite(currentFix.heading)

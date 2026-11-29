@@ -33,7 +33,8 @@ import {
 import { cloneTemplate } from '../../base/js/templates.js';
 import { findContainingParcel, sortFeaturesByArea, parcelIdentity } from '../../base/js/geo.js';
 import { BoscoRoads } from './bosco-roads.js';
-import { FIT_PADDING, PARCEL_STYLE, ParcelMap, parcelBoundaryStyle, parcelTooltipContent } from '../../base/js/parcel-map.js';
+import { FIT_PADDING, ParcelMap, parcelTooltipContent } from '../../base/js/parcel-map.js';
+import { mapColor, observationMarkerStyle, parcelBoundaryStyle, parcelStyle, preservedTreeStyle } from '../../base/js/map-palette.js';
 import { createPage, navigateWithParams } from '../../base/js/page-sync.js';
 import {
   deleteRowWithVersion, fetchModalForm, formSubmitControls, interceptSubmit,
@@ -156,16 +157,6 @@ const SATELLITE_OVERLAY_CLASS = 'bosco-satellite-raster-overlay';
 const TYPE_HIGHFOREST_KEY = 'highforest';
 const TYPE_COPPICE_KEY = 'coppice';
 const RASTER_TOOLTIP_HANDLERS = Symbol('rasterTooltipHandlers');
-const OBSERVATION_MARKER_STYLE = {
-  radius: 6,
-  color: '#143d24',
-  weight: 1,
-  opacity: 0.95,
-  fillColor: '#17613a',
-  fillOpacity: 0.9,
-  bubblingMouseEvents: false,
-};
-
 const OBSERVATION_OVERLAP_THRESHOLD_M = 5;
 const OBSERVATION_PHOTO_DISTANCE_THRESHOLD_M = 10;
 const OBSERVATION_PHOTO_OVERLAP_THRESHOLD_M = 5;
@@ -173,20 +164,21 @@ const OBSERVATION_PHOTO_MAP_PADDING = [30, 30];
 const OBSERVATION_PHOTO_MAP_MAX_ZOOM = 18;
 
 const NO_DATA_STYLE = {
-  ...PARCEL_STYLE,
-  color: '#777',
+  color: mapColor('no-data'),
   weight: 1,
   opacity: 0.85,
-  fillColor: '#d6d6d6',
+  fillColor: mapColor('no-data-fill'),
   fillOpacity: 0.34,
 };
 
 const TYPE_STYLES = {
   [TYPE_HIGHFOREST_KEY]: {
-    color: '#17613a', weight: 1.5, opacity: 0.95, fillColor: '#2f8f58', fillOpacity: 0.58,
+    color: mapColor('highforest-outline'), weight: 1.5, opacity: 0.95,
+    fillColor: mapColor('highforest-fill'), fillOpacity: 0.58,
   },
   [TYPE_COPPICE_KEY]: {
-    color: '#8a6500', weight: 1.5, opacity: 0.95, fillColor: '#d7aa27', fillOpacity: 0.62,
+    color: mapColor('coppice-outline'), weight: 1.5, opacity: 0.95,
+    fillColor: mapColor('coppice-fill'), fillOpacity: 0.62,
   },
 };
 
@@ -1606,7 +1598,7 @@ function satelliteReady(regionId) {
 
 function satelliteValueStyle(value) {
   return {
-    color: '#244126',
+    color: mapColor('value-outline'),
     weight: 1.4,
     opacity: 0.92,
     fillColor: satelliteColor(value),
@@ -1616,7 +1608,7 @@ function satelliteValueStyle(value) {
 
 function satelliteDiffStyle(value, maxAbs) {
   return {
-    color: '#333',
+    color: mapColor('difference-outline'),
     weight: 1.4,
     opacity: 0.92,
     fillColor: diffColor(value, maxAbs),
@@ -1658,10 +1650,11 @@ function canonicalizeEvolutionDates(state, date1, date2) {
   if (changed) navigateWithParams(PAGE_PATH, params, true);
 }
 
-function resetParcelStyles(style = PARCEL_STYLE) {
+function resetParcelStyles(style) {
   if (!map?.parcelLayer) return;
+  const next = style || parcelStyle(map.wrapper.getBasemap());
   map.parcelLayer.eachLayer(layer => {
-    layer.setStyle(style);
+    layer.setStyle(next);
     if (!layer.feature) return;
     const entry = entryForFeature(layer.feature);
     setLayerTooltip(layer, entry ? buildTooltip(entry) : parcelTooltipContent(layer.feature));
@@ -1669,8 +1662,9 @@ function resetParcelStyles(style = PARCEL_STYLE) {
 }
 
 function applyEntryStyle(entry, style, value, displayFn = null) {
+  const next = {...style, abiesParcelBoundary: false};
   for (const layer of entry.layers) {
-    layer.setStyle(style);
+    layer.setStyle(next);
     setLayerTooltip(layer, buildTooltip(entry, value, displayFn));
   }
 }
@@ -1686,7 +1680,7 @@ function setLayerTooltip(layer, content) {
 
 function continuousStyle(t) {
   return {
-    color: '#244126',
+    color: mapColor('value-outline'),
     weight: 1.4,
     opacity: 0.92,
     fillColor: rgbString(interpolateRgb([245, 222, 91], [32, 113, 75], t)),
@@ -2444,7 +2438,7 @@ function renderMapFilterChoices(host, items, selectedIds, onChange, emptyMessage
     if (colors) {
       const dot = document.createElement('span');
       dot.className = 'bosco-legend-dot';
-      dot.style.backgroundColor = colors.get(item.id) || '#777';
+      dot.style.backgroundColor = colors.get(item.id) || mapColor('no-data');
       label.appendChild(dot);
     }
     const text = document.createElement('span');
@@ -2478,15 +2472,7 @@ function renderPaiMarkers(trees, colors) {
   if (!map?.leaflet) return;
   paiMarkerLayer = L.layerGroup().addTo(map.leaflet);
   for (const tree of trees) {
-    const marker = L.circleMarker([tree.lat, tree.lon], {
-      radius: 6,
-      color: '#222',
-      weight: 1,
-      opacity: 0.9,
-      fillColor: colors.get(tree.speciesId) || '#777',
-      fillOpacity: 0.88,
-      bubblingMouseEvents: false,
-    });
+    const marker = L.circleMarker([tree.lat, tree.lon], preservedTreeStyle(colors.get(tree.speciesId)));
     marker.bindTooltip(paiTooltip(tree), { direction: 'top', offset: [0, -5] });
     marker.bindPopup(paiPopup(tree));
     marker.addTo(paiMarkerLayer);
@@ -2886,7 +2872,7 @@ function renderObservationMarkers(observations) {
 function renderSingleObservationMarker(observation) {
   const marker = L.circleMarker(
     [observation.lat, observation.lon],
-    map.semanticMarkerStyle('dark', OBSERVATION_MARKER_STYLE),
+    observationMarkerStyle(map.wrapper.getBasemap()),
   );
   marker.bindTooltip(observationTooltip(observation), {
     direction: 'top', offset: [0, -5],
@@ -3141,7 +3127,7 @@ function renderObservationPhotoMap(host, observation, photos) {
   const points = [];
   const obsLatLng = [observation[FIELD_LAT], observation[FIELD_LON]];
   L.circleMarker(
-    obsLatLng, photoMap.semanticMarkerStyle('dark', OBSERVATION_MARKER_STYLE),
+    obsLatLng, observationMarkerStyle(photoMap.wrapper.getBasemap()),
   )
     .bindTooltip(S.BOSCO_OBSERVATION_DETAIL_TITLE, { direction: 'top' })
     .addTo(pointLayer);

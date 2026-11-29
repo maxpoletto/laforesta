@@ -306,10 +306,10 @@
   justify-content: center;
   width: 24px;
   height: 24px;
-  border: 2px solid #143d24;
+  border: 2px solid var(--map-observation-outline);
   border-radius: 50%;
-  background: #fff;
-  color: #143d24;
+  background: var(--map-marker-background);
+  color: var(--map-observation-outline);
   font-weight: 700;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
 }
@@ -320,18 +320,18 @@
   justify-content: center;
   width: 28px;
   height: 28px;
-  border: 2px solid #143d24;
+  border: 2px solid var(--map-observation-outline);
   border-radius: 50%;
-  background: #17613a;
-  color: #fff;
+  background: var(--map-observation);
+  color: var(--map-marker-background);
   font-weight: 700;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
 }
 
 .mc-basemap-satellite .bosco-observation-aggregate-marker {
-  border-color: #6f5700;
-  background: var(--mc-semantic-marker-dark);
-  color: #111;
+  border-color: var(--map-observation-satellite-outline);
+  background: var(--map-marker-satellite-dark);
+  color: var(--map-observation-satellite-label);
 }
 
 .bosco-observation-category-group {
