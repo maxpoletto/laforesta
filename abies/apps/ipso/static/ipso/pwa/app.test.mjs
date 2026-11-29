@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { buildBboxIndex, parcelIdentity } from '../../../../base/static/base/js/geo.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+const styleSource = fs.readFileSync(path.join(here, 'style.css'), 'utf8');
 const { Store: RealStore } = createRequire(import.meta.url)('./store.js');
 const RealUpload = createRequire(import.meta.url)('./upload.js');
 const RealIpso = createRequire(import.meta.url)('./ipso.js');
@@ -39,6 +40,9 @@ function eq(actual, expected, msg) {
   const e = JSON.stringify(expected);
   check(a === e, `${msg}: expected ${e}, got ${a}`);
 }
+
+check(/\bmain\s*\{[^}]*\bpadding:\s*8px\s*;/.test(styleSource),
+      'the Ipso main area has 8px padding');
 
 class MockElement {
   constructor(tag, id = '') {
