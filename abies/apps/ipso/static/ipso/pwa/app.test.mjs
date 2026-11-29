@@ -23,7 +23,7 @@ const appSource = fs.readFileSync(path.join(here, 'app.js'), 'utf8') + `\n` +
   `captureCameraPhotoPosition, wireModeSelection, wirePreSession, ensureMap, onHeightMeasuredToggle, recomputeAutoH, ` +
   `shouldAutoHeight, populateSpeciesOptions, validateReference, validateParcelFeatures, ` +
   `validateHistoryItem, validateHistoryDetail, formatHistoryMapRecordText, ` +
-  `showScreen, showHistoryScreen, loadHistoryDetail, ` +
+  `showScreen, wireHistory, showHistoryScreen, loadHistoryDetail, ` +
   `restoreCachedBootResources, refreshBootResources, wireAppUpdateButton, ` +
   `registerServiceWorker, watchServiceWorkerUpdates, activatePendingAppUpdate, ` +
   `showResumeDiscardModal, confirmResumeDiscard, hideResumeDiscardModal, ` +
@@ -52,6 +52,7 @@ class MockElement {
     this.parentNode = null;
     this.className = '';
     this.textContent = '';
+    this.dataset = {};
     this.type = '';
     this.value = '';
     this.hidden = false;
@@ -101,6 +102,10 @@ class MockElement {
     for (const fn of this._listeners.click || []) {
       await fn({ target: this, preventDefault() {} });
     }
+  }
+  input(value) {
+    this.value = value;
+    for (const fn of this._listeners.input || []) fn({target: this});
   }
 }
 
@@ -796,10 +801,11 @@ const session = {
   };
   const survey = {
     kind: 'survey', id: 9, year: 2025, tree_count: 1,
-    label: 'Rilevamento: Inventario (1 albero)',
+    label: 'Rilevamento: Inventàrio (1 albero)',
     detail_url: '/api/ipso/history/survey/9/',
   };
   app.State.reference = { ...referenceFixture(), history: [mark, survey] };
+  app.wireHistory();
   app.showHistoryScreen();
   eq(
     elements.get('history-list').children.map((child) => child.textContent),
@@ -807,6 +813,16 @@ const session = {
     'history screen preserves the server-provided reverse-year ordering',
   );
   check(app.State.currentScreen === 'screen-history', 'history list is a top-level screen');
+  const search = elements.get('history-search');
+  const visibleLabels = () => elements.get('history-list').children
+    .filter(row => !row.hidden).map(row => row.textContent);
+  if (search) search.input('INVENTARIO 2025');
+  eq(visibleLabels(), [survey.label], 'history search matches name and year without case or accents');
+  if (search) search.input('no match');
+  eq(visibleLabels(), [], 'history search hides all entries when there is no match');
+  check(elements.get('history-empty')?.hidden === false, 'history search shows its empty state');
+  app.showHistoryScreen();
+  eq(visibleLabels(), [mark.label, survey.label], 'entering history from home clears the previous search');
 
   const detail = {
     ...mark, mapped_tree_count: 1,

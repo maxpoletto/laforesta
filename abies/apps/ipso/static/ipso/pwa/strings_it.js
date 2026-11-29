@@ -42,8 +42,9 @@ const S = {
   MODE_BACK: 'Indietro',
 
   // History screen
-  HISTORY_TITLE: 'Storico',
   HISTORY_EMPTY: 'Nessuna martellata o rilevamento disponibile.',
+  HISTORY_SEARCH: 'Cerca…',
+  HISTORY_NO_MATCH: 'Nessun risultato.',
   HISTORY_LOADING: 'Caricamento alberi…',
   HISTORY_NETWORK_REQUIRED:
     'Connessione necessaria per caricare questi alberi.',

@@ -110,7 +110,16 @@ h1 { font-size: 22px; margin: 6px 0 8px 0; }
 /* History                                                                 */
 /* ----------------------------------------------------------------------- */
 
+body:has(#screen-history:not([hidden])) { height: 100dvh; min-height: 0; }
+body:has(#screen-history:not([hidden])) > main,
 #screen-history { min-height: 0; }
+.history-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.history-header input { min-width: 0; }
+#history-search::placeholder { color: var(--gray-3); }
 .history-list {
   flex: 1;
   min-height: 0;

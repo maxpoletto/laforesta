@@ -45,6 +45,7 @@ const State = {
   historyItem: null,
   historyDetail: null,
   historyLoadGeneration: 0,
+  historyScrollTop: 0,
   pendingObservationPosition: null, // GPS position captured for current observation
   pendingCameraPhotoPosition: null, // GPS position captured before camera opens
   observationPhotos: [],
@@ -166,7 +167,6 @@ async function boot() {
   document.getElementById('footer-version').textContent = APP_VERSION;
   wireAppUpdateButton();
   document.getElementById('mode-title').textContent = S.MODE_TITLE;
-  document.getElementById('history-title').textContent = S.HISTORY_TITLE;
   document.getElementById('btn-mode-history').textContent = S.MODE_HISTORY;
   document.getElementById('btn-history-back').textContent = S.MODE_BACK;
   document.getElementById('lbl-operatore').textContent = S.PRE_OPERATOR;
@@ -862,6 +862,28 @@ function wireModeSelection() {
 function wireHistory() {
   document.getElementById('btn-mode-history').addEventListener('click', showHistoryScreen);
   document.getElementById('btn-history-back').addEventListener('click', showModeScreen);
+  const search = document.getElementById('history-search');
+  search.placeholder = S.HISTORY_SEARCH;
+  search.setAttribute('aria-label', S.HISTORY_SEARCH);
+  search.addEventListener('input', filterHistory);
+}
+
+function historySearchKey(text) {
+  return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+}
+
+function filterHistory() {
+  const words = historySearchKey(document.getElementById('history-search').value).trim().split(/\s+/);
+  const list = document.getElementById('history-list');
+  let hasResult = false;
+  for (const button of list.children) {
+    button.hidden = !words.every(word => button.dataset.historySearch.includes(word));
+    hasResult ||= !button.hidden;
+  }
+  const empty = document.getElementById('history-empty');
+  empty.hidden = hasResult;
+  empty.textContent = list.children.length ? S.HISTORY_NO_MATCH : S.HISTORY_EMPTY;
+  list.hidden = !hasResult;
 }
 
 function showHistoryScreen() {
@@ -869,25 +891,22 @@ function showHistoryScreen() {
   State.historyItem = null;
   State.historyDetail = null;
   const list = document.getElementById('history-list');
+  document.getElementById('history-search').value = '';
   list.replaceChildren();
   const rows = State.reference && Array.isArray(State.reference[IPSO_REF_HISTORY])
     ? State.reference[IPSO_REF_HISTORY] : [];
-  if (!rows.length) {
-    const empty = document.createElement('p');
-    empty.className = 'history-empty';
-    empty.textContent = S.HISTORY_EMPTY;
-    list.appendChild(empty);
-  } else {
-    for (const item of rows) {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'btn-secondary history-item';
-      button.textContent = item[FIELD_LABEL];
-      button.addEventListener('click', () => openHistoryItem(item, button));
-      list.appendChild(button);
-    }
+  for (const item of rows) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'btn-secondary history-item';
+    button.textContent = item[FIELD_LABEL];
+    button.dataset.historySearch = historySearchKey(item[FIELD_LABEL] + ' ' + item[FIELD_YEAR]);
+    button.addEventListener('click', () => openHistoryItem(item, button));
+    list.appendChild(button);
   }
+  filterHistory();
   showScreen('screen-history');
+  list.scrollTop = 0;
 }
 
 async function openHistoryItem(item, button) {
@@ -900,6 +919,7 @@ async function openHistoryItem(item, button) {
     if (generation !== State.historyLoadGeneration) return;
     State.historyItem = item;
     State.historyDetail = detail;
+    State.historyScrollTop = document.getElementById('history-list').scrollTop;
     await enterMapScreen('screen-history', { history: true });
   } catch (e) {
     const message = navigator.onLine === false ? S.HISTORY_NETWORK_REQUIRED : e.message;
@@ -2258,6 +2278,9 @@ function exitMapScreen() {
   State.mapGpsStandalone = false;
   State.mapPendingCenterOnFix = false;
   showScreen(State.mapReturnScreen || 'screen-rec');
+  if (State.currentScreen === 'screen-history') {
+    document.getElementById('history-list').scrollTop = State.historyScrollTop;
+  }
 }
 
 function ensureMap() {
