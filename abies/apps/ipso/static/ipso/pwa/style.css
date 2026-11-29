@@ -213,7 +213,7 @@ textarea {
 }
 
 .observation-categories {
-  margin: 0;
+  margin: 12px 0;
   padding: 0;
   border: 0;
 }
@@ -221,7 +221,6 @@ textarea {
 .check-list {
   display: flex;
   flex-direction: column;
-  gap: 4px;
 }
 
 .photo-input-actions {

@@ -1296,7 +1296,7 @@ function enterRecording() {
     });
     applyRecordingModeUi();
     State.lastFix = State.locator = State.override = null;
-    document.getElementById('rec-where').textContent = sess.point_set_name;
+    document.getElementById('rec-where').textContent = sess.compresa;
     updatePointControls();
     showScreen('screen-rec');
     startGps();

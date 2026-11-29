@@ -16,6 +16,7 @@ const { Store: RealStore } = createRequire(import.meta.url)('./store.js');
 const RealUpload = createRequire(import.meta.url)('./upload.js');
 const RealIpso = createRequire(import.meta.url)('./ipso.js');
 const { createLocator, createOverride } = createRequire(import.meta.url)('./parcel-locator.js');
+const { createPointRecorder } = createRequire(import.meta.url)('./point-recorder.js');
 const { GPS_GREEN_M } = createRequire(import.meta.url)('./constants.js');
 const { S: catalog } = createRequire(import.meta.url)('./strings_it.js');
 const appSource = fs.readFileSync(path.join(here, 'app.js'), 'utf8') + `\n` +
@@ -603,6 +604,20 @@ const session = {
   check(invalid, 'malformed region catalog is rejected before replacing the offline reference');
   check(!elements.get('field-point-name').hidden && elements.get('in-point-name').required,
         'point surveys ask for a name');
+
+  context.createPointRecorder = createPointRecorder;
+  context.createGps = () => ({ start() {} });
+  context.Store.startSession = async (_db, fields) => ({ id: 'point-1', status: 'open', ...fields });
+  const element = context.document.getElementById;
+  element('in-operatore').value = 'Mario';
+  element('in-data').value = '2026-06-17';
+  element('in-compresa').value = 'Serra';
+  element('in-point-name').value = 'Strada nord';
+  app.wirePreSession();
+  const [submit] = element('pre-form')._listeners.submit;
+  await submit({ preventDefault() {} });
+  eq(app.State.currentScreen, 'screen-rec', 'a point survey opens the recorder');
+  eq(element('rec-where').textContent, 'Serra', 'the point recorder shows the region in its header');
 }
 
 // Parcel-backed sessions open the recorder and use the same names on the map.
