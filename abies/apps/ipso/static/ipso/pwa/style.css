@@ -48,13 +48,24 @@ body {
   gap: 10px;
 }
 .app-title { font-weight: 600; font-size: 18px; letter-spacing: 0.5px; }
-.app-sub   { font-size: 13px; opacity: 0.85; }
+.app-sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  opacity: 0.9;
+  white-space: nowrap;
+}
+.app-sub::before, #app-session::before { content: "›"; }
+#app-session::before { margin-inline-end: 6px; }
+#app-session { overflow: hidden; text-overflow: ellipsis; }
 .app-logo  {
   margin-left: auto;     /* push to far right */
   height: 28px;
   width: 28px;           /* explicit so the box is reserved even pre-load */
   display: block;
   object-fit: contain;
+  flex-shrink: 0;
 }
 
 /* ----------------------------------------------------------------------- */

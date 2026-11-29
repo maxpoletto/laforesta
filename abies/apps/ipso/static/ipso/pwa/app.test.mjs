@@ -23,7 +23,7 @@ const appSource = fs.readFileSync(path.join(here, 'app.js'), 'utf8') + `\n` +
   `captureCameraPhotoPosition, wireModeSelection, wirePreSession, ensureMap, onHeightMeasuredToggle, recomputeAutoH, ` +
   `shouldAutoHeight, populateSpeciesOptions, validateReference, validateParcelFeatures, ` +
   `validateHistoryItem, validateHistoryDetail, formatHistoryMapRecordText, ` +
-  `showHistoryScreen, loadHistoryDetail, ` +
+  `showScreen, showHistoryScreen, loadHistoryDetail, ` +
   `restoreCachedBootResources, refreshBootResources, wireAppUpdateButton, ` +
   `registerServiceWorker, watchServiceWorkerUpdates, activatePendingAppUpdate, ` +
   `showResumeDiscardModal, confirmResumeDiscard, hideResumeDiscardModal, ` +
@@ -481,6 +481,25 @@ const session = {
   operatore: 'Mario',
   tree_count: 1,
 };
+
+// The app bar follows screen and recording context.
+{
+  const { context, elements } = makeHarness();
+  const app = context.__ipsoAppTest;
+  app.State.session = {mode: 'points', compresa: 'Serra', point_set_name: 'Strada nord'};
+  app.showScreen('screen-rec');
+  eq([elements.get('app-section')?.textContent, elements.get('app-session')?.textContent],
+     ['Rilevamento punti', 'Strada nord'], 'recording breadcrumbs show the workflow and survey name');
+  app.State.mapStandalone = true;
+  app.State.mapHistory = true;
+  app.showScreen('screen-map');
+  eq(elements.get('app-section')?.textContent, 'Storico', 'history map retains its workflow context');
+  app.State.mapHistory = false;
+  app.showScreen('screen-map');
+  eq(elements.get('app-section')?.textContent, 'Mappa', 'standalone map has its own breadcrumb');
+  app.showScreen('screen-mode');
+  check(elements.get('sub-status')?.hidden, 'the landing page has no breadcrumb after Ipso');
+}
 
 // Both field survey entry points are reachable from the landing page.
 {

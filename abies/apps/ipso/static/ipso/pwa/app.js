@@ -827,7 +827,6 @@ function showModeScreen() {
   State.parcelName = null;
   State.observationPhotos = [];
   setMode(IpsoModes.MARTELLATE);
-  document.getElementById('sub-status').textContent = '';
   showScreen('screen-mode');
 }
 
@@ -888,7 +887,6 @@ function showHistoryScreen() {
       list.appendChild(button);
     }
   }
-  document.getElementById('sub-status').textContent = S.HISTORY_TITLE;
   showScreen('screen-history');
 }
 
@@ -1182,7 +1180,6 @@ function enterRecording() {
     });
     applyRecordingModeUi();
     State.lastFix = State.locator = State.override = null;
-    document.getElementById('sub-status').textContent = sess.point_set_name;
     document.getElementById('rec-where').textContent = sess.point_set_name;
     updatePointControls();
     showScreen('screen-rec');
@@ -1203,7 +1200,6 @@ function enterRecording() {
   const where = S.where(State.session);
   State.lastFix = null;
   document.getElementById('rec-where').textContent = where;
-  document.getElementById('sub-status').textContent = where;
   document.getElementById('lbl-particella-rec').textContent = isSamplesMode()
     ? S.REC_SAMPLE_AREA
     : S.PRE_PARTICELLA;
@@ -3076,12 +3072,39 @@ function formatItalianDate(ymd) {
 
 function showScreen(id) {
   State.currentScreen = id;
+  updateAppBar(id);
   if (!['screen-map', 'screen-rec', 'screen-data'].includes(id)) {
     document.getElementById('gps-warning').hidden = true;
   }
   for (const el of document.querySelectorAll('main > section.screen')) {
     el.hidden = el.id !== id;
   }
+}
+
+function updateAppBar(screen) {
+  let section = '';
+  let name = '';
+  if (screen === 'screen-history' || (screen === 'screen-map' && State.mapHistory)) {
+    section = S.MODE_HISTORY;
+  } else if (screen === 'screen-map' && State.mapStandalone) {
+    section = S.MODE_MAP;
+  } else if (screen !== 'screen-mode') {
+    const mode = activeMode();
+    section = mode.freeSurvey ? S.MODE_SAMPLES : modeStringFor(mode, 'labelKey', '');
+    if (State.session && mode.id === IpsoModes.POINTS) {
+      name = State.session.point_set_name || '';
+    } else if (State.session && mode.id === IpsoModes.SAMPLES) {
+      const surveyId = State.session[FIELD_SURVEY_ID] ?? currentSampleSurveyId();
+      name = sampleSurveys().find(row => row[FIELD_SURVEY_ID] === surveyId)?.name || '';
+    } else if (State.session && mode.freeSurvey) {
+      name = S.PRE_PICK_SURVEY;
+    }
+  }
+  document.getElementById('sub-status').hidden = !section;
+  document.getElementById('app-section').textContent = section;
+  const sessionLabel = document.getElementById('app-session');
+  sessionLabel.textContent = name;
+  sessionLabel.hidden = !name;
 }
 
 function showModal(id) {
