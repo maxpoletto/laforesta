@@ -1053,6 +1053,12 @@ pyparsing==3.3.3 \
     #   -c requirements.txt
     #   pip-requirements-parser
     #   rasterio
+pyshp==3.1.10 \
+    --hash=sha256:9c769d7db75ef2115778b0313c7c13002794ff7bc22791301ed0ebb264f7830a \
+    --hash=sha256:a324900894c06310c6af9b67591ab1b24a809459dc2d507637a42d8338c26781
+    # via
+    #   -c requirements.txt
+    #   -r requirements.in
 pytest==9.2.0 \
     --hash=sha256:07acdcf88ec174f907dc01af70bf52d49b014bbab03faeeade31c96b18c2e588 \
     --hash=sha256:97c4f3b1f3c7414aa36465e09b8220f1d03627993bd51b1282e193753c80557b

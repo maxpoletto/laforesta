@@ -459,15 +459,16 @@ S (string constants) provided by the shell's render context.
     <div class="modal-tab-bodies">
       <form class="modal-tab-body" data-path="file">
         <div class="form-group">
-          <label for="cartography-file">File GeoJSON, GPX o DXF</label>
-          <input id="cartography-file" type="file" name="file" accept=".geojson,.json,.gpx,.dxf" multiple required>
+          <label for="cartography-file">File GeoJSON, GPX, DXF o SHP</label>
+          <input id="cartography-file" type="file" name="file" accept=".geojson,.json,.gpx,.dxf,.shp,.prj,.shx,.dbf,.cpg,.qix,.qmd,.qml,.sbn,.sbx,.xml" multiple required>
+          <p data-role="missing-prj" hidden>Non ho trovato il file .PRJ corrispondente: per favore seleziona anche il file .PRJ, oppure specifica il codice EPSG.</p>
         </div>
         <div class="form-group" data-role="file-name" hidden>
           <label for="cartography-import-name">{{ S.LABEL_NAME }}</label>
           <input id="cartography-import-name" type="text" name="name" maxlength="100" disabled>
         </div>
-        <div class="form-group" data-role="dxf-crs" hidden>
-          <label for="cartography-epsg">Codice EPSG del DXF</label>
+        <div class="form-group" data-role="file-crs" hidden>
+          <label for="cartography-epsg">Codice EPSG</label>
           <input id="cartography-epsg" type="text" name="epsg" inputmode="numeric" pattern="[0-9]{1,6}" disabled>
         </div>
         <p role="status"></p>

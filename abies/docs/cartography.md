@@ -203,9 +203,10 @@ where users can add drawings to the current view.
 
 There are three tabs.
 
-- **Da file** accepts multiple GeoJSON, GPX or georeferenced DXF files in one
-  selection. Each file creates its own drawing named after the file, including
-  its extension. The name can be edited when importing a single file.
+- **Da file** accepts multiple GeoJSON, GPX, georeferenced DXF and Shapefile
+  datasets in one selection. Each geometry file creates its own drawing named
+  after the file, including its extension. The name can be edited when
+  importing a single file.
   One EPSG code applies to every DXF in the selection.
   Waypoints appear as points, each track segment appears as a separate line,
   and the rings of a polygon stay together. ASCII DXF supports points, lines,
@@ -217,6 +218,22 @@ There are three tabs.
   The layer name does not affect import. Geometry inside a block is not
   expanded into the drawing. Unsupported curves outside blocks are rejected.
   A file containing only skipped annotations cannot create an empty drawing.
+  A Shapefile dataset uses several files with the same base name. The `.shp`
+  contains geometry; the `.prj` identifies its coordinate system. Selecting
+  them together avoids manual EPSG entry. Companions are matched automatically
+  by base name among the selected files, ignoring case. The file picker cannot
+  read unselected companions from the same directory. Without a matching
+  `.prj`, a message below the picker asks for the EPSG code and the EPSG field
+  becomes visible. A `.prj` takes precedence over that field when the selection
+  also includes DXFs. Optional `.shx`, `.dbf`, `.cpg`
+  and other index or metadata companions are grouped with their `.shp` and
+  do not create extra drawings. Attribute tables and raster images are not
+  imported. Missing `.shp` files and ambiguous duplicate companions produce
+  an error for that dataset.
+  Points, multipoints, lines, polygons, holes and disconnected pieces are
+  preserved. Null records are skipped with a warning. Z/M values are omitted
+  with a warning, since drawings store horizontal coordinates. Ring-orientation
+  corrections reported by the reader are also shown as warnings.
   Every attempt replaces the import form with an **Esito importazione**
   dialog. It lists each filename and whether the file was imported, imported
   with warnings, or rejected with an error. Errors appear in red. Warnings

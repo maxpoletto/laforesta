@@ -26,7 +26,7 @@ fs.writeFileSync(path.join(root, 'base/js/ui-widgets.js'), `
   export {wireCancelButtons} from './ui-widgets-real.js';
   export function wireTabbedModal() {}
 `);
-const {wireDrawingImportTabs} = await import(pathToFileURL(path.join(root, 'impostazioni/js/cartography-import.js')));
+const {wireDrawingImportTabs, fileImportEntries} = await import(pathToFileURL(path.join(root, 'impostazioni/js/cartography-import.js')));
 const S = await import(pathToFileURL(path.join(root, 'base/js/strings.js')));
 const modals = await import(pathToFileURL(path.join(root, 'base/js/modals.js')));
 
@@ -70,9 +70,10 @@ template('tmpl-cartography-import-file-result', () => {
 
 function fixture(saveFiles) {
   const file = {files: []}, name = {maxLength: 100}, epsg = {value: '7792'};
-  const submit = {}, status = {}, nameRow = {}, crs = {};
+  const submit = {}, status = {}, nameRow = {}, crs = {}, missingPrj = {};
   const nodes = {
-    '[data-role=file-name]': nameRow, '[data-role=dxf-crs]': crs,
+    '[data-role=file-name]': nameRow, '[data-role=file-crs]': crs,
+    '[data-role=missing-prj]': missingPrj,
     '[type=submit]': submit, '[role=status]': status,
   };
   const form = {elements: {file, name, epsg}, querySelector: selector => nodes[selector.replaceAll('"', '')]};
@@ -83,7 +84,7 @@ function fixture(saveFiles) {
   const state = {current: true};
   wireDrawingImportTabs(modal, {current: () => state.current && container.contains(view), saveFiles,
     loadSurveys: async () => [], save() {}});
-  return {form, file, submit, state,
+  return {form, file, submit, state, crs, missingPrj,
     select(names) { file.files = names.map(name => ({name})); file.onchange(); },
     save() { return form.onsubmit({preventDefault() {}}); },
   };
@@ -181,4 +182,52 @@ release();
 await pending;
 assert.equal(container.classList.contains('open'), false, 'A late response cannot reopen a dismissed import');
 
-console.log('Drawing import results: success, mixed outcomes, blocking errors, dismissal and late responses passed');
+const blobs = ['parcel.v1.PRJ', 'Track.gpx', 'PARCEL.v1.SHP', 'parcel.v1.dbf', 'parcel.v1.shx',
+  'parcel.v1.cpg', 'parcel.v1.qix', 'parcel.v1.qmd', 'Points.shp'].map(name => ({name}));
+const grouped = fileImportEntries(blobs);
+assert.deepEqual(grouped.map(entry => entry.blob.name), ['Track.gpx', 'PARCEL.v1.SHP', 'Points.shp']);
+assert.equal(grouped[1].prj, blobs[0]);
+assert.equal(grouped[1].format, 'shp');
+assert.equal(grouped[2].prj, undefined);
+assert.equal(grouped[1].error, undefined);
+assert.equal(fileImportEntries([{name:'Only.prj'}])[0].error, S.CARTOGRAPHY_SHAPE_MISSING_SHP);
+assert.equal(fileImportEntries([{name:'A.shp'}, {name:'a.prj'}, {name:'A.PRJ'}])[0].error,
+  S.CARTOGRAPHY_SHAPE_DUPLICATE);
+assert.equal(fileImportEntries([{name:'A.shp'}, {name:'A.SHP'}])[0].error, S.CARTOGRAPHY_SHAPE_DUPLICATE);
+assert.equal(fileImportEntries([{name:'A.shp'}, {name:'A.shp.xml'}]).length, 1);
+assert.deepEqual(fileImportEntries(['A.shp', 'A.prj', 'A.shp.shp', 'A.shp.prj'].map(name => ({name})))
+  .map(entry => entry.blob.name), ['A.shp', 'A.shp.shp']);
+const withPrj = fixture(async entries => { entries[0].drawingId = 7; });
+withPrj.select(['Site.prj', 'Site.shp', 'Site.dbf']);
+assert.equal(withPrj.file.disabled, false);
+assert.equal(withPrj.form.elements.name.value, 'Site.shp');
+assert.equal(withPrj.form.elements.epsg.required, false, 'A matching .prj removes manual EPSG entry');
+assert.equal(withPrj.crs.hidden, true);
+assert.equal(withPrj.missingPrj.hidden, true);
+const withoutPrj = fixture(async () => {});
+withoutPrj.select(['Site.shp']);
+assert.equal(withoutPrj.form.elements.epsg.required, true);
+assert.equal(withoutPrj.crs.hidden, false);
+assert.equal(withoutPrj.missingPrj.hidden, false);
+withoutPrj.select(['Site.shp', 'Other.prj']);
+assert.equal(withoutPrj.missingPrj.hidden, false, 'A different prefix does not supply the projection');
+withoutPrj.select(['Site.shp', 'SITE.PRJ', 'Site.dbf']);
+assert.equal(withoutPrj.missingPrj.hidden, true, 'Selecting the companion clears the prompt');
+assert.equal(withoutPrj.crs.hidden, true);
+withoutPrj.select(['Site.shp', 'SITE.PRJ', 'Other.shp']);
+assert.equal(withoutPrj.missingPrj.hidden, false, 'Every selected SHP needs its own projection');
+assert.equal(withoutPrj.crs.hidden, false);
+withoutPrj.select(['Track.dxf']);
+assert.equal(withoutPrj.missingPrj.hidden, true, 'DXF requires EPSG without the SHP-specific prompt');
+assert.equal(withoutPrj.crs.hidden, false);
+withoutPrj.select(['Track.gpx']);
+assert.equal(withoutPrj.missingPrj.hidden, true);
+assert.equal(withoutPrj.crs.hidden, true);
+withoutPrj.select(['Site.shp', 'SITE.SHP']);
+assert.equal(withoutPrj.missingPrj.hidden, true, 'Ambiguous datasets are rejected without requesting EPSG');
+assert.equal(withoutPrj.crs.hidden, true);
+withoutPrj.select([]);
+assert.equal(withoutPrj.missingPrj.hidden, true);
+assert.equal(withoutPrj.crs.hidden, true);
+
+console.log('Drawing import results and Shapefile companion grouping passed');

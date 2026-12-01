@@ -1,5 +1,7 @@
 // Run via test_cartography_browser.py, which provisions an isolated site.
 const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
 const { chromium } = require(process.env.ABIES_PLAYWRIGHT_MODULE);
 
 async function walk(browser) {
@@ -699,7 +701,7 @@ async function walk(browser) {
   const geojson = {name: 'Traccia.geojson', mimeType: 'application/geo+json',
     buffer: Buffer.from(JSON.stringify({type: 'LineString', coordinates: track}))};
   await file.setInputFiles(geojson);
-  assert.ok(await modal.getByLabel('Codice EPSG del DXF').isHidden());
+  assert.ok(await modal.getByLabel('Codice EPSG', {exact: true}).isHidden());
   assert.equal(await modal.getByLabel('Nome', {exact: true}).inputValue(), 'Traccia.geojson');
   await file.setInputFiles([geojson, {
     name: 'Cammino.gpx', mimeType: 'application/gpx+xml',
@@ -715,7 +717,7 @@ async function walk(browser) {
     name: 'Bad.geojson', mimeType: 'application/geo+json', buffer: Buffer.from('{"type":"Unknown"}'),
   }]);
   assert.ok(await modal.getByLabel('Nome', {exact: true}).isHidden());
-  await modal.getByLabel('Codice EPSG del DXF').fill('4326');
+  await modal.getByLabel('Codice EPSG', {exact: true}).fill('4326');
   const imports = [];
   await page.route('**/import-file/', async route => {
     const {name, nonce, epsg} = route.request().postDataJSON();
@@ -751,16 +753,23 @@ async function walk(browser) {
 
   await action('open-import').click();
   await modal.getByRole('button', {name: 'Da file', exact: true}).click();
-  await file.setInputFiles({name: 'Corretto.geojson', mimeType: 'application/geo+json',
-    buffer: Buffer.from('{"type":"Point","coordinates":[16,38]}')});
+  await file.setInputFiles(['prj', 'shp'].map(extension => ({
+    name: `Vertici.${extension === 'prj' ? 'PRJ' : extension}`,
+    mimeType: 'application/octet-stream',
+    buffer: readFileSync(join(__dirname, '../fixtures/shapefile', `scotland-point.${extension}`)),
+  })));
+  assert.ok(await modal.getByLabel('Codice EPSG', {exact: true}).isHidden());
+  assert.equal(await modal.getByLabel('Nome', {exact: true}).inputValue(), 'Vertici.shp');
   await modal.getByRole('button', {name: 'Importa', exact: true}).click();
   await result.waitFor();
   assert.match(await result.locator('[data-field=summary]').textContent(), /1 di 1/);
   assert.equal(await result.locator('.form-error:visible').count(), 0);
-  assert.match(await result.textContent(), /Corretto.geojson.*Importato\./s);
+  assert.match(await result.textContent(), /Vertici.shp.*Importato\./s);
   assert.notEqual(imports[0].nonce, imports[4].nonce, 'A new selection starts a fresh attempt');
   await page.keyboard.press('Escape');
   await modal.waitFor({state: 'hidden'});
+  assert.equal(imports.length, 5, 'The .prj companion must not create another import');
+  assert.equal(await drawings.getByRole('button', {name: 'Vertici.shp', exact: true}).count(), 1);
 
   await drawings.getByRole('button', {name: 'Traccia.geojson', exact: true}).click();
   await action('edit').click();

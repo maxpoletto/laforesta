@@ -25,7 +25,7 @@ def workspace(client, region):
 
 def import_file(client, region, fmt, text, **values):
     return write(client, region, 'import-file', name='Posizioni', format=fmt,
-                 file=b64encode(text.encode()).decode(), **values)
+                 file=b64encode(text.encode() if isinstance(text, str) else text).decode(), **values)
 
 
 @pytest.mark.parametrize('layer_prefix', ['Annotations', 'Zeichen', 'Σύμβολα'])

@@ -63,6 +63,8 @@ def test_field_walk_in_browser(live_server, client, writer_user, settings, tmp_p
     assert gate['fixes'][0][1] == 'Cancello'
     assert len(road.geometry['coordinates']) == len(first['coordinates']) + len(second['coordinates']) + 1
     assert road.geometry['coordinates'][0] != first['coordinates'][0]
+    point = MapDrawing.objects.get(name='Vertici.shp')
+    assert point.parts[0]['coordinates'] == pytest.approx([-4.32, 57.48], abs=1e-8)
 
 
 @pytest.mark.skipif(not os.environ.get('ABIES_PLAYWRIGHT_MODULE'), reason='requires Playwright and Chromium')

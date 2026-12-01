@@ -27,10 +27,13 @@ module for offline use. [Dependency locks and update process](dependencies.md)
 - **Shapely** exposes the **GEOS** planar geometry engine to Python. Abies
   uses it to check parcel boundaries, combine shapes, assemble water
   polygons and clip and simplify print vectors.
+- **PyShp** reads Shapefile geometry from uploaded bytes. Rasterio and PROJ
+  transform its source coordinates using the matching `.prj` or an explicit
+  EPSG code. [PyShp documentation](https://github.com/GeospatialPython/pyshp)
 - **Rasterio** uses **GDAL** for raster operations such as reading,
   merging, reprojecting and turning parcel outlines into masks. It uses
   **Affine** to relate pixel positions to map coordinates. GDAL uses
-  **PROJ** for coordinate transformations, including the DXF importer's
+  **PROJ** for coordinate transformations, including the DXF and Shapefile importers'
   conversion to WGS84.
   [Rasterio documentation](https://rasterio.readthedocs.io/en/stable/)
 - **NumPy** supplies the raster arrays for vegetation indices and hillshade
@@ -268,6 +271,8 @@ provides `latitude` and `longitude`. `build_geo` stores parcel geometry as
 supplied, so GeoJSON in another CRS must be transformed to WGS84 before import.
 For DXF, the operator supplies the source EPSG code and the importer transforms
 the drawing to WGS84 longitude/latitude through Rasterio and PROJ.
+Shapefile imports use the same conversion. Their `.prj` companion supplies
+the source coordinate system; a manual EPSG code is required when it is absent.
 
 1. **Stored in SQLite.** Parcel boundaries and road lines are stored as JSON
    in `MapFeature.geometry`, one shape per feature row. Each vertex starts
@@ -338,6 +343,10 @@ polar and date-line cases, ring winding, holes, MultiPolygons,
 classic-script/module parity, the map ruler, and sample-radius
 inclusion/exclusion. The DXF import test includes UTM eastings and northings
 from Scotland and checks longitude/latitude order.
+Shapefile tests use a Scottish point with ESRI WKT and a manual EPSG fallback.
+They also check holes, disconnected parts, null records, extra dimensions and
+malformed binary records. The browser workflow imports the same point with
+its `.prj` and verifies that the pair creates one drawing.
 The fixture generator `test/fixtures/generate_wgs84.py` records
 direct/inverse and area references and independently minimizes geodesic segment
 distances; it can be rerun with the locked Python dependencies.

@@ -3,6 +3,32 @@ import { cloneTemplate } from '../../base/js/templates.js';
 import * as modals from '../../base/js/modals.js';
 import * as S from '../../base/js/strings.js';
 
+const SHAPE_COMPANIONS = new Set(['prj', 'shx', 'dbf', 'cpg', 'qix', 'qmd', 'qml', 'sbn', 'sbx', 'xml']);
+
+export function fileImportEntries(files) {
+  const entries = [], groups = new Map();
+  files.forEach((blob, index) => {
+    const extension = blob.name.split('.').at(-1).toLowerCase();
+    if (extension === 'shp' || SHAPE_COMPANIONS.has(extension)) {
+      const stem = blob.name.slice(0, -extension.length - 1);
+      const key = (extension === 'xml' ? stem.replace(/\.shp$/i, '') : stem).toLowerCase();
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push({blob, extension, index});
+    } else entries.push({blob, index, format: extension === 'json' ? 'geojson' : extension});
+  });
+  for (const group of groups.values()) {
+    const primary = group.find(file => file.extension === 'shp');
+    const entry = {...(primary || group[0]), format: 'shp'};
+    if (!primary) entry.error = S.CARTOGRAPHY_SHAPE_MISSING_SHP;
+    else if (new Set(group.map(file => file.extension)).size !== group.length) {
+      entry.error = S.CARTOGRAPHY_SHAPE_DUPLICATE;
+    }
+    entry.prj = group.find(file => file.extension === 'prj')?.blob;
+    entries.push(entry);
+  }
+  return entries.sort((a, b) => a.index - b.index).map(entry => ({...entry, nonce: crypto.randomUUID()}));
+}
+
 function showImportResult(entries, error) {
   const content = cloneTemplate('tmpl-cartography-import-result');
   const close = content.querySelector('[data-action="cancel"]');
@@ -37,13 +63,15 @@ function showImportResult(entries, error) {
 function wireFileImport(form, current, saveFiles) {
   const {file, name, epsg} = form.elements;
   const nameRow = form.querySelector('[data-role=file-name]');
-  const crs = form.querySelector('[data-role=dxf-crs]');
+  const crs = form.querySelector('[data-role=file-crs]');
+  const missingPrj = form.querySelector('[data-role=missing-prj]');
   const submit = form.querySelector('[type=submit]');
   const status = form.querySelector('[role=status]');
   let entries = [];
   function sync(busy = false) {
     nameRow.hidden = entries.length !== 1;
-    crs.hidden = !entries.some(entry => entry.format === 'dxf');
+    missingPrj.hidden = !entries.some(entry => !entry.error && entry.format === 'shp' && !entry.prj);
+    crs.hidden = missingPrj.hidden && !entries.some(entry => !entry.error && entry.format === 'dxf');
     file.disabled = busy;
     name.required = !nameRow.hidden;
     name.disabled = busy || nameRow.hidden;
@@ -52,10 +80,7 @@ function wireFileImport(form, current, saveFiles) {
     submit.disabled = busy || !entries.length;
   }
   file.onchange = () => {
-    entries = [...file.files].map(blob => {
-      const extension = blob.name.split('.').at(-1).toLowerCase();
-      return {blob, format: extension === 'json' ? 'geojson' : extension, nonce: crypto.randomUUID()};
-    });
+    entries = fileImportEntries([...file.files]);
     name.value = entries.length === 1 ? entries[0].blob.name.slice(0, name.maxLength) : '';
     status.textContent = '';
     sync();
@@ -65,7 +90,7 @@ function wireFileImport(form, current, saveFiles) {
     if (submit.disabled || !current()) return;
     for (const entry of entries) {
       entry.name = entries.length === 1 ? name.value : entry.blob.name;
-      entry.epsg = entry.format === 'dxf' ? epsg.value : '';
+      entry.epsg = ['dxf', 'shp'].includes(entry.format) ? epsg.value : '';
     }
     const report = () => {
       if (current()) status.textContent = S.CARTOGRAPHY_IMPORT_FILE_PROGRESS(

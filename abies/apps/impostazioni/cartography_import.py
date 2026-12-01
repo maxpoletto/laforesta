@@ -4,9 +4,12 @@ import json
 import re
 from base64 import b64decode
 from collections import Counter, defaultdict
+from io import BytesIO
 from math import isfinite
+from struct import error as StructError, unpack_from
 from xml.etree import ElementTree
 
+import shapefile
 from django.db.models import Count
 from rasterio._err import CPLE_BaseError
 from rasterio.crs import CRS
@@ -23,12 +26,12 @@ _DXF_ANNOTATIONS = _DXF_TEXT_TYPES | {'CIRCLE', 'DIMENSION'}
 
 
 def _xy(values, depth):
-    if not isinstance(values, list):
+    if not isinstance(values, (list, tuple)):
         raise ValueError
     if depth == 0:
         if len(values) < 2:
             raise ValueError
-        return values[:2]
+        return list(values[:2])
     return [_xy(value, depth - 1) for value in values]
 
 
@@ -176,15 +179,34 @@ def _dxf_path(points, closed):
     return {'type': 'Polygon', 'coordinates': [points]}
 
 
-def _dxf_parts(text, epsg):
+def _epsg_crs(epsg, message):
     if not isinstance(epsg, str) or not re.fullmatch(r'[0-9]{1,6}', epsg.strip()):
-        raise ValueError(S.CARTOGRAPHY_DXF_CRS_REQUIRED)
+        raise ValueError(message)
     try:
         crs = CRS.from_epsg(int(epsg))
     except (ValueError, RasterioError):
-        raise ValueError(S.CARTOGRAPHY_DXF_CRS_REQUIRED) from None
+        raise ValueError(message) from None
     if not (crs.is_geographic or crs.is_projected):
-        raise ValueError(S.CARTOGRAPHY_DXF_CRS_REQUIRED)
+        raise ValueError(message)
+    return crs
+
+
+def _project_positions(positions, crs):
+    if not positions:
+        return
+    # PROJ wraps some longitudes by subtracting full turns. Keep the
+    # coordinates within terrestrial scales before passing them to PROJ.
+    limit = 1e9 / crs.linear_units_factor[1] if crs.is_projected else 400
+    if not all(isfinite(value) and abs(value) <= limit for point in positions for value in point):
+        raise ValueError
+    xs, ys = zip(*positions, strict=True)
+    lons, lats = transform(crs, 'EPSG:4326', xs, ys)
+    for point, lon, lat in zip(positions, lons, lats, strict=True):
+        point[:] = [lon, lat]
+
+
+def _dxf_parts(text, epsg):
+    crs = _epsg_crs(epsg, S.CARTOGRAPHY_DXF_CRS_REQUIRED)
     parts, positions = [], []
     ignored = Counter()
     annotation_blocks = _dxf_annotation_blocks(text)
@@ -235,16 +257,7 @@ def _dxf_parts(text, epsg):
         part = _dxf_path(points, closed)
         parts.append(part)
         positions.extend(points)
-    if positions:
-        # PROJ wraps some longitudes by subtracting full turns. Keep the
-        # coordinates within terrestrial scales before passing them to PROJ.
-        limit = 1e9 / crs.linear_units_factor[1] if crs.is_projected else 400
-        if not all(isfinite(value) and abs(value) <= limit for point in positions for value in point):
-            raise ValueError
-        xs, ys = zip(*positions, strict=True)
-        lons, lats = transform(crs, 'EPSG:4326', xs, ys)
-        for point, lon, lat in zip(positions, lons, lats, strict=True):
-            point[:] = [lon, lat]
+    _project_positions(positions, crs)
     counts = (
         (sum(ignored[kind] for kind in _DXF_TEXT_TYPES), S.CARTOGRAPHY_DXF_IGNORED_TEXT),
         (ignored['CIRCLE'], S.CARTOGRAPHY_DXF_IGNORED_CIRCLES),
@@ -254,23 +267,87 @@ def _dxf_parts(text, epsg):
     return parts, [label.format(count) for count, label in counts if count]
 
 
+def _shape_parts(data, body):
+    prj = b64decode(body.get('prj') or '', validate=True).decode('utf-8-sig').strip()
+    if prj:
+        try:
+            if len(prj) > 65536:
+                raise ValueError
+            crs = CRS.from_wkt(prj)
+            if not (crs.is_geographic or crs.is_projected):
+                raise ValueError
+        except (ValueError, RasterioError):
+            raise ValueError(S.CARTOGRAPHY_SHAPE_CRS_INVALID) from None
+    else:
+        crs = _epsg_crs(body.get('epsg'), S.CARTOGRAPHY_SHAPE_CRS_REQUIRED)
+    # Bound every record before passing it to the reader; reject truncation
+    # and bogus lengths rather than accepting a partially read dataset.
+    if (len(data) < 100 or unpack_from('>i', data)[0] != 9994
+            or unpack_from('<i', data, 28)[0] != 1000
+            or unpack_from('>i', data, 24)[0] * 2 != len(data)):
+        raise ValueError
+    offset = 100
+    while offset < len(data):
+        number, words = unpack_from('>2i', data, offset)
+        if number <= 0 or words < 2 or offset + 8 + 2 * words > len(data):
+            raise ValueError
+        offset += 8 + 2 * words
+    parts, nulls, rings = [], 0, 0
+    with shapefile.Reader(shp=BytesIO(data)) as reader:
+        # Point, polyline, polygon and multipoint, including their Z/M variants.
+        if reader.shapeType not in {0, 1, 3, 5, 8, 11, 13, 15, 18, 21, 23, 25, 28}:
+            raise ValueError(S.CARTOGRAPHY_SHAPE_UNSUPPORTED)
+        for item in reader.iterShapes():
+            if item.shapeType == shapefile.NULL:
+                nulls += 1
+                continue
+            if item.shapeType % 10 in (3, 5):
+                offsets = list(item.parts)
+                if (not offsets or offsets[0] != 0 or offsets != sorted(set(offsets))
+                        or offsets[-1] >= len(item.points)):
+                    raise ValueError
+            parts.extend(_geojson_parts(item.__geo_interface__))
+            rings += bool(getattr(item, '_errors', None))
+        extra_dimensions = reader.shapeType > 8
+    positions = []
+    for part in parts:
+        coords = part['coordinates']
+        positions.extend([coords] if part['type'] == 'Point' else coords if part['type'] == 'LineString'
+                         else [point for ring in coords for point in ring])
+    _project_positions(positions, crs)
+    warnings = []
+    if nulls:
+        warnings.append(S.CARTOGRAPHY_SHAPE_NULL_RECORDS.format(nulls))
+    if extra_dimensions:
+        warnings.append(S.CARTOGRAPHY_SHAPE_EXTRA_DIMENSIONS)
+    if rings:
+        warnings.append(S.CARTOGRAPHY_SHAPE_RING_REVIEW.format(rings))
+    return parts, warnings
+
+
 def file_parts(body):
     fmt = body.get('format')
-    if fmt not in ('geojson', 'gpx', 'dxf'):
+    if fmt not in ('geojson', 'gpx', 'dxf', 'shp'):
         raise ValueError(S.CARTOGRAPHY_FILE_INVALID)
     try:
-        text = b64decode(body.get('file', ''), validate=True).decode('utf-8-sig')
+        data = b64decode(body.get('file', ''), validate=True)
         warnings = []
-        if fmt == 'geojson':
+        if fmt == 'shp':
+            parts, warnings = _shape_parts(data, body)
+        elif fmt == 'geojson':
+            text = data.decode('utf-8-sig')
             parts = list(_geojson_parts(json.loads(text)))
         elif fmt == 'gpx':
-            parts = list(_gpx_parts(text))
+            parts = list(_gpx_parts(data.decode('utf-8-sig')))
         else:
-            parts, warnings = _dxf_parts(text, body.get('epsg'))
+            parts, warnings = _dxf_parts(data.decode('utf-8-sig'), body.get('epsg'))
         return checked_parts(parts), warnings
     except (ElementTree.ParseError, KeyError, IndexError, TypeError, ValueError,
-            OverflowError, RecursionError, RasterioError, CPLE_BaseError) as exc:
-        if str(exc) in (S.CARTOGRAPHY_DXF_CRS_REQUIRED, S.CARTOGRAPHY_DXF_UNSUPPORTED):
+            OverflowError, RecursionError, RasterioError, CPLE_BaseError, StructError,
+            shapefile.ShapefileException, shapefile.GeoJSON_Error, shapefile.RingSamplingError) as exc:
+        if str(exc) in (S.CARTOGRAPHY_DXF_CRS_REQUIRED, S.CARTOGRAPHY_DXF_UNSUPPORTED,
+                        S.CARTOGRAPHY_SHAPE_CRS_REQUIRED, S.CARTOGRAPHY_SHAPE_CRS_INVALID,
+                        S.CARTOGRAPHY_SHAPE_UNSUPPORTED):
             raise
         raise ValueError(S.CARTOGRAPHY_FILE_INVALID) from None
 

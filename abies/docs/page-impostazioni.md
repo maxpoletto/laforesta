@@ -106,12 +106,19 @@ one exists.
 After deletion or promotion it restores the original field measurements, even
 after inbox cleanup. The selected compresa uses the `c` query parameter and
 the basemap uses `mt`.
-**Da file** accepts multiple GeoJSON, GPX and ASCII DXF files. Each file becomes
-its own drawing. All DXFs in one selection use the same EPSG code. **Da rilevamento**
-lists surveys with positions in the selected compresa. It imports geolocated
-trees from a free survey and plot centers from a structured survey.
+**Da file** accepts multiple GeoJSON, GPX, ASCII DXF and Shapefile datasets.
+Each geometry file becomes its own drawing. All DXFs in one selection use the
+same EPSG code. **Da rilevamento** lists surveys with positions in the selected
+compresa. It imports geolocated trees from a free survey and plot centers from
+a structured survey.
 DXF text, circles, dimension annotations and block inserts are skipped
 regardless of layer. Geometry inside blocks is not imported.
+The file picker lists Shapefiles as **SHP**. Selected `.shp` files are grouped
+automatically with companions sharing their base name, ignoring case.
+The coordinate system is read from `.prj`; without a matching selected file,
+a message below the picker asks for the EPSG code and the EPSG field appears.
+The browser cannot open unselected companions. Only geometry is imported;
+`.dbf` attributes and raster files remain outside this workflow.
 Every attempt to import files replaces the form with **Esito importazione**,
 including clean success and attempts with errors. It lists each filename,
 its outcome, warnings and red error messages. One centered **Chiudi** button

@@ -69,6 +69,11 @@ lines and Shapely for water multipolygon assembly, clipping and simplification.
 Both are locked Python wheels. They add no browser dependency or external
 runtime map service. `bin/check-runtime` checks their native imports too.
 
+Shapefile imports use PyShp, a small pure-Python reader with no additional
+dependencies. It reads uploaded geometry in memory; coordinate transformation
+continues to use Rasterio and PROJ. Index files and attribute tables are not
+needed for this geometry-only import. [PyShp documentation](https://github.com/GeospatialPython/pyshp)
+
 The Cartografia visibility icons are local WebP versions of th studio’s
 [Show](https://www.flaticon.com/free-icon/show_2767194) and
 [Hide](https://www.flaticon.com/free-icon/hide_2767146).

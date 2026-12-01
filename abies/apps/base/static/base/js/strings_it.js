@@ -734,7 +734,9 @@ export const CARTOGRAPHY_DELETE_REGION = (name, counts) =>
   `Eliminare la compresa «${name}» e tutto il suo contenuto cartografico? `
   + `Particelle: ${counts.parcels}. Contorni: ${counts.outlines}. Strade: ${counts.roads}. Disegni: ${counts.drawings}.`;
 export const CARTOGRAPHY_IMPORT_COUNT = n => `Disegni aggiunti: ${n}.`;
-export const CARTOGRAPHY_IMPORT_FILE_TYPE = 'Scegli un file GeoJSON, GPX o DXF.';
+export const CARTOGRAPHY_IMPORT_FILE_TYPE = 'Scegli un file GeoJSON, GPX, DXF o SHP.';
+export const CARTOGRAPHY_SHAPE_MISSING_SHP = 'Seleziona anche il corrispondente file .shp.';
+export const CARTOGRAPHY_SHAPE_DUPLICATE = 'Sono presenti componenti Shapefile con lo stesso nome. Seleziona un solo insieme di file.';
 export const CARTOGRAPHY_IMPORT_FILE_PROGRESS = (done, total) => `File importati: ${done} di ${total}.`;
 export const CARTOGRAPHY_IMPORT_FILE_OK = 'Importato.';
 export const CARTOGRAPHY_IMPORT_FILE_WARNED = 'Importato con avvertenze.';

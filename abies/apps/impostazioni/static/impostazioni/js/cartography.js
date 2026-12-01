@@ -951,15 +951,17 @@ export class CartographyEditor {
     try {
       for (const entry of entries) {
         if (!current()) break;
+        if (entry.error) { report(); continue; }
         const {blob, format, name, epsg, nonce} = entry;
         let message;
-        if (!['geojson', 'gpx', 'dxf'].includes(format)) {
+        if (!['geojson', 'gpx', 'dxf', 'shp'].includes(format)) {
           message = S.CARTOGRAPHY_IMPORT_FILE_TYPE;
         } else {
           try {
             const file = await fileToBase64(blob);
+            const prj = entry.prj ? await fileToBase64(entry.prj) : undefined;
             if (!current()) break;
-            const {data, status} = await postJSON(url, {file, format, name, epsg, nonce});
+            const {data, status} = await postJSON(url, {file, format, name, epsg, nonce, prj});
             if (status >= 400) message = data.message || S.ERROR_GENERIC;
             else {
               entry.drawingId = data.drawing_id;
