@@ -94,29 +94,33 @@ function makeMetaDb() {
   };
 }
 
-function makeStoreDb({ sessions = [], trees = [], meta = [] } = {}) {
+function makeStoreDb({ sessions = [], trees = [], meta = [] } = {}, hooks = {}) {
   const data = {
-    sessions: new Map(sessions.map(row => [row.id, { ...row }])),
-    trees: new Map(trees.map(row => [row.id, { ...row }])),
-    meta: new Map(meta.map(row => [row.key, { ...row }])),
+    sessions: new Map(sessions.map(row => [row.id, structuredClone(row)])),
+    trees: new Map(trees.map(row => [row.id, structuredClone(row)])),
+    meta: new Map(meta.map(row => [row.key, structuredClone(row)])),
   };
   // IndexedDB serializes overlapping readwrite transactions. A second tab's
   // session read must not run until the first append transaction completes.
   let turn = Promise.resolve();
   const db = {
     ...data,
-    transaction() {
-      const ready = turn;
+    transaction(names, mode) {
+      // Requests see transaction-local copies. Only oncomplete publishes them;
+      // an aborted transaction must leave every store unchanged.
+      let working;
+      const ready = turn.then(() => { working = structuredClone(data); });
       let release;
       turn = new Promise(resolve => { release = resolve; });
       let pending = 0;
       let completed = false;
+      let committing = false;
       const transaction = {
         error: null,
         objectStore(name) {
-          if (name === 'sessions') return objectStore(data.sessions, 'id');
-          if (name === 'trees') return treeStore(data.trees);
-          if (name === 'meta') return objectStore(data.meta, 'key');
+          if (name === 'sessions') return objectStore(name, 'id');
+          if (name === 'trees') return treeStore(name);
+          if (name === 'meta') return objectStore(name, 'key');
           throw new Error(`unknown store ${name}`);
         },
         abort() {
@@ -126,12 +130,25 @@ function makeStoreDb({ sessions = [], trees = [], meta = [] } = {}) {
           queueMicrotask(() => transaction.onabort?.());
         },
       };
-      function request(action) {
+      function commit() {
+        if (completed) return;
+        completed = true;
+        if (mode === 'readwrite') {
+          for (const name of names) {
+            data[name].clear();
+            for (const [key, row] of working[name]) data[name].set(key, row);
+          }
+        }
+        transaction.oncomplete();
+        release();
+      }
+      function request(action, storeName, method) {
         const result = {};
         pending += 1;
         ready.then(() => queueMicrotask(() => {
           if (completed) return;
           try {
+            hooks.beforeRequest?.(storeName, method);
             result.result = action();
             if (result.onsuccess) result.onsuccess();
           } catch (error) {
@@ -139,14 +156,15 @@ function makeStoreDb({ sessions = [], trees = [], meta = [] } = {}) {
             transaction.error = error;
             if (result.onerror) result.onerror();
             if (transaction.onerror) transaction.onerror();
+            transaction.abort();
           } finally {
             pending -= 1;
             if (pending === 0) {
               setTimeout(() => {
-                if (pending === 0 && !completed && transaction.oncomplete) {
-                  completed = true;
-                  transaction.oncomplete();
-                  release();
+                if (pending === 0 && !completed && !committing && transaction.oncomplete) {
+                  committing = true;
+                  if (mode === 'readwrite' && hooks.beforeCommit) hooks.beforeCommit({ transaction, commit });
+                  else commit();
                 }
               }, 0);
             }
@@ -154,46 +172,48 @@ function makeStoreDb({ sessions = [], trees = [], meta = [] } = {}) {
         }));
         return result;
       }
-      function objectStore(rows, keyField) {
+      function objectStore(name, keyField) {
         return {
           get(key) {
             return request(() => {
-              const row = rows.get(key);
-              return row ? { ...row } : row;
-            });
+              return structuredClone(working[name].get(key));
+            }, name, 'get');
           },
           put(row) {
+            const copy = structuredClone(row);
             return request(() => {
-              rows.set(row[keyField], { ...row });
-              return row[keyField];
-            });
+              working[name].set(copy[keyField], copy);
+              return copy[keyField];
+            }, name, 'put');
           },
         };
       }
-      function treeStore(rows) {
+      function treeStore(name) {
         return {
-          ...objectStore(rows, 'id'),
+          ...objectStore(name, 'id'),
           add(row) {
+            const copy = structuredClone(row);
             return request(() => {
+              const rows = working[name];
               const id = rows.size ? Math.max(...rows.keys()) + 1 : 1;
-              rows.set(id, { ...row, id });
+              rows.set(id, { ...copy, id });
               return id;
-            });
+            }, name, 'add');
           },
           delete(key) {
-            return request(() => rows.delete(key));
+            return request(() => working[name].delete(key), name, 'delete');
           },
-          index(name) {
-            if (name !== 'by_session') throw new Error(`unknown index ${name}`);
+          index(indexName) {
+            if (indexName !== 'by_session') throw new Error(`unknown index ${indexName}`);
             return {
               getAll(sessionId) {
-                return request(() => [...rows.values()]
+                return request(() => [...working[name].values()]
                   .filter(row => row.session_id === sessionId)
-                  .map(row => ({ ...row })));
+                  .map(row => structuredClone(row)), name, 'getAll');
               },
               count(sessionId) {
-                return request(() => [...rows.values()]
-                  .filter(row => row.session_id === sessionId).length);
+                return request(() => [...working[name].values()]
+                  .filter(row => row.session_id === sessionId).length, name, 'count');
               },
             };
           },
@@ -209,7 +229,7 @@ check(
   Store.nextSeqAfterRows([]) === 1,
   'nextSeqAfterRows starts fresh sessions at one',
 );
-check(Store.SCHEMA_VERSION === 9, 'schema v9 includes history detail cache rows');
+check(Store.SCHEMA_VERSION === 10, 'schema v10 adds paused entry drafts');
 check(
   Store.isResumableStatus(Store.STATUS_OPEN) &&
     Store.isResumableStatus(Store.STATUS_PENDING_UPLOAD) &&
@@ -499,6 +519,154 @@ check(!Store.numberExists(numbered, { numero: 7, parcel_id: 100, preserved: fals
       'preserved and ordinary numbers use separate free-survey namespaces');
 check(Store.numberExists([{ numero: 7, parcel_id: 100 }], { numero: 7, parcel_id: 101 }, 'free_survey'),
       'ordinary free-survey numbers are session-scoped, not parcel-scoped');
+
+// A pause updates only the draft; the rows, sequence and upload state remain
+// unchanged. Drafts are consumed atomically with the next durable entry.
+for (const method of ['addTree', 'addObservation']) {
+  const db = makeStoreDb({ sessions: [{
+    id: 'paused', status: Store.STATUS_OPEN, tree_count: 0, last_seq: 0,
+  }] });
+  const draft = { text: 'in progress', photos: [{ blob: new Blob(['photo']) }] };
+  await Store.saveSessionDraft(db, 'paused', draft);
+  const paused = await Store.getSession(db, 'paused');
+  check(paused.status === Store.STATUS_OPEN && paused.tree_count === 0 && db.trees.size === 0,
+        'pause preserves an empty open session without inserting or freezing rows');
+  check(paused.recording_draft.text === 'in progress' &&
+        await paused.recording_draft.photos[0].blob.text() === 'photo',
+        'durable draft retains text and prepared photo blobs');
+  await Store[method](db, 'paused', { numero: null });
+  check(!db.sessions.get('paused').recording_draft && db.trees.size === 1,
+        `${method} consumes the paused draft in its insert transaction`);
+}
+
+for (const status of [Store.STATUS_PENDING_UPLOAD, Store.STATUS_EXPORTED, Store.STATUS_ABANDONED]) {
+  const db = makeStoreDb({ sessions: [{ id: 'closed', status }] });
+  let rejected = false;
+  try { await Store.saveSessionDraft(db, 'closed', { text: 'late draft' }); }
+  catch (_) { rejected = true; }
+  check(rejected && !db.sessions.get('closed').recording_draft,
+        `pause rejects a ${status} session without overwriting its state`);
+}
+
+// Request success alone is not a durable save. Hold the transaction between
+// its last successful request and oncomplete, then test both possible outcomes.
+for (const abort of [false, true]) {
+  const original = { id: 's1', status: Store.STATUS_OPEN, recording_draft: { text: 'previous pause' } };
+  let atCommit, finish;
+  const reachedCommit = new Promise(resolve => { atCommit = resolve; });
+  const db = makeStoreDb({ sessions: [original] }, {
+    beforeCommit(control) { finish = control; atCommit(); },
+  });
+  let settled = false;
+  const saving = Store.saveSessionDraft(db, 's1', { text: 'new pause' });
+  const result = saving.then(() => { settled = true; return null; }, error => { settled = true; return error; });
+  await reachedCommit;
+  await Promise.resolve();
+  check(!settled, 'pause waits for transaction completion after its put request succeeds');
+  check(same(db.sessions.get('s1'), original), 'uncommitted draft does not replace the previous pause');
+  if (abort) finish.transaction.abort();
+  else finish.commit();
+  const error = await result;
+  check(abort ? !!error : !error, 'pause reports the transaction outcome');
+  check(db.sessions.get('s1').recording_draft.text === (abort ? 'previous pause' : 'new pause'),
+        'only a committed pause replaces the prior draft');
+}
+
+{
+  const original = { id: 's1', status: Store.STATUS_OPEN, recording_draft: { text: 'previous pause' } };
+  const db = makeStoreDb({ sessions: [original] }, {
+    beforeRequest(store, method) {
+      if (store === 'sessions' && method === 'put') throw new Error('quota exceeded');
+    },
+  });
+  let error;
+  try { await Store.saveSessionDraft(db, 's1', { text: 'new pause' }); }
+  catch (caught) { error = caught; }
+  check(error?.message === 'quota exceeded' && same(db.sessions.get('s1'), original),
+        'a failed draft put reports the storage error and preserves the previous pause');
+}
+
+// Repeated pauses replace cleared fields too, and affect only the chosen
+// session. Neither rows nor numbering/upload metadata belong to the draft.
+{
+  const original = {
+    id: 's1', status: Store.STATUS_OPEN, tree_count: 2, last_seq: 7,
+    data: '2026-12-01', operatore: 'Mario', compresa: 'Serra', region_id: 1,
+    mode: 'samples', survey_id: 3, survey_name: 'Inventario', work_package_id: 'sampling_survey:3',
+    upload_status: null, uploaded_at: null, exported_at: null,
+  };
+  const other = { ...original, id: 's2', recording_draft: { text: 'other session' } };
+  const trees = [{ id: 1, session_id: 's1', seq: 1 }, { id: 7, session_id: 's1', seq: 7 }];
+  const meta = [{ key: 'next_number:martellate:mario', value: 42 }];
+  const db = makeStoreDb({ sessions: [original, other], trees, meta });
+  await Store.saveSessionDraft(db, 's1', { text: 'first', categoryIds: [3], photos: [{ blob: new Blob(['photo']) }] });
+  await Store.saveSessionDraft(db, 's1', { text: '', categoryIds: [], photos: [], position: null });
+  const { recording_draft: draft, ...unchanged } = await Store.getSession(db, 's1');
+  check(same(draft, { text: '', categoryIds: [], photos: [], position: null }),
+        'a second pause replaces removed text, categories, photos and position');
+  check(same(unchanged, original) && same(db.sessions.get('s2'), other),
+        'pause preserves all session metadata and other sessions');
+  check(same([...db.trees.values()], trees) && same([...db.meta.values()], meta),
+        'pausing a populated survey preserves its recorded rows and numbering counters');
+}
+
+// Consuming a draft and inserting its record is atomic, including when a late
+// commit failure follows successful row and counter writes.
+for (const method of ['addTree', 'addObservation']) {
+  const original = {
+    id: 's1', status: Store.STATUS_OPEN, mode: 'martellate', operatore: 'Mario',
+    last_seq: 7, tree_count: 1, recording_draft: { text: 'retry me' },
+  };
+  const trees = [{ id: 7, session_id: 's1', seq: 7, numero: 8 }];
+  const meta = [{ key: 'next_number:martellate:mario', value: 9 }];
+  const db = makeStoreDb({ sessions: [original], trees, meta }, {
+    beforeCommit({ transaction }) { transaction.abort(); },
+  });
+  let error;
+  try { await Store[method](db, 's1', { numero: 10 }); }
+  catch (caught) { error = caught; }
+  check(!!error && same(db.sessions.get('s1'), original) &&
+        same([...db.trees.values()], trees) && same([...db.meta.values()], meta),
+        `${method}: failed insert preserves the paused draft, records and counters for retry`);
+}
+
+// A queued pause must read the latest row, preserving a concurrent append.
+{
+  const db = makeStoreDb({ sessions: [{
+    id: 's1', status: Store.STATUS_OPEN, last_seq: 7, tree_count: 0,
+  }] });
+  await Promise.all([
+    Store.addTree(db, 's1', { numero: null }),
+    Store.saveSessionDraft(db, 's1', { diameter: '42' }),
+  ]);
+  const row = db.sessions.get('s1');
+  check(row.last_seq === 8 && row.tree_count === 1 && row.recording_draft.diameter === '42',
+        'pause following a concurrent append preserves its sequence/count and the new draft');
+}
+
+{
+  const payload = { records: [{ client_record_id: '1' }], csv_text: 'frozen export' };
+  const db = makeStoreDb({
+    sessions: [{ id: 's1', status: Store.STATUS_OPEN, tree_count: 1, recording_draft: { text: 'previous pause' } }],
+    trees: [{ id: 1, session_id: 's1', seq: 1 }],
+  });
+  const outcomes = await Promise.allSettled([
+    Store.setSessionPendingUpload(db, 's1', payload, 1),
+    Store.saveSessionDraft(db, 's1', { text: 'late pause' }),
+  ]);
+  const row = db.sessions.get('s1');
+  check(outcomes[0].status === 'fulfilled' && outcomes[1].status === 'rejected' &&
+        row.status === Store.STATUS_PENDING_UPLOAD && same(row.upload_payload, payload) && !row.recording_draft,
+        'pause queued behind export cannot overwrite its frozen upload or restore an editable draft');
+}
+
+{
+  const db = makeStoreDb();
+  let error;
+  try { await Store.saveSessionDraft(db, 'missing', {}); }
+  catch (caught) { error = caught; }
+  check(!!error && db.sessions.size === 0, 'pause rejects a missing session without creating one');
+}
 
 if (failures.length) {
   console.error(failures.join('\n'));

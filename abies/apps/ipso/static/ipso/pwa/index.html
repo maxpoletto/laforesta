@@ -55,6 +55,10 @@
 
     <!-- ============= PRE-SESSION ============= -->
     <section id="screen-pre" class="screen" hidden>
+      <section id="pre-continue" class="pre-continue" aria-labelledby="pre-continue-title" hidden>
+        <h1 id="pre-continue-title"></h1>
+        <div id="pre-continue-list" class="continuation-list"></div>
+      </section>
       <h1 id="pre-title"></h1>
       <form id="pre-form">
         <label class="field">
@@ -315,9 +319,10 @@
     <div id="modal-confirm-end" class="modal hidden" role="dialog" aria-modal="true">
       <div class="modal-card">
         <h2 id="end-title"></h2>
-        <p id="end-body"></p>
+        <p><span id="end-body"></span> <em id="end-pause-name"></em> <span id="end-pause-hint"></span></p>
         <div class="modal-actions">
           <button id="end-cancel" class="btn-secondary" type="button"></button>
+          <button id="end-pause" class="btn-secondary" type="button"></button>
           <button id="end-confirm" class="btn-primary" type="button"></button>
         </div>
       </div>

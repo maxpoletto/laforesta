@@ -149,6 +149,14 @@ body:has(#screen-history:not([hidden])) > main,
   text-align: center;
 }
 
+.pre-continue { margin-bottom: 16px; }
+.continuation-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.continuation-list .history-item { overflow-wrap: anywhere; }
+
 /* ----------------------------------------------------------------------- */
 /* Inputs and labels                                                       */
 /* ----------------------------------------------------------------------- */
@@ -731,6 +739,8 @@ button {
 }
 .modal-card h2 { margin: 0; font-size: 18px; color: var(--green-dark); }
 .modal-actions { display: flex; gap: 10px; justify-content: flex-end; }
+#modal-confirm-end .modal-actions { flex-wrap: wrap; }
+#modal-confirm-end .modal-actions button { min-height: 48px; }
 .modal-actions-stacked { flex-direction: column; }
 .modal-actions-stacked button { width: 100%; }
 

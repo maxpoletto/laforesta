@@ -153,8 +153,9 @@ precedence over coordinate inference. See
 [map coordinate and measurement conventions](ui-maps.md#coordinates-rendering-and-measurements).
 
 On boot, Ipso opens IndexedDB before making either protected-data request. It
-restores the last-good reference and parcel-feature snapshots and lists locally
-resumable sessions immediately. Completed, exported, or abandoned local sessions
+restores the last-good reference and parcel-feature snapshots. Open sessions
+appear in their recording mode's setup screen; pending uploads still open the
+retry/local-only prompt. Completed, exported, or abandoned local sessions
 remain stored on the device but do not open a blocking startup prompt. When a
 bearer is available, Ipso refreshes both resources opportunistically in the
 background; only successfully parsed and shape-validated responses replace the
@@ -175,6 +176,27 @@ The landing page offers `Rilevamento alberi`, `Rilevamento punti`,
 `Martellata` and `Osservazione`. For trees, the first option in
 `Rilevamento` is `Rilevamento libero`. Selecting a named survey opens
 its existing grid-based recording form.
+
+The tree and point setup forms both use **Nuovo rilevamento** as their title;
+observations use **Nuova osservazione**. When the device has open sessions for
+that mode, a section above the new-session form lists **Rilevamenti da
+continuare**, **Osservazioni da continuare**, or **Martellate da continuare**.
+Each button shows the session date, compresa and name when available, newest
+dates first. Predefined and free tree surveys share the tree-survey list.
+Completed sessions and pending uploads are excluded.
+
+**Fine** opens **Annulla**, **Pausa**, **Esporta**. **Pausa** commits the
+unfinished entry to IndexedDB, stops GPS and releases the wake lock, then
+returns to the landing page so another operation can start. It neither
+downloads a CSV nor uploads anything. Recorded rows, session settings and the
+unfinished entry remain on the device across reloads. This includes selected
+species, group, numbering, measurements, manual parcel/sample-area choice,
+observation text, categories, initial GPS position and prepared photo blobs.
+Empty sessions can also be paused. A continuation button restores that session
+and entry; point surveys resume with tracing stopped and require a new GPS fix.
+An in-flight save or photo preparation must finish before pausing or exporting.
+Pausing a point survey first flushes its current trace window and waits for
+queued writes. **Esporta** retains the local CSV and staged-upload flow.
 
 A point survey uses the same required `Operatore`, `Data` and `Compresa`
 fields as a tree survey and also requires `Nome del rilevamento`. The local
@@ -301,7 +323,7 @@ invalid responses never replace a cached row.
 
 ## Local IndexedDB schema
 
-IndexedDB schema v9 captures canonical identity at the moment data is recorded:
+IndexedDB schema v10 captures canonical identity at the moment data is recorded:
 the session stores its region and selected survey IDs, and each observation
 stores region, parcel, species, and (for sampling) sample-area IDs. Display names
 remain alongside them solely for the operator UI and CSV export. Upload payloads
@@ -310,6 +332,14 @@ not remap an observation. Pre-v7 sessions remain uploadable through a legacy
 name-resolution fallback against their saved/current reference bundle. Schema
 v9 also formalizes the timestamped history-detail rows in the existing `meta`
 store; it does not alter saved session or tree records.
+
+Schema v10 adds the optional session `recording_draft` and `survey_name` fields.
+Paused sessions retain `status=open`; no upload payload is frozen until export.
+Draft writes check that the session is still open, and saving its next tree or
+observation clears the draft in the same transaction as the record insert, so
+a reload cannot restore an entry that was already saved. Older sessions without
+a draft resume with a fresh entry. The additive upgrade preserves existing
+sessions, trees, protected-resource snapshots and pending-upload payloads.
 
 ## Ipso -> Abies data
 

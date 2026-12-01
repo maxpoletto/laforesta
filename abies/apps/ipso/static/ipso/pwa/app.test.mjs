@@ -1,4 +1,4 @@
-// Regression tests for Ipso app-shell upload safety ordering.
+// Regression tests for Ipso's session lifecycle, offline data and upload safety.
 // Run with: node apps/ipso/static/ipso/pwa/app.test.mjs
 
 import fs from 'node:fs';
@@ -12,6 +12,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const styleSource = fs.readFileSync(path.join(here, 'style.css'), 'utf8');
 const shellSource = fs.readFileSync(path.join(here, 'index.html'), 'utf8');
 const mapLayersSource = fs.readFileSync(path.join(here, 'map-layers.js'), 'utf8');
+const numpadSource = fs.readFileSync(path.join(here, 'numpad.js'), 'utf8');
 const { Store: RealStore } = createRequire(import.meta.url)('./store.js');
 const RealUpload = createRequire(import.meta.url)('./upload.js');
 const RealIpso = createRequire(import.meta.url)('./ipso.js');
@@ -20,7 +21,8 @@ const { createPointRecorder } = createRequire(import.meta.url)('./point-recorder
 const { GPS_GREEN_M } = createRequire(import.meta.url)('./constants.js');
 const { S: catalog } = createRequire(import.meta.url)('./strings_it.js');
 const appSource = fs.readFileSync(path.join(here, 'app.js'), 'utf8') + `\n` +
-  `globalThis.__ipsoAppTest = { State, boot, onSave, onEnd, onDeleteTree, updateSaveEnabled, ` +
+  `globalThis.__ipsoAppTest = { State, boot, onSave, onEnd, onPause, onDeleteTree, updateSaveEnabled, ` +
+  `enterPreSession, resumeSession, recordingDraft, restoreRecordingDraft, wireRecording, ` +
   `showResumeModal, prefillNumber, currentRecord, currentObservationRecord, renderTreesTable, ` +
   `renderObservationsTable, onObservationPhotosPicked, renderGpsStatus, ` +
   `captureCameraPhotoPosition, wireModeSelection, wirePreSession, wireMap, ensureMap, onHeightMeasuredToggle, recomputeAutoH, ` +
@@ -157,17 +159,21 @@ function makeHarness({ storedToken = 'test-token', hash = '', serviceWorker = nu
       buttonId: 'btn-mode-martellate', enabled: true,
     },
     points: {
-      id: 'points', labelKey: 'MODE_POINTS', preTitleKey: 'MODE_POINTS',
+      id: 'points', labelKey: 'MODE_POINTS', preTitleKey: 'PRE_NEW_SURVEY',
       buttonId: 'btn-mode-points', enabled: true,
     },
     samples: {
-      id: 'samples', labelKey: 'MODE_SAMPLES',
+      id: 'samples', labelKey: 'MODE_SAMPLES', preTitleKey: 'PRE_NEW_SURVEY',
       buttonId: 'btn-mode-samples', enabled: true,
     },
     free_survey: {
       id: 'free_survey', labelKey: 'MODE_FREE_SURVEYS',
       preTitleKey: 'PRE_NEW_FREE_SURVEY', buttonId: 'btn-mode-free-survey',
       autoHeight: true, freeSurvey: true, enabled: true,
+    },
+    observations: {
+      id: 'observations', labelKey: 'MODE_OBSERVATIONS', preTitleKey: 'PRE_NEW_OBSERVATION',
+      buttonId: 'btn-mode-observations', observations: true, enabled: true,
     },
     map: {
       id: 'map', labelKey: 'MODE_MAP', buttonId: 'btn-mode-map',
@@ -204,6 +210,12 @@ function makeHarness({ storedToken = 'test-token', hash = '', serviceWorker = nu
     TOAST_HISTORY_LOAD_ERROR: (msg) => `history error: ${msg}`,
     TOAST_REFERENCE_REQUIRED: 'reference required',
     TOAST_SESSION_START_ERROR: catalog.TOAST_SESSION_START_ERROR,
+    TOAST_STATE_SAVE_ERROR: detail => `state error: ${detail}`,
+    STORE_ERROR_SESSION_NOT_OPEN: 'session not open',
+    PRE_NEW_SURVEY: catalog.PRE_NEW_SURVEY,
+    PRE_CONTINUE_SURVEYS: catalog.PRE_CONTINUE_SURVEYS,
+    PRE_CONTINUE_OBSERVATIONS: catalog.PRE_CONTINUE_OBSERVATIONS,
+    PRE_CONTINUE_MARKS: catalog.PRE_CONTINUE_MARKS,
     REC_OBSERVATION_PHOTO_OK: 'ok',
     REC_OBSERVATION_PHOTO_ERROR: 'errore',
     TOAST_PHOTO_PROCESS_ERROR: (msg) => `photo error: ${msg}`,
@@ -235,6 +247,10 @@ function makeHarness({ storedToken = 'test-token', hash = '', serviceWorker = nu
     RESUME_DISCARD: 'Scarta',
     RESUME_DISCARD_TITLE: 'Scarta sessione',
     CANCEL: 'Annulla',
+    END_BODY: catalog.END_BODY,
+    END_BODY_OBSERVATIONS: catalog.END_BODY_OBSERVATIONS,
+    END_POINTS: catalog.END_POINTS,
+    TRACE_SAVED: catalog.TRACE_SAVED,
     RESUME_ARCHIVE_TITLE: 'Archivio locale',
     RESUME_ARCHIVE_BODY: 'archive body',
     RESUME_STATUS_EXPORTED: 'esportata',
@@ -353,6 +369,7 @@ function makeHarness({ storedToken = 'test-token', hash = '', serviceWorker = nu
         return el;
       },
       createElementNS(_ns, tag) { return new MockElement(tag); },
+      createTextNode(text) { const node = new MockElement('#text'); node.textContent = text; return node; },
       getElementById: element,
       querySelectorAll: () => [],
       addEventListener() {},
@@ -410,6 +427,8 @@ function makeHarness({ storedToken = 'test-token', hash = '', serviceWorker = nu
       async deleteTree(_db, sessionId, treeId) { events.push(['deleteTree', sessionId, treeId]); },
       async getSession(_db, sessionId) { events.push(['getSession', sessionId]); return { ...session, id: sessionId }; },
       async setSessionStatus() { events.push('setSessionStatus'); },
+      async lastTree() { return null; },
+      async saveSessionDraft(_db, id, draft) { events.push(['saveSessionDraft', id, draft]); },
       async setSessionPendingUpload(_db, sessionId, payload, count) {
         events.push(['setSessionPendingUpload', sessionId, payload, count]);
       },
@@ -471,13 +490,13 @@ function makeHarness({ storedToken = 'test-token', hash = '', serviceWorker = nu
         wire() {},
       };
     },
-    createNumpad() {
-      return { mount() {}, value() { return ''; }, setValue() {} };
-    },
+    createOverride, createPointRecorder,
+    createGps() { return { start() {}, snapshot: () => null, stop() { events.push('stopGps'); } }; },
     downloadText() { events.push('download'); },
     fetch: async () => { throw new Error('offline'); },
   };
   vm.createContext(context);
+  vm.runInContext(numpadSource, context, { filename: 'numpad.js' });
   vm.runInContext(mapLayersSource, context, { filename: 'map-layers.js' });
   vm.runInContext(appSource, context, { filename: 'app.js' });
   return { context, events, elements, buttons, localValues };
@@ -1103,8 +1122,11 @@ const session = {
         'cold boot restores protected resources before network fetch');
   check(events.indexOf('listResumableSessions') < firstFetch,
         'cold boot lists resumable sessions before network fetch');
-  check(!elements.get('modal-resume').classList.contains('hidden'),
-        'cold boot exposes locally stored resumable sessions immediately');
+  check(elements.get('modal-resume').classList.contains('hidden'),
+        'open sessions do not block startup when cached references are available');
+  await app.enterPreSession('martellate');
+  check(!elements.get('pre-continue').hidden && elements.get('pre-continue-list').children.length === 1,
+        'cold boot exposes locally stored open sessions in their mode');
 }
 
 // Devices upgraded with an already-open session may not have a resource
@@ -1493,12 +1515,13 @@ function recordingHarness() {
   const { context } = harness, app = context.__ipsoAppTest;
   const values = { d: '42', h: '22', numero: '7' };
   app.State.db = {};
+  app.State.currentScreen = 'screen-rec';
   app.State.reference = referenceFixture();
   app.State.session = { ...session, id: 's1', status: 'open', region_id: 1 };
   app.State.speciesName = 'Abete';
-  app.State.override = { resolve: () => '1' };
+  app.State.override = { resolve: () => '1', getMode: () => 'manual', getManual: () => '1' };
   app.State.numpad = {
-    value: field => values[field] || '', setValue() {}, setFocus() {},
+    value: field => values[field] || '', setValue() {}, setFocus() {}, getFocus: () => 'd',
     clear() { Object.keys(values).forEach(key => { values[key] = ''; }); },
   };
   context.session.validateTree = () => [];
@@ -1869,6 +1892,293 @@ for (const failure of ['session-refresh', 'preference', 'backup']) {
   app.State.hMeasured = true;
   app.updateSaveEnabled();
   check(hint.hidden, 'manual height clears the missing-equation error');
+}
+
+// Continuations are mode-specific, include empty sessions and exclude closed
+// or frozen uploads. Free and predefined tree surveys share one list.
+{
+  const { context, elements } = makeHarness();
+  const app = context.__ipsoAppTest;
+  app.State.reference = referenceFixture();
+  context.Store.listResumableSessions = async () => [
+    { id: 'old', mode: 'samples', status: 'open', data: '2026-10-01', compresa: 'Serra', survey_name: 'Inventario' },
+    { id: 'new', mode: 'free_survey', status: 'open', data: '2026-11-30', compresa: 'Fabrizia', tree_count: 0 },
+    { id: 'point', mode: 'points', status: 'open', data: '2026-11-29', compresa: 'Serra', point_set_name: 'Strada nord' },
+    { id: 'obs', mode: 'observations', status: 'open', data: '2026-11-28', compresa: 'Serra' },
+    { id: 'mark', mode: 'martellate', status: 'open', data: '2026-11-27', compresa: 'Serra' },
+    ...['exported', 'abandoned', 'pending_upload'].map(status => ({ id: status, mode: 'samples', status })),
+  ];
+  await app.enterPreSession('samples');
+  eq(elements.get('pre-continue-list').children.map(button => button.textContent),
+     ['2026-11-30 · Fabrizia', '2026-10-01 · Serra · Inventario'],
+     'tree continuations include free surveys and preserve date/region/name ordering');
+  eq(elements.get('pre-title').textContent, 'Nuovo rilevamento', 'tree setup uses the new survey title');
+  for (const [mode, title, labels] of [
+    ['points', 'Rilevamenti da continuare', ['2026-11-29 · Serra · Strada nord']],
+    ['observations', 'Osservazioni da continuare', ['2026-11-28 · Serra']],
+    ['martellate', 'Martellate da continuare', ['2026-11-27 · Serra']],
+  ]) {
+    await app.enterPreSession(mode);
+    eq(elements.get('pre-continue-title').textContent, title, `${mode}: continuation title`);
+    eq(elements.get('pre-continue-list').children.map(button => button.textContent), labels,
+       `${mode}: only matching operations are listed`);
+  }
+  context.Store.listResumableSessions = async () => [];
+  await app.enterPreSession('points');
+  check(elements.get('pre-continue').hidden, 'empty continuation section is hidden');
+  eq(elements.get('pre-title').textContent, 'Nuovo rilevamento', 'point setup uses the new survey title');
+}
+
+// Pause waits for durable storage and restores the particular session's entry,
+// even after another operation changed the shared recording form.
+{
+  const { context, app, events, elements } = recordingHarness();
+  app.wireRecording();
+  app.State.override = createOverride();
+  app.State.override.setManual('1');
+  app.State.numpad.setValue('d', '42');
+  app.State.numpad.setValue('h', '22');
+  app.State.numpad.setValue('numero', '71');
+  app.State.numpad.setFocus('h');
+  app.State.hMeasured = true;
+  app.State.autoNumberValue = '71';
+  context.document.getElementById('in-gruppo').value = 'C';
+  app.State.gps = context.createGps();
+  app.State.wakeLock = { release() { events.push('releaseWakeLock'); } };
+  let release, stored;
+  context.Store.saveSessionDraft = (_db, _id, draft) => new Promise(resolve => {
+    stored = { ...app.State.session, recording_draft: structuredClone(draft) };
+    release = resolve;
+  });
+  const pausing = app.onPause();
+  check(app.State.session?.id === 's1' && !events.includes('stopGps') && !events.includes('releaseWakeLock'),
+        'pause keeps the recorder and wake lock until its draft commits');
+  check(elements.get('btn-save').disabled && elements.get('end-pause').disabled,
+        'pause disables recording and repeated pause clicks while saving');
+  await app.onPause();
+  await app.onSave();
+  await app.onEnd();
+  release();
+  await pausing;
+  eq(app.State.currentScreen, 'screen-mode', 'durable pause returns to mode selection');
+  check(events.includes('stopGps') && events.includes('releaseWakeLock') && !events.includes('download') && !events.includes('buildPayload') &&
+        !events.some(event => Array.isArray(event) && event[0] === 'uploadEnter'),
+        'pause stops sensors without export or upload');
+  eq(stored.status, 'open', 'paused session remains open');
+  context.Store.getSession = async () => stored;
+  app.State.numpad.clear();
+  app.State.speciesName = '';
+  await app.enterPreSession('martellate');
+  context.Store.listResumableSessions = async () => [stored];
+  await app.enterPreSession('martellate');
+  await elements.get('pre-continue-list').children[0].click();
+  eq(app.State.session.id, 's1', 'continuation opens its existing session');
+  eq(['d', 'h', 'numero'].map(field => app.State.numpad.value(field)), ['42', '22', '71'],
+     'resume restores unfinished measurements and the exact number');
+  eq([app.State.speciesName, elements.get('in-gruppo').value, app.State.override.getManual(),
+      app.State.hMeasured, app.State.numpad.getFocus()], ['Abete', 'C', '1', true, 'h'],
+     'resume restores species, group, manual parcel, height state and keypad focus');
+}
+
+// Reloading the shell preserves an unfinished observation, including its blobs
+// and original GPS; no observation row is inserted just to pause it.
+{
+  const first = recordingHarness();
+  const { app, context } = first;
+  app.State.session.mode = 'observations';
+  const checkbox = { value: '3', checked: true, dataset: { name: 'Viabilità' } };
+  const categories = selector => selector.includes('in-observation-categories') &&
+    (!selector.includes(':checked') || checkbox.checked) ? [checkbox] : [];
+  context.document.querySelectorAll = categories;
+  context.document.getElementById('in-observation-text').value = 'Sentiero da controllare';
+  app.State.pendingObservationPosition = { lat: 38, lon: 16, acc_m: 3 };
+  app.State.observationPhotos = [{ blob: new Blob(['photo bytes']), original_filename: 'sentiero.jpg', size_bytes: 11 }];
+  let stored;
+  context.Store.saveSessionDraft = async (_db, _id, draft) => {
+    stored = structuredClone({ ...app.State.session, recording_draft: draft });
+  };
+  await app.onPause();
+  check(!first.events.includes('addTree') && !first.events.includes('addObservation'),
+        'pausing an observation does not insert a record');
+
+  const second = makeHarness();
+  const resumed = second.context.__ipsoAppTest;
+  resumed.State.db = {};
+  resumed.State.reference = { ...referenceFixture(), observation_categories: [{ id: 3, name: 'Viabilità' }] };
+  second.context.Store.getSession = async () => structuredClone(stored);
+  second.context.Store.saveSessionDraft = async (_db, _id, draft) => { stored.recording_draft = structuredClone(draft); };
+  second.context.document.querySelectorAll = categories;
+  resumed.wireRecording();
+  await resumed.resumeSession('s1');
+  eq(resumed.State.currentScreen, 'screen-rec', 'observation resumes after a fresh shell load');
+  eq(second.elements.get('in-observation-text').value, 'Sentiero da controllare', 'observation draft text survives reload');
+  check(checkbox.checked, 'observation draft categories survive reload');
+  eq(resumed.State.pendingObservationPosition, { lat: 38, lon: 16, acc_m: 3 }, 'draft retains its original GPS');
+  eq(await resumed.State.observationPhotos[0].blob.text(), 'photo bytes', 'draft photo blobs survive reload');
+  second.context.document.getElementById('in-observation-text').value = '';
+  checkbox.checked = false;
+  resumed.State.observationPhotos = [];
+  await resumed.onPause();
+  await resumed.resumeSession('s1');
+  eq(second.elements.get('in-observation-text').value, '', 'a second pause restores cleared observation text');
+  check(!checkbox.checked && resumed.State.observationPhotos.length === 0,
+        'a second pause does not resurrect removed categories or photos');
+}
+
+// Survey-specific flags and manual area choices survive a pause, even when
+// resume's asynchronous numbering lookup returns after the draft is restored.
+for (const mode of ['samples', 'free_survey']) {
+  const { context, app, elements } = recordingHarness();
+  app.State.session = { ...app.State.session, mode, survey_id: 3, work_package_id: 'sampling_survey:3' };
+  app.State.reference.sampling = {
+    surveys: [{ survey_id: 3, sample_grid_id: 7 }],
+    sample_areas: [{ sample_area_id: 12, sample_grid_id: 7, compresa: 'Serra', particella: '1', number: 2 }],
+  };
+  app.wireRecording();
+  app.State.override = createOverride();
+  if (mode === 'samples') app.State.override.setManual('12');
+  context.document.getElementById('in-h-measured').checked = false;
+  context.document.getElementById('in-preserved').checked = mode === 'free_survey';
+  app.State.numpad.setValue('d', '42');
+  app.State.inAutoFill = true;
+  app.State.numpad.setValue('h', '22');
+  app.State.inAutoFill = false;
+  app.State.hMeasured = false;
+  app.State.numpad.setValue('numero', '');
+  app.State.autoNumberValue = null;
+  let stored;
+  context.Store.saveSessionDraft = async (_db, _id, draft) => {
+    stored = structuredClone({ ...app.State.session, recording_draft: draft });
+  };
+  await app.onPause();
+  context.navigator.onLine = false;
+  context.fetch = () => { throw Error('resume must not require network access'); };
+  context.Store.getSession = async () => structuredClone(stored);
+  const prefills = [];
+  context.Store.listTrees = () => new Promise(resolve => prefills.push(resolve));
+  await app.resumeSession('s1');
+  check(prefills.length > 0, `${mode}: resume has a pending next-number lookup`);
+  for (const resolve of prefills) resolve([{ numero: 99, sample_area_id: 12 }]);
+  await new Promise(resolve => setImmediate(resolve));
+  eq(app.State.numpad.value('numero'), '', `${mode}: late numbering lookup preserves a deliberately blank draft number`);
+  eq([app.State.hMeasured, elements.get('in-h-measured').checked, elements.get('in-preserved').checked],
+     [false, false, mode === 'free_survey'], `${mode}: height origin and preserved-tree flags are restored`);
+  eq([app.State.override.getMode(), app.State.override.getManual(), app.State.sampleAreaId],
+     mode === 'samples' ? ['manual', '12', 12] : ['auto', '', null],
+     `${mode}: resume restores manual sample-area or automatic parcel selection`);
+  eq(app.State.currentScreen, 'screen-rec', `${mode}: a cached reference permits offline resume`);
+}
+
+// Cancelling Fine does not persist or close the operation, and keeps sensors
+// active so recording can continue immediately.
+{
+  const { context, app, events, elements } = recordingHarness();
+  app.wireRecording();
+  app.State.gps = context.createGps();
+  app.State.wakeLock = { release() { events.push('releaseWakeLock'); } };
+  await elements.get('btn-end').click();
+  await elements.get('end-cancel').click();
+  check(elements.get('modal-confirm-end').classList.contains('hidden') && app.State.session?.id === 's1',
+        'cancelling Fine returns to the same live session');
+  check(!events.includes('stopGps') && !events.includes('releaseWakeLock') &&
+        !events.some(event => Array.isArray(event) && event[0] === 'saveSessionDraft'),
+        'cancelling Fine leaves storage, GPS and wake lock untouched');
+}
+
+// The real point recorder must propagate a failed final-window write to the
+// pause handler; the app must not claim to have saved or leave the session.
+{
+  const { context, app, events, elements } = recordingHarness();
+  app.State.session.mode = 'points';
+  app.State.gps = context.createGps();
+  app.State.wakeLock = { release() { events.push('releaseWakeLock'); } };
+  app.State.pointRecorder = createPointRecorder({
+    newId: () => 'segment', append: async () => { throw Error('trace quota exceeded'); }, onError() {},
+  });
+  app.State.pointRecorder.toggle();
+  app.State.pointRecorder.onFix({ lat: 38, lon: 16, acc: 3, t: Date.now() });
+  await app.onPause();
+  check(app.State.currentScreen === 'screen-rec' && app.State.session?.id === 's1' && !app.State.closingSession,
+        'failed trace flush retains the recording session and releases the pause guard');
+  check(!events.includes('stopGps') && !events.includes('releaseWakeLock') &&
+        !events.some(event => Array.isArray(event) && event[0] === 'saveSessionDraft'),
+        'failed trace flush does not persist a pause or stop sensors');
+  check(elements.get('toast').textContent.includes('trace quota exceeded') && !elements.get('end-pause').disabled,
+        'failed trace flush reports its error and restores pause controls');
+}
+
+// Old saved sessions have no draft. They must get a fresh entry rather than
+// inherit unfinished values from the operation used immediately beforehand.
+{
+  const { context, app } = recordingHarness();
+  app.wireRecording();
+  app.State.numpad.setValue('d', '99');
+  app.State.numpad.setValue('h', '33');
+  app.State.numpad.setValue('numero', '71');
+  context.IpsoModes.get('samples').firstNumber = 1;
+  context.Store.getSession = async () => ({ ...session, id: 'legacy', status: 'open', mode: 'samples' });
+  context.Store.listTrees = async () => [];
+  await app.resumeSession('legacy');
+  await new Promise(resolve => setImmediate(resolve));
+  eq(['d', 'h', 'numero'].map(field => app.State.numpad.value(field)), ['', '', '1'],
+     'a legacy survey without a draft resumes with a fresh entry and normal number default');
+}
+
+// An unfinished point note blocks pause so its frozen GPS fix and typed note
+// remain available to Save/Cancel rather than disappearing with navigation.
+{
+  const { app, events } = recordingHarness();
+  app.State.session.mode = 'points';
+  app.State.pointRecorder = createPointRecorder({ newId: () => 'segment', append() {}, onError() {} });
+  app.State.pointRecorder.begin({ lat: 38, lon: 16, acc: 3, t: Date.now() });
+  await app.onPause();
+  check(app.State.pointRecorder.editing && app.State.session?.id === 's1' &&
+        !events.some(event => Array.isArray(event) && event[0] === 'saveSessionDraft'),
+        'pause cannot discard an unfinished point-note entry');
+}
+
+// A trace's final write commits before the pause, and resume stays stopped.
+{
+  const { context, app, events } = recordingHarness();
+  app.State.session.mode = 'points';
+  let flush;
+  app.State.pointRecorder = { stop: () => new Promise(resolve => { flush = resolve; }) };
+  const pausing = app.onPause();
+  check(!events.some(event => Array.isArray(event) && event[0] === 'saveSessionDraft'),
+        'point pause waits for the current trace window');
+  flush();
+  await pausing;
+  check(events.some(event => Array.isArray(event) && event[0] === 'saveSessionDraft'),
+        'point pause saves after flushing');
+  context.Store.getSession = async () => ({ ...session, status: 'open', mode: 'points', point_set_name: 'Strada nord' });
+  await app.resumeSession(session.id);
+  check(!app.State.pointRecorder.tracing, 'resumed point survey starts with tracing stopped');
+}
+
+// Save/photo work blocks pause, and disk failures retain the live entry.
+for (const guard of ['saveInProgress', 'photoProcessingCount']) {
+  const { context, app, events, values, elements } = recordingHarness();
+  app.State[guard] = 1;
+  await app.onPause();
+  check(!events.some(event => Array.isArray(event) && event[0] === 'saveSessionDraft'), `${guard}: pause is blocked`);
+  app.State[guard] = 0;
+  context.Store.saveSessionDraft = async () => { throw Error('disk full'); };
+  await app.onPause();
+  check(app.State.session?.id === 's1' && values.d === '42' && !app.State.closingSession,
+        'failed pause retains the session, entry and retry controls');
+  check(!elements.get('btn-save').disabled, 'failed pause restores the save control immediately');
+  check(elements.get('toast').textContent.startsWith('state error:'), 'failed pause reports a storage error');
+}
+
+// A session completed in another tab cannot be resumed from an older list.
+{
+  const { context, elements } = makeHarness();
+  const app = context.__ipsoAppTest;
+  app.State.reference = referenceFixture();
+  context.Store.getSession = async () => ({ ...session, status: 'exported' });
+  await app.resumeSession(session.id);
+  check(app.State.session === null && elements.get('toast').textContent.includes('session not open'),
+        'continuation rechecks the current session status before recording');
 }
 
 if (failures.length) {

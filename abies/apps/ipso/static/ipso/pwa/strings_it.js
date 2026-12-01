@@ -24,7 +24,7 @@ const S = {
   POINT: 'Punto',
   TRACE: 'Traccia',
   POINT_FIX_COUNT: n => n === 1 ? '1 posizione' : `${n} posizioni`,
-  END_POINTS: n => `Posizioni registrate: ${n}. Esportare il CSV e chiudere?`,
+  END_POINTS: n => `La sessione contiene ${S.POINT_FIX_COUNT(n)}. ${S.END_ACTION_HINT}`,
   EMPTY_POINTS: 'Nessuna posizione registrata.',
   POINT_DONE: 'Rilevamento punti esportato.',
   POINT_UPLOADED: 'Rilevamento punti caricato.',
@@ -56,6 +56,10 @@ const S = {
 
   // Pre-session screen
   PRE_NEW_SESSION: 'Nuova martellata',
+  PRE_NEW_SURVEY: 'Nuovo rilevamento',
+  PRE_CONTINUE_SURVEYS: 'Rilevamenti da continuare',
+  PRE_CONTINUE_OBSERVATIONS: 'Osservazioni da continuare',
+  PRE_CONTINUE_MARKS: 'Martellate da continuare',
   PRE_NEW_SAMPLES: 'Nuovo rilevamento predefinito',
   PRE_NEW_FREE_SURVEY: 'Nuovo rilevamento libero',
   PRE_NEW_OBSERVATION: 'Nuova osservazione',
@@ -172,13 +176,17 @@ const S = {
 
   // Confirm-end modal
   END_TITLE: 'Termina sessione',
+  END_ACTION_HINT:
+    'Metti in pausa per continuare più tardi, oppure esporta per caricare i dati sul server.',
   END_BODY: (n) =>
     `La sessione contiene ${n} alber${n === 1 ? 'o' : 'i'}. ` +
-    `Esportare il CSV e chiudere?`,
+    S.END_ACTION_HINT,
   END_BODY_OBSERVATIONS: (n) =>
     `La sessione contiene ${n} osservazion${n === 1 ? 'e' : 'i'}. ` +
-    `Esportare il CSV e chiudere?`,
-  END_CONFIRM: 'Esporta e chiudi',
+    S.END_ACTION_HINT,
+  END_PAUSE: 'Pausa',
+  END_PAUSE_HINT: 'salva solo su questo dispositivo.',
+  END_CONFIRM: 'Esporta',
 
   // Done screen
   DONE_TITLE: 'Sessione esportata',

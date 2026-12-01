@@ -27,7 +27,7 @@ const IpsoModes = (function() {
     [IPSO_MODE_SAMPLES]: {
       id: IPSO_MODE_SAMPLES,
       labelKey: 'MODE_SAMPLES',
-      preTitleKey: 'MODE_SAMPLES',
+      preTitleKey: 'PRE_NEW_SURVEY',
       buttonId: 'btn-mode-samples',
       autoHeight: false,
       blankSmallNumber: false,
@@ -71,7 +71,7 @@ const IpsoModes = (function() {
     [IPSO_MODE_POINTS]: {
       id: IPSO_MODE_POINTS,
       labelKey: 'MODE_POINTS',
-      preTitleKey: 'MODE_POINTS',
+      preTitleKey: 'PRE_NEW_SURVEY',
       buttonId: 'btn-mode-points',
       enabled: true,
     },

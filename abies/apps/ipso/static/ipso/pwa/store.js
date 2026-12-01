@@ -26,7 +26,7 @@ const DB_NAME = 'ipso';
 // missing/extra fields without a structural change, so the bump is the
 // contract for "this code wrote/read vN-shaped rows" — not a migration
 // trigger at the moment.
-const SCHEMA_VERSION = 9;
+const SCHEMA_VERSION = 10;
 
 const STORE_SESSIONS = 'sessions';
 const STORE_TREES = 'trees';
@@ -289,6 +289,7 @@ async function startSession(db, fields) {
   const row = {
     id,
     point_set_name: fields.point_set_name,
+    survey_name: fields.survey_name,
     schema_version: SCHEMA_VERSION,
     mode: fields.mode || IPSO_MODE_MARTELLATE,
     status: STATUS_OPEN,
@@ -321,6 +322,18 @@ async function getSession(db, id) {
   );
 }
 
+// Paused sessions stay open and editable. The draft includes unfinished entry
+// fields and photo blobs, and commits before the UI leaves recording.
+async function saveSessionDraft(db, id, draft) {
+  await tx(db, [STORE_SESSIONS], 'readwrite', async (t) => {
+    const sessions = t.objectStore(STORE_SESSIONS);
+    const row = await req(sessions.get(id));
+    requireOpenSession(row, id);
+    row.recording_draft = draft;
+    sessions.put(row);
+  });
+}
+
 async function listResumableSessions(db) {
   // Returns all sessions in a status that wants operator follow-up:
   // STATUS_OPEN (resume the recording) or STATUS_PENDING_UPLOAD
@@ -349,6 +362,7 @@ async function setSessionStatus(db, id, status, exportedRecords = null) {
       await checkRecordSnapshot(t, id, ids, exportedRecords?.length);
     }
     row.status = status;
+    if (status !== STATUS_OPEN) delete row.recording_draft;
     if (status === STATUS_EXPORTED) {
       row.exported_at = new Date().toISOString();
     }
@@ -364,6 +378,7 @@ async function setSessionPendingUpload(db, id, uploadPayload, treeCount) {
     const submitted = Array.isArray(uploadPayload.records) ? uploadPayload.records : [];
     await checkRecordSnapshot(t, id, submitted.map(rec => rec[FIELD_CLIENT_RECORD_ID]), treeCount);
     row.status = STATUS_PENDING_UPLOAD;
+    delete row.recording_draft;
     row.upload_payload = uploadPayload;
     row.upload_tree_count = Number.isInteger(treeCount) ? treeCount : null;
     store.put(row);
@@ -482,6 +497,7 @@ async function addTree(db, sessionId, rec) {
 
     sess.tree_count = existingTrees.length + 1;
     sess.last_seq = seq;
+    delete sess.recording_draft;
     sessStore.put(sess);
 
     // Persist the operator's next-number counter via the pure rule. On add
@@ -549,6 +565,7 @@ async function addObservation(db, sessionId, rec) {
 
     sess.tree_count = existingRecords.length + 1;
     sess.last_seq = seq;
+    delete sess.recording_draft;
     sessStore.put(sess);
     return row;
   });
@@ -645,7 +662,7 @@ const Store = {
   openDb,
   getCachedBootResources, cacheReference, cacheTerreni, cacheMapOverlays,
   historyMetaKey, getCachedHistoryDetail, cacheHistoryDetail,
-  startSession, getSession, listResumableSessions, listRecoverableSessions,
+  startSession, getSession, saveSessionDraft, listResumableSessions, listRecoverableSessions,
   setSessionStatus, setSessionPendingUpload, freezePendingPayload,
   setSessionUploadStatus,
   addTree, addObservation, addPosition, listTrees, deleteTree, lastTree, numberExists,

@@ -9,6 +9,7 @@
 
 
 let prefillNumberGeneration = 0;
+let preSessionGeneration = 0;
 const OBSERVATION_CAMERA_INPUT_ID = 'in-observation-photos-camera';
 
 const State = {
@@ -26,6 +27,8 @@ const State = {
   saveLockUntil: 0,   // ms timestamp; Salva is disabled while now < this
   saveInProgress: false,
   closingSession: false,
+  restoringDraft: false,
+  resumingSession: false,
   gps: null,          // GPS controller
   locator: null,      // parcel-locator instance (one per recording session)
   numpad: null,       // numpad controller
@@ -224,6 +227,9 @@ async function boot() {
   document.getElementById('resume-body').textContent = S.RESUME_BODY;
   document.getElementById('end-title').textContent = S.END_TITLE;
   document.getElementById('end-cancel').textContent = S.CANCEL;
+  document.getElementById('end-pause').textContent = S.END_PAUSE;
+  document.getElementById('end-pause-name').textContent = S.END_PAUSE;
+  document.getElementById('end-pause-hint').textContent = S.END_PAUSE_HINT;
   document.getElementById('end-confirm').textContent = S.END_CONFIRM;
   document.getElementById('done-title').textContent = S.DONE_TITLE;
   document.getElementById('btn-new-session').textContent = S.DONE_NEW;
@@ -294,14 +300,13 @@ async function boot() {
   // foreground (the Wake Lock API auto-releases on visibility loss).
   setupWakeLockVisibility();
 
-  // Resume-on-open: interrupt startup only for sessions that still need an
-  // operator decision. Completed local sessions stay in IndexedDB but must not
-  // block the app on every launch.
-  if (resumable && resumable.length > 0) {
-    showResumeModal(resumable);
-  } else {
-    showModeScreen();
-  }
+  // Open sessions are listed in their mode's setup screen. Pending uploads
+  // still need a decision; without references, retain local export recovery.
+  showModeScreen();
+  const pending = State.reference
+    ? resumable.filter(s => s.status === Store.STATUS_PENDING_UPLOAD)
+    : resumable;
+  if (pending.length) showResumeModal(pending);
 
   // Request persistent storage (R2). Doesn't require a user gesture.
   requestPersist();
@@ -897,6 +902,7 @@ function uploadDoneBody(sess, n) {
 }
 
 function showModeScreen() {
+  preSessionGeneration += 1;
   State.historyLoadGeneration += 1;
   State.session = null;
   State.historyItem = null;
@@ -911,7 +917,7 @@ function showModeScreen() {
   showScreen('screen-mode');
 }
 
-function enterPreSession(modeId) {
+async function enterPreSession(modeId) {
   const mode = IpsoModes.get(modeId);
   if (!mode.enabled) return;
   if (!State.reference) {
@@ -923,7 +929,68 @@ function enterPreSession(modeId) {
   document.getElementById('in-sample-survey').value = '';
   populateSampleSurveyOptions();
   populateRegionOptions();
+  const generation = ++preSessionGeneration;
+  document.getElementById('pre-continue').hidden = true;
   showScreen('screen-pre');
+  try {
+    const sessions = await Store.listResumableSessions(State.db);
+    if (generation !== preSessionGeneration || State.currentScreen !== 'screen-pre') return;
+    renderContinuationSessions(sessions, mode.id);
+  } catch (e) {
+    showToast(S.TOAST_STATE_SAVE_ERROR(e.message));
+  }
+}
+
+function renderContinuationSessions(sessions, modeId) {
+  const treeSurvey = id => id === IpsoModes.SAMPLES || id === IpsoModes.FREE_SURVEY;
+  const rows = sessions.filter(s => s.status === Store.STATUS_OPEN &&
+    (treeSurvey(modeId) ? treeSurvey(s.mode) : (s.mode || IpsoModes.MARTELLATE) === modeId));
+  rows.sort((a, b) => String(b.data).localeCompare(String(a.data)) ||
+    String(b.started_at || '').localeCompare(String(a.started_at || '')) ||
+    a.id.localeCompare(b.id));
+  document.getElementById('pre-continue-title').textContent =
+    modeId === IpsoModes.OBSERVATIONS ? S.PRE_CONTINUE_OBSERVATIONS :
+      modeId === IpsoModes.MARTELLATE ? S.PRE_CONTINUE_MARKS : S.PRE_CONTINUE_SURVEYS;
+  const list = document.getElementById('pre-continue-list');
+  list.replaceChildren();
+  for (const sess of rows) {
+    const surveyId = sess[FIELD_SURVEY_ID] ?? sampleSurveyIdFromWorkPackage(sess.work_package_id);
+    const name = sess.point_set_name || sess.survey_name ||
+      sampleSurveys().find(row => row[FIELD_SURVEY_ID] === surveyId)?.name || '';
+    const label = [formatItalianDate(sess.data), sess.compresa, name].filter(Boolean).join(' · ');
+    const button = mkBtn(label, 'btn-secondary history-item', async () => {
+      button.disabled = true;
+      try { await resumeSession(sess.id); }
+      finally { button.disabled = false; }
+    });
+    list.appendChild(button);
+  }
+  document.getElementById('pre-continue').hidden = rows.length === 0;
+}
+
+async function resumeSession(id) {
+  if (State.resumingSession) return;
+  if (!State.reference) {
+    showToast(S.TOAST_REFERENCE_REQUIRED);
+    return;
+  }
+  const generation = ++preSessionGeneration;
+  State.resumingSession = true;
+  try {
+    const sess = await Store.getSession(State.db, id);
+    if (!sess || sess.status !== Store.STATUS_OPEN) throw new Error(S.STORE_ERROR_SESSION_NOT_OPEN);
+    const last = await Store.lastTree(State.db, id);
+    if (generation !== preSessionGeneration) return;
+    State.session = sess;
+    setMode(sess.mode);
+    State.lastGroup = last?.gruppo || '';
+    hideModal('modal-resume');
+    enterRecording(sess.recording_draft);
+  } catch (e) {
+    showToast(S.TOAST_STATE_SAVE_ERROR(e.message));
+  } finally {
+    State.resumingSession = false;
+  }
 }
 
 function wireModeSelection() {
@@ -935,7 +1002,7 @@ function wireModeSelection() {
     button.addEventListener('click', () => {
       if (!mode.enabled) return;
       if (mode.mapOnly) enterMapScreen('screen-mode', { standalone: true });
-      else enterPreSession(mode.id);
+      else return enterPreSession(mode.id);
     });
   }
 }
@@ -1042,6 +1109,7 @@ function wirePreSession() {
   document.getElementById('in-compresa').addEventListener('change', populateSampleSurveyOptions);
   document.getElementById('pre-form').addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (State.resumingSession) return;
     const operator = document.getElementById('in-operatore').value.trim();
     const date = document.getElementById('in-data').value;
     const regionName = document.getElementById('in-compresa').value;
@@ -1068,6 +1136,9 @@ function wirePreSession() {
       const sess = await Store.startSession(State.db, {
         mode: modeId,
         point_set_name: points ? pointName : undefined,
+        survey_name: modeId === IpsoModes.SAMPLES
+          ? sampleSurveys().find(row => row[FIELD_SURVEY_ID] === sampleSurveyId)?.name
+          : undefined,
         reference_version: State.reference.reference_version || '',
         work_package_id: modeId === IpsoModes.SAMPLES
           ? IPSO_WORK_PACKAGE_SAMPLING_SURVEY_PREFIX + sampleSurveyId
@@ -1105,6 +1176,7 @@ function wireRecording() {
     inputs: { d: inD, h: inH, numero: inNumber },
     maxLen: { d: 3, h: 2, numero: 4 },
     onChange: (field) => {
+      if (State.restoringDraft) return;
       if (field === 'numero' && !State.inAutoNumberFill) State.autoNumberValue = null;
       if (field === 'h' && !State.inAutoFill) {
         State.hMeasured = true;
@@ -1159,12 +1231,14 @@ function wireRecording() {
   document.getElementById('btn-view-data').addEventListener('click', enterDataScreen);
   document.getElementById('btn-data-close').addEventListener('click', exitDataScreen);
   document.getElementById('btn-end').addEventListener('click', () => {
+    if (sessionActionBlocked()) return;
     document.getElementById('end-body').textContent =
       endBody(State.session, State.session.tree_count);
     showModal('modal-confirm-end');
   });
 
   document.getElementById('end-confirm').addEventListener('click', onEnd);
+  document.getElementById('end-pause').addEventListener('click', onPause);
   document.getElementById('end-cancel').addEventListener('click', () => {
     hideModal('modal-confirm-end');
   });
@@ -1248,6 +1322,7 @@ function updatePointControls() {
   for (const id of ['point-add', 'trace-toggle', 'btn-end', 'btn-view-data', 'btn-rec-map']) {
     document.getElementById(id).disabled = recorder.editing || State.closingSession;
   }
+  updateSessionActions();
 }
 
 function wireMap() {
@@ -1276,7 +1351,7 @@ function wireMap() {
   });
 }
 
-function enterRecording() {
+function enterRecording(draft = null) {
   const points = isPointSession();
   State.pointRecorder = null;
   document.getElementById('point-controls').hidden = !points;
@@ -1323,9 +1398,71 @@ function enterRecording() {
   State.parcelName = null;
   setupLocator();
   resetEntryFields();
+  if (draft) restoreRecordingDraft(draft);
   startGps();
   acquireWakeLock();
   showScreen('screen-rec');
+}
+
+function recordingDraft() {
+  if (isPointSession()) return null;
+  if (isObservationMode()) {
+    return {
+      text: document.getElementById('in-observation-text').value,
+      categoryIds: selectedObservationCategories().ids,
+      photos: State.observationPhotos.slice(),
+      position: State.pendingObservationPosition,
+    };
+  }
+  return {
+    speciesName: State.speciesName,
+    group: document.getElementById('in-gruppo').value,
+    diameter: State.numpad.value('d'),
+    height: State.numpad.value('h'),
+    number: State.numpad.value('numero'),
+    focus: State.numpad.getFocus(),
+    hMeasured: State.hMeasured,
+    heightMeasuredChecked: document.getElementById('in-h-measured').checked,
+    preserved: document.getElementById('in-preserved').checked,
+    autoNumberValue: State.autoNumberValue,
+    manualParcel: State.override?.getMode() === 'manual' ? State.override.getManual() : null,
+  };
+}
+
+function restoreRecordingDraft(draft) {
+  // resetEntryFields may have started an asynchronous next-number lookup.
+  // It must not replace the number saved with this particular session.
+  prefillNumberGeneration += 1;
+  if (isObservationMode()) {
+    document.getElementById('in-observation-text').value = draft.text || '';
+    for (const checkbox of document.querySelectorAll('#in-observation-categories input[type="checkbox"]')) {
+      checkbox.checked = (draft.categoryIds || []).includes(Number(checkbox.value));
+    }
+    State.observationPhotos = draft.photos || [];
+    State.pendingObservationPosition = draft.position || null;
+    renderObservationPhotoList();
+  } else {
+    State.restoringDraft = true;
+    try {
+      document.getElementById('in-specie').value = draft.speciesName || '';
+      State.speciesName = document.getElementById('in-specie').value;
+      document.getElementById('in-gruppo').value = draft.group || '';
+      State.hMeasured = !!draft.hMeasured;
+      document.getElementById('in-h-measured').checked = !!draft.heightMeasuredChecked;
+      document.getElementById('in-preserved').checked = !!draft.preserved;
+      if (draft.manualParcel != null) State.override.setManual(draft.manualParcel);
+      refreshParcelSelect();
+      State.numpad.setValue('d', draft.diameter);
+      State.numpad.setValue('h', draft.height);
+      State.numpad.setValue('numero', draft.number);
+      State.numpad.setFocus(draft.focus || 'd');
+      State.autoNumberValue = draft.autoNumberValue;
+    } finally {
+      State.restoringDraft = false;
+      prefillNumberGeneration += 1;
+    }
+  }
+  updateSaveEnabled();
 }
 
 // Auto-mode sentinel value for the recording-screen particella select.
@@ -2116,6 +2253,7 @@ function currentHypsoParamSetId() {
 }
 
 function updateSaveEnabled() {
+  updateSessionActions();
   if (isPointSession()) { updatePointControls(); return; }
   const hint = document.getElementById('hint-autoh');
   if (hint && !isObservationMode()) {
@@ -2132,13 +2270,14 @@ function updateSaveEnabled() {
     ? validateObservation(rec)
     : session.validateTree(rec, treeValidationOptions());
   const btn = document.getElementById('btn-save');
-  btn.disabled = State.saveInProgress || errs.length > 0 || Date.now() < State.saveLockUntil;
+  btn.disabled = State.saveInProgress || State.closingSession || errs.length > 0 || Date.now() < State.saveLockUntil;
 }
 
 async function onSave() {
   if (State.saveInProgress || State.closingSession || Date.now() < State.saveLockUntil || !State.session) return;
   State.saveInProgress = true;
   document.getElementById('btn-save').disabled = true;
+  updateSessionActions();
   try {
     if (isObservationMode()) await onSaveObservation();
     else await onSaveTree();
@@ -2146,6 +2285,7 @@ async function onSave() {
     showToast(S.TOAST_SAVE_ERROR(e.message));
   } finally {
     State.saveInProgress = false;
+    updateSessionActions();
     setTimeout(updateSaveEnabled, SAVE_COOLDOWN_RECHECK_MS);
   }
 }
@@ -2250,9 +2390,46 @@ async function onDeleteTree(treeId) {
   }
 }
 
-async function onEnd() {
-  if (State.saveInProgress || State.closingSession || State.pointRecorder?.editing) return;
+function sessionActionBlocked() {
+  return !State.session || State.saveInProgress || State.closingSession ||
+    State.photoProcessingCount > 0 || !!State.pointRecorder?.editing;
+}
+
+function updateSessionActions() {
+  const disabled = sessionActionBlocked();
+  for (const id of ['btn-end', 'end-pause', 'end-confirm']) {
+    document.getElementById(id).disabled = disabled;
+  }
+  document.getElementById('end-cancel').disabled = State.closingSession;
+}
+
+async function onPause() {
+  if (sessionActionBlocked()) return;
   State.closingSession = true;
+  try {
+    updateSaveEnabled();
+    if (State.pointRecorder) {
+      updatePointControls();
+      await State.pointRecorder.stop();
+    }
+    await Store.saveSessionDraft(State.db, State.session.id, recordingDraft());
+    stopRecordingSensors();
+    releaseWakeLock();
+    hideModal('modal-confirm-end');
+    showModeScreen();
+  } catch (e) {
+    showToast(S.TOAST_STATE_SAVE_ERROR(e.message));
+  } finally {
+    State.closingSession = false;
+    if (State.currentScreen === 'screen-rec') updateSaveEnabled();
+    else updateSessionActions();
+  }
+}
+
+async function onEnd() {
+  if (sessionActionBlocked()) return;
+  State.closingSession = true;
+  updateSessionActions();
   hideModal('modal-confirm-end');
   try {
     if (State.pointRecorder) {
@@ -2296,6 +2473,8 @@ async function onEnd() {
     showToast(S.TOAST_EXPORT_ERROR(e.message));
   } finally {
     State.closingSession = false;
+    if (State.currentScreen === 'screen-rec') updateSaveEnabled();
+    else updateSessionActions();
     updatePointControls();
   }
 }
@@ -3134,18 +3313,7 @@ function showResumeModal(sessions) {
       actions.appendChild(carica);
       actions.appendChild(local);
     } else if (s.status === Store.STATUS_OPEN) {
-      const resume = mkBtn(S.RESUME_RESUME, 'btn-primary', async () => {
-        if (!State.reference) {
-          showToast(S.TOAST_REFERENCE_REQUIRED);
-          return;
-        }
-        State.session = s;
-        setMode(s.mode);
-        const last = await Store.lastTree(State.db, s.id);
-        State.lastGroup = last && last.gruppo || '';
-        hideModal('modal-resume');
-        enterRecording();
-      });
+      const resume = mkBtn(S.RESUME_RESUME, 'btn-primary', () => resumeSession(s.id));
       const exp = mkBtn(S.RESUME_EXPORT, 'btn-secondary', async () => {
         try {
           const trees = await Store.listTrees(State.db, s.id);
