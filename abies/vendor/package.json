@@ -4,7 +4,7 @@
   "description": "Sources for the browser assets copied by make update-vendor",
   "dependencies": {
     "@maxpoletto/sortable-table": "1.5.0",
-    "chart.js": "4.6.1",
+    "chart.js": "4.6.2",
     "geographiclib-geodesic": "2.2.0",
     "leaflet": "1.9.4"
   }
