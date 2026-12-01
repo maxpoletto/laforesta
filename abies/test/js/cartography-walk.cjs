@@ -57,8 +57,7 @@ async function walk(browser) {
   const credits = footer.getByRole('link', {name: 'th studio', exact: true});
   assert.equal(await credits.getAttribute('href'), 'https://www.flaticon.com/authors/th-studio');
   assert.equal(await credits.textContent(), 'th studio');
-  assert.equal(await footer.getByRole('link', {name: 'Icona della guida da Flaticon.com'}).getAttribute('href'),
-    'https://www.flaticon.com/free-icon/help_4989511');
+  assert.match(await footer.textContent(), /Icone di th studio da Flaticon.com/);
   assert.match(await footer.textContent(), /INGV TINITALY 1.1/);
   assert.match(await footer.textContent(), /Contains modified Copernicus Sentinel data since 2015/);
   assert.equal(await footer.locator('a[href^="https://doi.org/10.1038/"]').getAttribute('href'),
@@ -707,7 +706,13 @@ async function walk(browser) {
     buffer: Buffer.from('<gpx><wpt lat="38" lon="16"/></gpx>'),
   }, {
     name: 'Confini.dxf', mimeType: 'application/dxf',
-    buffer: Buffer.from('0\nSECTION\n2\nENTITIES\n0\nPOINT\n10\n16\n20\n38\n0\nENDSEC\n0\nEOF\n'),
+    buffer: Buffer.from('0\nSECTION\n2\nBLOCKS\n0\nBLOCK\n2\nSymbol\n'
+      + '0\nLINE\n10\n0\n20\n0\n11\n1\n21\n1\n0\nENDBLK\n0\nENDSEC\n'
+      + '0\nSECTION\n2\nENTITIES\n0\nPOINT\n10\n16\n20\n38\n'
+      + '0\nTEXT\n1\nLabel\n0\nCIRCLE\n10\n16\n20\n38\n40\n1\n'
+      + '0\nINSERT\n2\nSymbol\n0\nENDSEC\n0\nEOF\n'),
+  }, {
+    name: 'Bad.geojson', mimeType: 'application/geo+json', buffer: Buffer.from('{"type":"Unknown"}'),
   }]);
   assert.ok(await modal.getByLabel('Nome', {exact: true}).isHidden());
   await modal.getByLabel('Codice EPSG del DXF').fill('4326');
@@ -720,21 +725,42 @@ async function walk(browser) {
     await route.abort('failed');
   });
   await modal.getByRole('button', {name: 'Importa', exact: true}).click();
-  const error = modal.locator('.form-error');
-  await error.waitFor();
-  assert.match(await error.textContent(), /Traccia\.geojson/);
-  assert.match(await modal.locator('form[data-path=file] [role=status]').textContent(), /2 di 3/);
-  await Promise.all([
-    page.waitForResponse(r => r.url().endsWith('/import-file/') && r.ok()),
-    modal.getByRole('button', {name: 'Importa', exact: true}).click(),
-  ]);
+  const result = modal.getByRole('dialog', {name: 'Esito importazione', exact: true});
+  await result.waitFor();
+  assert.match(await result.locator('[data-field=summary]').textContent(), /2 di 4/);
+  const outcomes = result.locator('.cartography-import-file-result');
+  assert.equal(await outcomes.count(), 4);
+  assert.match(await outcomes.filter({hasText: 'Traccia.geojson'}).textContent(), /Impossibile confermare/);
+  assert.equal(await outcomes.filter({hasText: 'Bad.geojson'}).locator('.form-error').count(), 1);
+  assert.deepEqual(await outcomes.filter({hasText: 'Confini.dxf'}).locator('li').allTextContents(),
+    ['Testi ignorati: 1.', 'Cerchi ignorati: 1.', 'Blocchi ignorati: 1.']);
+  assert.equal(await result.locator('button').count(), 1);
+  assert.equal(await result.locator('input').count(), 0);
+  const centered = await result.getByRole('button', {name: 'Chiudi', exact: true}).evaluate(button => {
+    const b = button.getBoundingClientRect(), a = button.parentElement.getBoundingClientRect();
+    return Math.abs((b.left + b.right) / 2 - (a.left + a.right) / 2) < 1;
+  });
+  assert.ok(centered);
+  await modal.getByRole('button', {name: 'Chiudi', exact: true}).click();
   await modal.waitFor({state: 'hidden'});
   for (const name of ['Traccia.geojson', 'Cammino.gpx', 'Confini.dxf']) {
     assert.equal(await drawings.getByRole('button', {name, exact: true}).count(), 1);
   }
-  assert.deepEqual(imports.map(({name}) => name), ['Traccia.geojson', 'Cammino.gpx', 'Confini.dxf', 'Traccia.geojson']);
+  assert.deepEqual(imports.map(({name}) => name), ['Traccia.geojson', 'Cammino.gpx', 'Confini.dxf', 'Bad.geojson']);
   assert.deepEqual(imports.map(({epsg}) => epsg), ['', '', '4326', '']);
-  assert.equal(imports[0].nonce, imports[3].nonce);
+
+  await action('open-import').click();
+  await modal.getByRole('button', {name: 'Da file', exact: true}).click();
+  await file.setInputFiles({name: 'Corretto.geojson', mimeType: 'application/geo+json',
+    buffer: Buffer.from('{"type":"Point","coordinates":[16,38]}')});
+  await modal.getByRole('button', {name: 'Importa', exact: true}).click();
+  await result.waitFor();
+  assert.match(await result.locator('[data-field=summary]').textContent(), /1 di 1/);
+  assert.equal(await result.locator('.form-error:visible').count(), 0);
+  assert.match(await result.textContent(), /Corretto.geojson.*Importato\./s);
+  assert.notEqual(imports[0].nonce, imports[4].nonce, 'A new selection starts a fresh attempt');
+  await page.keyboard.press('Escape');
+  await modal.waitFor({state: 'hidden'});
 
   await drawings.getByRole('button', {name: 'Traccia.geojson', exact: true}).click();
   await action('edit').click();

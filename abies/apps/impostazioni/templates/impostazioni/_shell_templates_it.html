@@ -427,6 +427,27 @@ S (string constants) provided by the shell's render context.
   </li>
 </template>
 
+<template id="tmpl-cartography-import-result">
+  <div class="form-card cartography-import-result" role="dialog" aria-modal="true"
+       aria-labelledby="cartography-import-result-title" aria-describedby="cartography-import-result-summary">
+    <h2 id="cartography-import-result-title">Esito importazione</h2>
+    <p id="cartography-import-result-summary" data-field="summary"></p>
+    <div data-field="files"></div>
+    <p class="form-error" data-field="error" hidden></p>
+    <div class="form-actions">
+      <button type="button" class="btn" data-action="cancel">{{ S.DISMISS }}</button>
+    </div>
+  </div>
+</template>
+
+<template id="tmpl-cartography-import-file-result">
+  <section class="cartography-import-file-result">
+    <h3 data-field="name"></h3>
+    <p data-field="status"></p>
+    <ul data-field="warnings" aria-label="Avvertenze" hidden></ul>
+  </section>
+</template>
+
 <template id="tmpl-cartography-import">
   <div class="form-card cartography-import">
     <h2>Importa disegni</h2>

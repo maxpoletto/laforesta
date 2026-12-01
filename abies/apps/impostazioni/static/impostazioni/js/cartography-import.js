@@ -1,8 +1,40 @@
-import { showFormError } from '../../base/js/forms.js';
-import { wireTabbedModal } from '../../base/js/ui-widgets.js';
+import { wireCancelButtons, wireTabbedModal } from '../../base/js/ui-widgets.js';
+import { cloneTemplate } from '../../base/js/templates.js';
+import * as modals from '../../base/js/modals.js';
 import * as S from '../../base/js/strings.js';
 
-function wireFileImport(form, current, saveFiles, dismiss) {
+function showImportResult(entries, error) {
+  const content = cloneTemplate('tmpl-cartography-import-result');
+  const close = content.querySelector('[data-action="cancel"]');
+  content.querySelector('[data-field="summary"]').textContent =
+    S.CARTOGRAPHY_IMPORT_FILE_PROGRESS(entries.filter(entry => entry.drawingId).length, entries.length);
+  const files = content.querySelector('[data-field="files"]');
+  for (const entry of entries) {
+    const row = cloneTemplate('tmpl-cartography-import-file-result');
+    row.querySelector('[data-field="name"]').textContent = entry.blob.name;
+    const status = row.querySelector('[data-field="status"]');
+    status.textContent = entry.drawingId
+      ? (entry.warnings?.length ? S.CARTOGRAPHY_IMPORT_FILE_WARNED : S.CARTOGRAPHY_IMPORT_FILE_OK)
+      : (entry.error || S.CARTOGRAPHY_IMPORT_FILE_NOT_ATTEMPTED);
+    status.classList.toggle('form-error', !entry.drawingId);
+    const warnings = row.querySelector('[data-field="warnings"]');
+    warnings.hidden = !entry.warnings?.length;
+    for (const message of entry.warnings || []) {
+      const item = document.createElement('li');
+      item.textContent = message;
+      warnings.appendChild(item);
+    }
+    files.appendChild(row);
+  }
+  const failure = content.querySelector('[data-field="error"]');
+  failure.textContent = error || '';
+  failure.hidden = !error;
+  wireCancelButtons(content, modals.dismiss);
+  modals.show(content);
+  close.focus({preventScroll: true});
+}
+
+function wireFileImport(form, current, saveFiles) {
   const {file, name, epsg} = form.elements;
   const nameRow = form.querySelector('[data-role=file-name]');
   const crs = form.querySelector('[data-role=dxf-crs]');
@@ -11,7 +43,7 @@ function wireFileImport(form, current, saveFiles, dismiss) {
   let entries = [];
   function sync(busy = false) {
     nameRow.hidden = entries.length !== 1;
-    crs.hidden = !entries.some(entry => !entry.drawingId && entry.format === 'dxf');
+    crs.hidden = !entries.some(entry => entry.format === 'dxf');
     file.disabled = busy;
     name.required = !nameRow.hidden;
     name.disabled = busy || nameRow.hidden;
@@ -26,7 +58,6 @@ function wireFileImport(form, current, saveFiles, dismiss) {
     });
     name.value = entries.length === 1 ? entries[0].blob.name.slice(0, name.maxLength) : '';
     status.textContent = '';
-    form.querySelector('.form-error')?.remove();
     sync();
   };
   form.onsubmit = async event => {
@@ -37,21 +68,18 @@ function wireFileImport(form, current, saveFiles, dismiss) {
       entry.epsg = entry.format === 'dxf' ? epsg.value : '';
     }
     const report = () => {
-      status.textContent = S.CARTOGRAPHY_IMPORT_FILE_PROGRESS(entries.filter(entry => entry.drawingId).length, entries.length);
+      if (current()) status.textContent = S.CARTOGRAPHY_IMPORT_FILE_PROGRESS(
+        entries.filter(entry => entry.drawingId).length, entries.length);
     };
     sync(true);
-    form.querySelector('.form-error')?.remove();
     report();
+    let error;
     try {
-      const errors = await saveFiles(entries, current, report);
-      if (!current()) return;
-      if (errors.length) showFormError(form, errors.join(' '));
-      else if (entries.every(entry => entry.drawingId)) dismiss();
+      await saveFiles(entries, current, report);
     } catch {
-      if (current()) showFormError(form, S.ERROR_NETWORK);
-    } finally {
-      sync();
+      error = entries.every(entry => entry.drawingId) ? S.CSV_IMPORT_REFRESH_FAILED : S.ERROR_NETWORK;
     }
+    if (current()) showImportResult(entries, error);
   };
 }
 
@@ -89,8 +117,8 @@ function wireSurveyImport(form, current, save, load) {
   };
 }
 
-export function wireDrawingImportTabs(modal, {current, save, saveFiles, dismiss, loadSurveys}) {
-  wireFileImport(modal.querySelector('form[data-path=file]'), current, saveFiles, dismiss);
+export function wireDrawingImportTabs(modal, {current, save, saveFiles, loadSurveys}) {
+  wireFileImport(modal.querySelector('form[data-path=file]'), current, saveFiles);
   const showSurveys = wireSurveyImport(modal.querySelector('form[data-path=survey]'), current, save, loadSurveys);
   wireTabbedModal(modal, {initialTab: 'ipso', onSwitch: tab => {
     for (const button of modal.querySelectorAll('.modal-tab')) {

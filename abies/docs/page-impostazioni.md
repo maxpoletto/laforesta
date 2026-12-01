@@ -110,6 +110,12 @@ the basemap uses `mt`.
 its own drawing. All DXFs in one selection use the same EPSG code. **Da rilevamento**
 lists surveys with positions in the selected compresa. It imports geolocated
 trees from a free survey and plot centers from a structured survey.
+DXF text, circles, dimension annotations and block inserts are skipped
+regardless of layer. Geometry inside blocks is not imported.
+Every attempt to import files replaces the form with **Esito importazione**,
+including clean success and attempts with errors. It lists each filename,
+its outcome, warnings and red error messages. One centered **Chiudi** button
+or Escape closes it. Another attempt starts from a new file selection.
 The [cartography design](cartography.md) describes the supported geometries.
 
 **Aggiorna dati dei terreni** at the bottom of the sidebar lets writers and

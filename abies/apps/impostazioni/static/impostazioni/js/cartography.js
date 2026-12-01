@@ -735,7 +735,6 @@ export class CartographyEditor {
       current: () => modal.isConnected && this.current(generation),
       save: (action, body, form) => this.write(action, body, form),
       saveFiles: (entries, current, report) => this.importFiles(entries, current, report),
-      dismiss: modals.dismiss,
       loadSurveys: async () => (await fetchJSON(`${API}${regionId}/surveys/`)).data.surveys,
     });
     wireCancelButtons(modal, modals.dismiss);
@@ -943,17 +942,15 @@ export class CartographyEditor {
   }
 
   async importFiles(entries, current, report) {
-    if (this.busy || !current()) return [];
+    if (this.busy || !current()) return;
     const generation = this.generation;
     const url = `${API}${this.regionId}/import-file/`;
     const firstImport = !this.state.drawings.length && !this.state.roads.length && !this.map.parcelLayers.size;
-    const errors = [];
     this.busy = true;
     this.updateButtons();
     try {
       for (const entry of entries) {
         if (!current()) break;
-        if (entry.drawingId) continue;
         const {blob, format, name, epsg, nonce} = entry;
         let message;
         if (!['geojson', 'gpx', 'dxf'].includes(format)) {
@@ -964,12 +961,15 @@ export class CartographyEditor {
             if (!current()) break;
             const {data, status} = await postJSON(url, {file, format, name, epsg, nonce});
             if (status >= 400) message = data.message || S.ERROR_GENERIC;
-            else entry.drawingId = data.drawing_id;
+            else {
+              entry.drawingId = data.drawing_id;
+              entry.warnings = data.warnings || [];
+            }
           } catch {
-            message = S.ERROR_NETWORK;
+            message = S.CARTOGRAPHY_IMPORT_FILE_UNCONFIRMED;
           }
         }
-        if (message) errors.push(S.CARTOGRAPHY_IMPORT_FILE_ERROR(blob.name, message));
+        entry.error = message;
         if (current()) report();
       }
       const ids = entries.map(entry => entry.drawingId).filter(Boolean);
@@ -980,7 +980,6 @@ export class CartographyEditor {
           this.status.textContent = S.CARTOGRAPHY_IMPORT_COUNT(ids.length);
         }
       }
-      return errors;
     } finally {
       if (this.current(generation)) { this.busy = false; this.updateButtons(); }
     }

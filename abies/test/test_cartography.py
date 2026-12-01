@@ -1,6 +1,7 @@
 """The road workflow starts with an actual field upload."""
 import uuid
 from base64 import b64encode
+from pathlib import Path
 
 import pytest
 from django.urls import reverse
@@ -25,6 +26,26 @@ def workspace(client, region):
 def import_file(client, region, fmt, text, **values):
     return write(client, region, 'import-file', name='Posizioni', format=fmt,
                  file=b64encode(text.encode()).decode(), **values)
+
+
+@pytest.mark.parametrize('layer_prefix', ['Annotations', 'Zeichen', 'Σύμβολα'])
+def test_dxf_cadastral_fixture_preserves_parcel_and_road_geometry(client, writer_user, regions, layer_prefix):
+    from apps.base.models import MapDrawing
+    from config import strings as S
+
+    client.force_login(writer_user)
+    source = (Path(__file__).parent / 'fixtures/dxf/cadastral-symbols.dxf').read_text().replace('Renamed', layer_prefix)
+    response = import_file(client, regions[0], 'dxf', source, epsg='4326')
+    assert response.status_code == 200, response.content
+    assert MapDrawing.objects.get(pk=response.json()['drawing_id']).parts == [
+        {'type': 'Polygon', 'coordinates': [[[16, 38], [17, 38], [17, 39], [16, 38]]]},
+        {'type': 'LineString', 'coordinates': [[16.1, 38.1], [16.2, 38.2]]},
+        {'type': 'Polygon', 'coordinates': [[[16.1, 38.1], [16.2, 38.1], [16.2, 38.2], [16.1, 38.1]]]},
+        {'type': 'LineString', 'coordinates': [[16.3, 38.3], [16.4, 38.4], [16.4, 38.5]]},
+    ]
+    assert response.json()['warnings'] == [
+        S.CARTOGRAPHY_DXF_IGNORED_TEXT.format(2), S.CARTOGRAPHY_DXF_IGNORED_BLOCKS.format(3),
+    ]
 
 
 def test_import_geojson_and_gpx_keep_distinct_parts(client, writer_user, regions):
@@ -94,28 +115,159 @@ def test_dxf_import_utm_keeps_scottish_positions_in_longitude_latitude_order(cli
     assert part['coordinates'][1] == pytest.approx([-4.26, 57.525], abs=1e-8)
 
 
-def test_dxf_import_skips_cadastral_symbols_but_rejects_other_blocks(client, writer_user, regions):
+@pytest.mark.parametrize('layer', ['SIMBOLI', 'FIDUCIALI', 'LABELS', '0'])
+def test_dxf_import_warns_about_skipped_blocks_on_every_layer(client, writer_user, regions, layer):
     from apps.base.models import MapDrawing
+    from config import strings as S
 
     client.force_login(writer_user)
     region = regions[0]
-    dxf = ('0\nSECTION\n2\nENTITIES\n'
-           '0\nINSERT\n8\nFIDUCIALI\n2\n20\n10\n16.5\n20\n38.5\n'
-           '0\nPOLYLINE\n8\nPARTICELLE\n66\n1\n70\n1\n'
-           '0\nVERTEX\n10\n16\n20\n38\n'
-           '0\nVERTEX\n10\n17\n20\n38\n'
-           '0\nVERTEX\n10\n17\n20\n39\n0\nSEQEND\n'
-           '0\nINSERT\n8\nsimboli\n2\n14\n66\n1\n10\n17\n20\n38.5\n'
-           '0\nATTRIB\n2\nNUMERO\n1\n11\n0\nSEQEND\n'
+    dxf = ('0\nSECTION\n2\nENTITIES\n0\nPOINT\n10\n16\n20\n38\n'
+           f'0\nINSERT\n8\n{layer}\n2\nUNKNOWN\n10\n16.5\n20\n38.5\n'
            '0\nENDSEC\n0\nEOF\n')
-    rejected = import_file(client, region, 'dxf', dxf.replace('FIDUCIALI', 'PARTICELLE'), epsg='4326')
-    assert rejected.status_code == 400
-    assert not MapDrawing.objects.exists()
     response = import_file(client, region, 'dxf', dxf, epsg='4326')
     assert response.status_code == 200, response.content
+    assert response.json()['warnings'] == [S.CARTOGRAPHY_DXF_IGNORED_BLOCKS.format(1)]
+    assert MapDrawing.objects.get().parts == [{'type': 'Point', 'coordinates': [16, 38]}]
+
+
+def test_dxf_import_skips_text_only_blocks_on_any_layer(client, writer_user, regions):
+    from apps.base.models import MapDrawing
+    from config import strings as S
+
+    client.force_login(writer_user)
+    dxf = ('0\nSECTION\n2\nBLOCKS\n'
+           '0\nBLOCK\n2\n*U24\n'
+           '0\nTEXT\n8\nPARCEL_LABELS\n1\n2\n'
+           '0\nMTEXT\n1\nParcel\n0\nENDBLK\n'
+           # Unreferenced definitions must not contribute to warning counts.
+           '0\nBLOCK\n2\nUNUSED\n0\nCIRCLE\n0\nENDBLK\n'
+           '0\nENDSEC\n0\nSECTION\n2\nENTITIES\n'
+           '0\nINSERT\n8\n0\n2\n*u24\n10\n0\n20\n0\n'
+           '0\nLINE\n10\n16\n20\n38\n11\n17\n21\n39\n'
+           '0\nINSERT\n8\nOTHER\n2\n*U24\n66\n1\n'
+           '0\nATTRIB\n2\nNUMBER\n1\n2\n0\nSEQEND\n'
+           '0\nPOINT\n10\n16.5\n20\n38.5\n0\nENDSEC\n0\nEOF\n')
+    response = import_file(client, regions[0], 'dxf', dxf, epsg='4326')
+    assert response.status_code == 200, response.content
+    assert response.json()['warnings'] == [S.CARTOGRAPHY_DXF_IGNORED_TEXT.format(5)]
     assert MapDrawing.objects.get(pk=response.json()['drawing_id']).parts == [
-        {'type': 'Polygon', 'coordinates': [[[16, 38], [17, 38], [17, 39], [16, 38]]]},
+        {'type': 'LineString', 'coordinates': [[16, 38], [17, 39]]},
+        {'type': 'Point', 'coordinates': [16.5, 38.5]},
     ]
+
+
+@pytest.mark.parametrize('content', [
+    '',
+    '0\nTEXT\n1\nParcel\n0\nLINE\n10\n16\n20\n38\n11\n17\n21\n39\n',
+    '0\nTEXT\n1\nParcel\n0\nARC\n10\n16\n20\n38\n40\n1\n',
+    '0\nINSERT\n2\nMISSING\n',
+])
+def test_dxf_import_reports_whole_blocks_without_importing_local_geometry(client, writer_user, regions, content):
+    from apps.base.models import MapDrawing
+    from config import strings as S
+
+    client.force_login(writer_user)
+    dxf = ('0\nSECTION\n2\nBLOCKS\n0\nBLOCK\n2\nLABEL\n' + content +
+           '0\nENDBLK\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n'
+           '0\nPOINT\n10\n16\n20\n38\n'
+           '0\nINSERT\n8\nPARCEL_LABELS\n2\nLABEL\n0\nENDSEC\n0\nEOF\n')
+    response = import_file(client, regions[0], 'dxf', dxf, epsg='4326')
+    assert response.status_code == 200, response.content
+    assert response.json()['warnings'] == [S.CARTOGRAPHY_DXF_IGNORED_BLOCKS.format(1)]
+    assert MapDrawing.objects.get().parts == [{'type': 'Point', 'coordinates': [16, 38]}]
+
+
+@pytest.mark.parametrize('entity', [
+    '0\nARC\n10\n16\n20\n38\n40\n1\n',
+    '0\nSPLINE\n10\n16\n20\n38\n',
+    '0\nLWPOLYLINE\n90\n2\n10\n16\n20\n38\n42\n1\n10\n17\n20\n39\n',
+    '0\nLINE\n10\n16\n20\n38\n11\n17\n21\n39\n210\n1\n',
+    # An attached attribute must end at SEQEND, not consume the following line.
+    '0\nINSERT\n2\nUNKNOWN\n66\n1\n0\nATTRIB\n1\nLabel\n'
+    '0\nLINE\n10\n16\n20\n38\n11\n17\n21\n39\n',
+])
+def test_dxf_errors_after_skipped_blocks_are_not_silently_discarded(client, writer_user, regions, entity):
+    from apps.base.models import MapDrawing
+
+    client.force_login(writer_user)
+    dxf = ('0\nSECTION\n2\nENTITIES\n'
+           '0\nPOINT\n10\n16\n20\n38\n0\nINSERT\n2\nUNKNOWN\n' + entity +
+           '0\nENDSEC\n0\nEOF\n')
+    assert import_file(client, regions[0], 'dxf', dxf, epsg='4326').status_code == 400
+    assert not MapDrawing.objects.exists()
+
+
+@pytest.mark.parametrize('layer', ['SIMBOLI', 'FIDUCIALI', 'PARCEL_ETICHETTE', 'Anything'])
+def test_dxf_import_skips_annotations_with_replayable_warnings(client, writer_user, regions, layer):
+    from apps.base.models import MapDrawing
+    from config import strings as S
+
+    client.force_login(writer_user)
+    dxf = ('0\nSECTION\n2\nBLOCKS\n0\nBLOCK\n2\nANNOTATION\n'
+           '0\nTEXT\n1\nParcel\n0\nCIRCLE\n40\n1\n0\nENDBLK\n0\nENDSEC\n'
+           '0\nSECTION\n2\nENTITIES\n0\nPOINT\n10\n16\n20\n38\n'
+           f'0\nCIRCLE\n8\n{layer}\n10\n16\n20\n38\n40\n1\n'
+           '0\nTEXT\n1\nNote\n0\nDIMENSION\n'
+           f'0\nINSERT\n8\n{layer}\n2\nANNOTATION\n'
+           '0\nINSERT\n2\nUNKNOWN\n'
+           '0\nENDSEC\n0\nEOF\n')
+    nonce = str(uuid.uuid4())
+    response = import_file(client, regions[0], 'dxf', dxf, epsg='4326', nonce=nonce)
+    assert response.status_code == 200, response.content
+    assert response.json()['warnings'] == [
+        S.CARTOGRAPHY_DXF_IGNORED_TEXT.format(2), S.CARTOGRAPHY_DXF_IGNORED_CIRCLES.format(2),
+        S.CARTOGRAPHY_DXF_IGNORED_DIMENSIONS.format(1),
+        S.CARTOGRAPHY_DXF_IGNORED_BLOCKS.format(1),
+    ]
+    assert MapDrawing.objects.get().parts == [{'type': 'Point', 'coordinates': [16, 38]}]
+    replay = import_file(client, regions[0], 'dxf', dxf, epsg='4326', nonce=nonce)
+    assert replay.json() == response.json()
+    assert MapDrawing.objects.count() == 1
+
+
+@pytest.mark.parametrize('content', [
+    '0\nTEXT\n1\nParcel\n0\nCIRCLE\n40\n1\n',
+    '0\nINSERT\n2\nANNOTATION\n',
+    '0\nINSERT\n2\nUNKNOWN\n',
+])
+def test_dxf_with_only_annotations_does_not_create_empty_drawing(client, writer_user, regions, content):
+    from apps.base.models import MapDrawing
+
+    client.force_login(writer_user)
+    dxf = ('0\nSECTION\n2\nBLOCKS\n0\nBLOCK\n2\nANNOTATION\n'
+           '0\nTEXT\n1\nParcel\n0\nENDBLK\n0\nENDSEC\n'
+           '0\nSECTION\n2\nENTITIES\n' + content + '0\nENDSEC\n0\nEOF\n')
+    assert import_file(client, regions[0], 'dxf', dxf, epsg='4326').status_code == 400
+    assert not MapDrawing.objects.exists()
+
+
+@pytest.mark.parametrize('kind', ['POLYLINE', 'LWPOLYLINE'])
+@pytest.mark.parametrize('closure', ['flag', 'repeated', 'both', 'open', 'near'])
+def test_dxf_polyline_closure(client, writer_user, regions, kind, closure):
+    from apps.base.models import MapDrawing
+
+    client.force_login(writer_user)
+    points = [[16, 38], [17, 38], [17, 39]]
+    if closure in ('repeated', 'both'):
+        points.append([16, 38])
+    elif closure == 'near':
+        points.append([16, 38.000001])
+    flag = int(closure in ('flag', 'both'))
+    if kind == 'POLYLINE':
+        entity = f'0\nPOLYLINE\n70\n{flag}\n' + ''.join(
+            f'0\nVERTEX\n10\n{x}\n20\n{y}\n' for x, y in points) + '0\nSEQEND\n'
+    else:
+        entity = f'0\nLWPOLYLINE\n70\n{flag}\n90\n{len(points)}\n' + ''.join(
+            f'10\n{x}\n20\n{y}\n' for x, y in points)
+    dxf = '0\nSECTION\n2\nENTITIES\n' + entity + '0\nENDSEC\n0\nEOF\n'
+    response = import_file(client, regions[0], 'dxf', dxf, epsg='4326')
+    assert response.status_code == 200, response.content
+    part, = MapDrawing.objects.get(pk=response.json()['drawing_id']).parts
+    if closure in ('open', 'near'):
+        assert part == {'type': 'LineString', 'coordinates': points}
+    else:
+        assert part == {'type': 'Polygon', 'coordinates': [[[16, 38], [17, 38], [17, 39], [16, 38]]]}
 
 
 @pytest.mark.parametrize(('fmt', 'text'), [

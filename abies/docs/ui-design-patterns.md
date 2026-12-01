@@ -428,6 +428,11 @@ Input-related errors are reported directly in the input modals, not in a
 separate modal. Errors include validation errors, conflicts, and other
 conditions such as network errors.
 
+Cartography file imports are an exception: each batch finishes in a separate
+**Esito importazione** dialog, including batches with errors. It lists the
+outcomes by filename and has a single centered **Chiudi** action. Corrections
+start from a new file selection.
+
 ## `<template>` components
 
 Page scaffolds and client-built modals use HTML `<template>` elements

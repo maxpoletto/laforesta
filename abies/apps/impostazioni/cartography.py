@@ -27,7 +27,7 @@ from apps.impostazioni.terrain import job_status
 from apps.ipso.models import IpsoUpload, IpsoUploadMode, IpsoUploadState, IpsoUploadTargetType
 from apps.ipso.staging import claim_upload_import, lock_prepared_upload, read_staged_payload
 from config import strings as S
-from config.constants import DATA_ID_ECLASSES, DATA_ID_IPSO_UPLOADS, DATA_ID_ROAD_TYPES, DIGEST_FUTURE_PRODUCTION, DIGEST_PARCELS, HTML, PENDING_COUNT
+from config.constants import DATA_ID_ECLASSES, DATA_ID_IPSO_UPLOADS, DATA_ID_ROAD_TYPES, DIGEST_FUTURE_PRODUCTION, DIGEST_PARCELS, FIELD_WARNINGS, HTML, PENDING_COUNT
 
 
 @login_required
@@ -295,7 +295,8 @@ def change(request, region_id, action):
         if action == 'import':
             prepared, payload, name = prepare_point_import(body)
         elif action == 'import-file':
-            name, parts = required_name(body), file_parts(body)
+            name = required_name(body)
+            parts, warnings = file_parts(body)
         begin_nonce_write(request)
         with transaction.atomic():
             # Reserve the SQLite writer before checking the editor's snapshot.
@@ -308,6 +309,7 @@ def change(request, region_id, action):
                 extra = import_points(region_id, upload, payload, request.user, name)
             elif action == 'import-file':
                 extra = create_drawing(region_id, name, parts)
+                extra[FIELD_WARNINGS] = warnings
             else:
                 extra = edit_workspace(region_id, action, body)
             if action in ('parcel', 'parcel-boundaries', 'remove-parcel', 'road', 'road-points', 'remove-road'):

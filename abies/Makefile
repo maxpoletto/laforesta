@@ -141,6 +141,7 @@ test-print-js-coverage:
 test-js:
 	node apps/impostazioni/static/impostazioni/js/drawing-parts.test.mjs
 	node apps/impostazioni/static/impostazioni/js/draft-edits.test.mjs
+	node apps/impostazioni/static/impostazioni/js/cartography-import.test.mjs
 	node apps/base/static/base/js/geodesy.test.mjs
 	node apps/base/static/base/js/metric-geometry.test.mjs
 	node apps/ipso/static/ipso/pwa/ipso.test.mjs

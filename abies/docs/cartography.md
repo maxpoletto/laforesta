@@ -206,13 +206,29 @@ There are three tabs.
 - **Da file** accepts multiple GeoJSON, GPX or georeferenced DXF files in one
   selection. Each file creates its own drawing named after the file, including
   its extension. The name can be edited when importing a single file.
-  One EPSG code applies to every DXF in the selection. A retry in the same
-  dialog resumes from files whose import has yet to be confirmed.
+  One EPSG code applies to every DXF in the selection.
   Waypoints appear as points, each track segment appears as a separate line,
   and the rings of a polygon stay together. ASCII DXF supports points, lines,
-  and straight polylines. Cadastral symbol blocks on `SIMBOLI` and `FIDUCIALI`
-  are skipped, like text annotations. The EPSG field identifies the source
-  coordinates before Abies puts the geometry on the map.
+  and straight polylines. A polyline becomes a polygon when its closed flag
+  is set or its final coordinate exactly repeats its first coordinate.
+  Text, circles, dimension annotations and block inserts are skipped on every
+  layer. Blocks containing only text, circles or dimensions contribute to
+  those annotation counts; other inserts are reported as skipped blocks.
+  The layer name does not affect import. Geometry inside a block is not
+  expanded into the drawing. Unsupported curves outside blocks are rejected.
+  A file containing only skipped annotations cannot create an empty drawing.
+  Every attempt replaces the import form with an **Esito importazione**
+  dialog. It lists each filename and whether the file was imported, imported
+  with warnings, or rejected with an error. Errors appear in red. Warnings
+  report skipped texts, circles, dimension annotations and block inserts.
+  A network failure can leave the result unconfirmed; its message asks the
+  operator to check **Disegni** before trying again. A successful import
+  remains successful if the workspace refresh fails, and the dialog asks
+  the operator to reload the page.
+  The result dialog always has one centered **Chiudi** button and also closes
+  with Escape. Reimporting starts from a new file selection; the result dialog
+  has no retry action. The EPSG field identifies the source coordinates before
+  Abies puts the geometry on the map.
 - **Da Ipso** opens on new uploads for this compresa. Previously imported walks
   are available under **Già importati**. Each walk appears once, with its name,
   date and operator. Importing it adds one named drawing to **Disegni**. An

@@ -735,8 +735,12 @@ export const CARTOGRAPHY_DELETE_REGION = (name, counts) =>
   + `Particelle: ${counts.parcels}. Contorni: ${counts.outlines}. Strade: ${counts.roads}. Disegni: ${counts.drawings}.`;
 export const CARTOGRAPHY_IMPORT_COUNT = n => `Disegni aggiunti: ${n}.`;
 export const CARTOGRAPHY_IMPORT_FILE_TYPE = 'Scegli un file GeoJSON, GPX o DXF.';
-export const CARTOGRAPHY_IMPORT_FILE_ERROR = (name, error) => `${name} — ${error}`;
 export const CARTOGRAPHY_IMPORT_FILE_PROGRESS = (done, total) => `File importati: ${done} di ${total}.`;
+export const CARTOGRAPHY_IMPORT_FILE_OK = 'Importato.';
+export const CARTOGRAPHY_IMPORT_FILE_WARNED = 'Importato con avvertenze.';
+export const CARTOGRAPHY_IMPORT_FILE_NOT_ATTEMPTED = 'Importazione non eseguita.';
+export const CARTOGRAPHY_IMPORT_FILE_UNCONFIRMED =
+  'Impossibile confermare l’importazione. Controlla i disegni prima di riprovare.';
 export const CARTOGRAPHY_IMPORT_NO_SURVEYS = 'Nessun rilevamento con posizioni in questa compresa.';
 export const CARTOGRAPHY_IMPORT_SURVEY_OPTION = ({name, structured, count}) =>
   `${name} · ${structured ? 'Predefinito' : 'Libero'} · ${count} ${count === 1 ? 'posizione' : 'posizioni'}`;

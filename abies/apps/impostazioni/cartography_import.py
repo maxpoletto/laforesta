@@ -3,7 +3,7 @@
 import json
 import re
 from base64 import b64decode
-from collections import defaultdict
+from collections import Counter, defaultdict
 from math import isfinite
 from xml.etree import ElementTree
 
@@ -16,6 +16,10 @@ from rasterio.warp import transform
 from apps.base.models import Sample, TreeSample
 from apps.impostazioni.drawing_geometry import checked_parts
 from config import strings as S
+
+
+_DXF_TEXT_TYPES = {'TEXT', 'MTEXT', 'ATTRIB', 'ATTDEF'}
+_DXF_ANNOTATIONS = _DXF_TEXT_TYPES | {'CIRCLE', 'DIMENSION'}
 
 
 def _xy(values, depth):
@@ -88,14 +92,16 @@ def _gpx_parts(text):
                 yield from _gpx_path(segment.findall('{*}trkpt'))
 
 
-def _dxf_entities(text):
+def _dxf_entities(text, section='ENTITIES'):
     lines = iter(text.splitlines())
     pairs = ((int(code), value.strip()) for code, value in zip(lines, lines, strict=True))
     for pair in pairs:
-        if pair == (0, 'SECTION') and next(pairs, None) == (2, 'ENTITIES'):
+        if pair == (0, 'SECTION') and next(pairs, None) == (2, section):
             break
     else:
-        raise ValueError
+        if section == 'ENTITIES':
+            raise ValueError
+        return
     kind = None
     fields = defaultdict(list)
     for code, value in pairs:
@@ -108,6 +114,29 @@ def _dxf_entities(text):
             return
         kind, fields = value, defaultdict(list)
     raise ValueError
+
+
+def _dxf_annotation_blocks(text):
+    """Count ignored entity types in blocks containing only annotations."""
+    blocks, name = {}, None
+    for kind, fields in _dxf_entities(text, 'BLOCKS'):
+        if kind == 'BLOCK':
+            if name is not None:
+                raise ValueError
+            name = fields[2][0].casefold()
+            if not name or name in blocks:
+                raise ValueError
+            blocks[name] = []
+        elif name is None:
+            raise ValueError
+        elif kind == 'ENDBLK':
+            name = None
+        else:
+            blocks[name].append(kind)
+    if name is not None:
+        raise ValueError
+    return {name: Counter(kinds) for name, kinds in blocks.items()
+            if kinds and set(kinds) <= _DXF_ANNOTATIONS}
 
 
 def _dxf_flag(fields):
@@ -127,11 +156,13 @@ def _dxf_planar(fields):
 
 
 def _dxf_skip_attributes(entities):
+    count = 0
     for kind, _ in entities:
         if kind == 'SEQEND':
-            return
+            return count
         if kind != 'ATTRIB':
             break
+        count += 1
     raise ValueError
 
 
@@ -155,14 +186,23 @@ def _dxf_parts(text, epsg):
     if not (crs.is_geographic or crs.is_projected):
         raise ValueError(S.CARTOGRAPHY_DXF_CRS_REQUIRED)
     parts, positions = [], []
+    ignored = Counter()
+    annotation_blocks = _dxf_annotation_blocks(text)
     entities = _dxf_entities(text)
     for kind, fields in entities:
-        # Cadastral sheets use blocks for symbols and survey reference marks.
-        if kind == 'INSERT' and fields.get(8, [''])[0].upper() in ('SIMBOLI', 'FIDUCIALI'):
-            if int(fields.get(66, [0])[0]) == 1:
-                _dxf_skip_attributes(entities)
+        if fields.get(67) == ['1']:
             continue
-        if kind in ('TEXT', 'MTEXT', 'DIMENSION') or fields.get(67) == ['1']:
+        if kind in _DXF_ANNOTATIONS:
+            ignored[kind] += 1
+            continue
+        if kind == 'INSERT':
+            annotations = annotation_blocks.get(fields.get(2, [''])[0].casefold())
+            if annotations is None:
+                ignored['INSERT'] += 1
+            else:
+                ignored.update(annotations)
+            if int(fields.get(66, [0])[0]) == 1:
+                ignored['ATTRIB'] += _dxf_skip_attributes(entities)
             continue
         _dxf_planar(fields)
         if kind == 'POINT':
@@ -191,7 +231,8 @@ def _dxf_parts(text, epsg):
                 raise ValueError
         else:
             raise ValueError(S.CARTOGRAPHY_DXF_UNSUPPORTED)
-        part = _dxf_path(points, kind != 'LINE' and bool(_dxf_flag(fields) & 1))
+        closed = kind != 'LINE' and (bool(_dxf_flag(fields) & 1) or points[0] == points[-1])
+        part = _dxf_path(points, closed)
         parts.append(part)
         positions.extend(points)
     if positions:
@@ -204,7 +245,13 @@ def _dxf_parts(text, epsg):
         lons, lats = transform(crs, 'EPSG:4326', xs, ys)
         for point, lon, lat in zip(positions, lons, lats, strict=True):
             point[:] = [lon, lat]
-    return parts
+    counts = (
+        (sum(ignored[kind] for kind in _DXF_TEXT_TYPES), S.CARTOGRAPHY_DXF_IGNORED_TEXT),
+        (ignored['CIRCLE'], S.CARTOGRAPHY_DXF_IGNORED_CIRCLES),
+        (ignored['DIMENSION'], S.CARTOGRAPHY_DXF_IGNORED_DIMENSIONS),
+        (ignored['INSERT'], S.CARTOGRAPHY_DXF_IGNORED_BLOCKS),
+    )
+    return parts, [label.format(count) for count, label in counts if count]
 
 
 def file_parts(body):
@@ -213,13 +260,14 @@ def file_parts(body):
         raise ValueError(S.CARTOGRAPHY_FILE_INVALID)
     try:
         text = b64decode(body.get('file', ''), validate=True).decode('utf-8-sig')
+        warnings = []
         if fmt == 'geojson':
             parts = list(_geojson_parts(json.loads(text)))
         elif fmt == 'gpx':
             parts = list(_gpx_parts(text))
         else:
-            parts = _dxf_parts(text, body.get('epsg'))
-        return checked_parts(parts)
+            parts, warnings = _dxf_parts(text, body.get('epsg'))
+        return checked_parts(parts), warnings
     except (ElementTree.ParseError, KeyError, IndexError, TypeError, ValueError,
             OverflowError, RecursionError, RasterioError, CPLE_BaseError) as exc:
         if str(exc) in (S.CARTOGRAPHY_DXF_CRS_REQUIRED, S.CARTOGRAPHY_DXF_UNSUPPORTED):

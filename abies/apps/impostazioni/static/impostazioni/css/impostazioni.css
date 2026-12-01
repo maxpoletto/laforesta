@@ -277,6 +277,10 @@ details.cartography-section > .cartography-list-header {
 }
 .cartography-import select { max-width: 100%; }
 .cartography-import .form-group { min-width: 0; }
+.cartography-import-result [data-field="files"] { max-height: 45vh; overflow-y: auto; overflow-wrap: anywhere; }
+.cartography-import-file-result + .cartography-import-file-result { margin-top: 12px; }
+.cartography-import-result .form-error { margin-top: 0; }
+.cartography-import-result .form-actions { justify-content: center; }
 
 .cartography-insert-vertex {
   background: var(--map-marker-background);
