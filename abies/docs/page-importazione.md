@@ -57,7 +57,11 @@ still `received`.
 Writers and admins can import received uploads:
 
 - `Martellate`: requires a harvest-plan item destination and creates marked
-  trees.
+  trees. Ipso's chosen intervention seeds this selector when it still exists
+  and is eligible. The Abies operator can choose another eligible item from
+  any plan. A legacy session or a missing/closed/ineligible hint leaves the
+  destination unselected. The active-plan flag only restricts new Ipso sessions,
+  not this review selector. Parcel-scoped coppice interventions are excluded.
 - `Rilevamenti predefiniti`: requires a structured survey destination and
   creates sampled trees via the CSV import core. The Ipso PWA records trees as
   high forest regardless of parcel management.

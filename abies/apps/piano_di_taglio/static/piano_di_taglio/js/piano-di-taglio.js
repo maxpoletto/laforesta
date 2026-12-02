@@ -43,7 +43,7 @@ import { mountUseLocationButton } from '../../base/js/latlng-input.js';
 import { sortFeaturesByArea } from '../../base/js/geo.js';
 import * as S from '../../base/js/strings.js';
 import {
-  FIELD_CHECK_ONLY, FIELD_COPPICE_FILE, FIELD_DATE, FIELD_DESCRIPTION,
+  FIELD_ACTIVE, FIELD_CHECK_ONLY, FIELD_COPPICE_FILE, FIELD_DATE, FIELD_DESCRIPTION,
   FIELD_ERRORS, FIELD_FILE, FIELD_REGION_ID,
   FIELD_HIGHFOREST_FILE, FIELD_HARVEST_PLAN_ID, FIELD_HARVEST_PLAN_ITEM_ID,
   COL_COPPICE, FIELD_NAME, FIELD_NONCE, FIELD_NOTE, FIELD_ROW_IDS, FIELD_SPECIES,
@@ -784,6 +784,7 @@ function showEditPlanModal() {
   detailsForm.querySelector('#pdt-edit-y1').value = current.year_start;
   detailsForm.querySelector('#pdt-edit-y2').value = current.year_end;
   detailsForm.querySelector('#pdt-edit-desc').value = current.description;
+  detailsForm.querySelector('#pdt-edit-active').checked = Boolean(row[c.indexOf(S.COL_ACTIVE)]);
 
   wireCancelButtons(frag, dismissModal);
 
@@ -798,6 +799,7 @@ function showEditPlanModal() {
       [FIELD_DESCRIPTION]: (fd.get(FIELD_DESCRIPTION) || '').toString().trim(),
       [FIELD_YEAR_START]: parseInt(fd.get(FIELD_YEAR_START), 10),
       [FIELD_YEAR_END]: parseInt(fd.get(FIELD_YEAR_END), 10),
+      [FIELD_ACTIVE]: detailsForm.querySelector('#pdt-edit-active').checked,
       [FIELD_NONCE]: crypto.randomUUID(),
     };
     if (!body[FIELD_NAME]) { showFormError(detailsForm, S.ERR_PLAN_NAME_REQUIRED); return; }

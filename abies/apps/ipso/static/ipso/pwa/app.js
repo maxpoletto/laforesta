@@ -384,6 +384,14 @@ function validateReference(value) {
       (value[IPSO_REF_UPLOAD] != null && !isObject(value[IPSO_REF_UPLOAD]))) {
     throw new Error(S.ERROR_REFERENCE_INVALID);
   }
+  const plan = value[IPSO_REF_HARVEST_PLAN];
+  if (plan != null && (!isObject(plan) || !ipsoPositiveInt(plan.id) || typeof plan.name !== 'string' ||
+      !Array.isArray(plan.items) || !plan.items.every(item => isObject(item) && ipsoPositiveInt(item.id) &&
+        typeof item.label === 'string' && ipsoPositiveInt(item.region_id) && typeof item.region_name === 'string' &&
+        (item.parcel_id == null || ipsoPositiveInt(item.parcel_id)) && typeof item.parcel_name === 'string' &&
+        typeof item.damaged === 'boolean'))) {
+    throw new Error(S.ERROR_REFERENCE_INVALID);
+  }
   return value;
 }
 
@@ -543,6 +551,7 @@ function refreshReferenceControls() {
   if (!State.bootReady) return;
   populateRegionOptions();
   populateSampleSurveyOptions();
+  populateHarvestItemOptions();
 }
 
 async function fetchReference() {
@@ -773,6 +782,30 @@ function sampleSurveyLabel(survey) {
   return [survey.name, survey.sample_grid_name].filter((v) => v).join(' - ');
 }
 
+function selectedHarvestItem() {
+  const id = Number(document.getElementById('in-harvest-item').value);
+  return State.reference?.[IPSO_REF_HARVEST_PLAN]?.items.find(item => item.id === id) || null;
+}
+
+function populateHarvestItemOptions() {
+  const marks = currentMode().id === IpsoModes.MARTELLATE;
+  const select = document.getElementById('in-harvest-item');
+  const keep = select.value;
+  select.replaceChildren();
+  appendOption(select, '', S.PRE_PICK_HARVEST_ITEM, true);
+  document.getElementById('lbl-harvest-item').textContent = S.PRE_HARVEST_ITEM;
+  const plan = State.reference?.[IPSO_REF_HARVEST_PLAN];
+  for (const item of plan?.items || []) appendOption(select, String(item.id), item.label);
+  if (plan?.items.some(item => String(item.id) === keep)) select.value = keep;
+  document.getElementById('pre-harvest-plan').textContent = plan ? S.PRE_ACTIVE_HARVEST_PLAN(plan.name) : '';
+  const status = document.getElementById('pre-harvest-status');
+  status.textContent = State.reference && !(IPSO_REF_HARVEST_PLAN in State.reference)
+    ? S.PRE_HARVEST_REFERENCE_REQUIRED : !plan ? S.PRE_NO_ACTIVE_HARVEST_PLAN :
+      !plan.items.length ? S.PRE_NO_HARVEST_ITEMS : '';
+  status.hidden = !status.textContent;
+  document.getElementById('btn-start').disabled = marks && !plan?.items.length;
+}
+
 function sampleAreasForCurrentSurvey() {
   if (!State.session) return [];
   return sampleAreasForSurvey(currentSampleSurveyId(), State.session.compresa);
@@ -848,7 +881,12 @@ function applyModeUi() {
   const samples = currentMode().id === IpsoModes.SAMPLES;
   const freeSurvey = currentMode().id === IpsoModes.FREE_SURVEY;
   const observations = currentMode().id === IpsoModes.OBSERVATIONS;
-  if (damagedField) damagedField.hidden = !marks;
+  if (damagedField) damagedField.hidden = true;
+  document.getElementById('field-compresa').hidden = marks;
+  document.getElementById('in-compresa').required = !marks;
+  document.getElementById('field-harvest-item').hidden = !marks;
+  document.getElementById('in-harvest-item').required = marks;
+  populateHarvestItemOptions();
   if (damagedInput && !marks) damagedInput.checked = false;
   if (surveyField) surveyField.hidden = !samples;
   if (surveySelect && !samples) surveySelect.value = '';
@@ -955,7 +993,7 @@ function renderContinuationSessions(sessions, modeId) {
   list.replaceChildren();
   for (const sess of rows) {
     const surveyId = sess[FIELD_SURVEY_ID] ?? sampleSurveyIdFromWorkPackage(sess.work_package_id);
-    const name = sess.point_set_name || sess.survey_name ||
+    const name = sess.point_set_name || sess.survey_name || sess.harvest_item?.label ||
       sampleSurveys().find(row => row[FIELD_SURVEY_ID] === surveyId)?.name || '';
     const label = [formatItalianDate(sess.data), sess.compresa, name].filter(Boolean).join(' · ');
     const button = mkBtn(label, 'btn-secondary history-item', async () => {
@@ -1107,13 +1145,21 @@ async function loadHistoryDetail(item) {
 function wirePreSession() {
   document.getElementById('btn-pre-mode').addEventListener('click', showModeScreen);
   document.getElementById('in-compresa').addEventListener('change', populateSampleSurveyOptions);
+  document.getElementById('in-harvest-item').addEventListener('change', () => {
+    const item = selectedHarvestItem();
+    document.getElementById('in-compresa').value = item?.region_name || '';
+    document.getElementById('in-catastrofata').checked = !!item?.damaged;
+  });
   document.getElementById('pre-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     if (State.resumingSession) return;
     const operator = document.getElementById('in-operatore').value.trim();
     const date = document.getElementById('in-data').value;
-    const regionName = document.getElementById('in-compresa').value;
-    const damaged = document.getElementById('in-catastrofata').checked;
+    const marks = currentMode().id === IpsoModes.MARTELLATE;
+    const harvestItem = marks ? selectedHarvestItem() : null;
+    if (marks && !harvestItem) return;
+    const regionName = harvestItem?.region_name || document.getElementById('in-compresa').value;
+    const damaged = harvestItem ? harvestItem.damaged : document.getElementById('in-catastrofata').checked;
     const sampleSurveyId = selectedSampleSurveyId();
     let modeId = currentMode().id;
     if (modeId === IpsoModes.SAMPLES && sampleSurveyId == null) modeId = IpsoModes.FREE_SURVEY;
@@ -1142,8 +1188,9 @@ function wirePreSession() {
         reference_version: State.reference.reference_version || '',
         work_package_id: modeId === IpsoModes.SAMPLES
           ? IPSO_WORK_PACKAGE_SAMPLING_SURVEY_PREFIX + sampleSurveyId
-          : '',
-        [FIELD_REGION_ID]: Number.isInteger(region?.id) ? region.id : null,
+          : harvestItem ? IPSO_WORK_PACKAGE_HARVEST_PREFIX + harvestItem.id : '',
+        harvest_item: harvestItem ? { ...harvestItem } : undefined,
+        [FIELD_REGION_ID]: harvestItem?.region_id ?? (Number.isInteger(region?.id) ? region.id : null),
         [FIELD_SURVEY_ID]: modeId === IpsoModes.SAMPLES ? sampleSurveyId : null,
         // Keep the existing stored-session shape at this boundary.
         data: date,
@@ -1613,7 +1660,14 @@ function refreshParcelSelect() {
   const selectedParcelName = ov.resolve(autoParcelName);
   const changed = State.parcelName !== selectedParcelName;
   State.parcelName = selectedParcelName;
-  sel.classList.toggle('error', ov.isMismatch(autoParcelName));
+  let mismatch = ov.isMismatch(autoParcelName);
+  if (activeMode().id === IpsoModes.MARTELLATE) {
+    const parcels = (State.reference?.[IPSO_REF_PARCELS] || []).filter(p => p.compresa === State.session?.compresa);
+    const gpsParcel = State.lastFix ? parcels.find(p => p.particella === autoParcelName) : null;
+    const inputParcel = parcels.find(p => p.particella === selectedParcelName);
+    mismatch = !session.markParcelMatches(gpsParcel, inputParcel, State.session?.harvest_item);
+  }
+  sel.classList.toggle('error', mismatch);
   if (usesParcelScopedNumberDefaults() && changed &&
       State.numpad && shouldReplaceNumberDefault()) {
     prefillNumber();
@@ -1832,6 +1886,7 @@ function renderGpsStatus(st) {
     State.lastFix = null;
     updateMapHeader();
   }
+  if (!isSamplesMode()) refreshParcelSelect();
 }
 
 function isLocalOnlySession(sess) {

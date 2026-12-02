@@ -77,7 +77,13 @@ the Importa CSV button in either calendar section.
 #### Modifica piano modal (pencil)
 
 A single metadata form for the selected plan: name, description, and year
-range. It has no import tab.
+range. Below the description, **Piano attualmente attivo** selects the
+operational plan offered to Ipso. Its tooltip says **Solo un piano può essere
+attivo in qualsiasi momento**. Saving a checked plan deactivates any previous
+active plan in the same transaction, with version checks and audit history.
+Unchecking it is allowed: new Ipso martellate then require an active plan to
+be selected first. Browsing plans in Abies does not change this flag.
+The form has no import tab.
 
 Calendar content is imported through the **Importa CSV** button in the relevant
 calendar section. Its dialog names both the target plan and the calendar type;
@@ -170,8 +176,8 @@ See [Multi-row deletion](ui-design-patterns.md#multi-row-deletion).
 
 Title: Nuovo intervento
 
-The name of the currently active plan is displayed read-only at the top of
-the modal (the modal always creates items under the active plan).
+The name of the plan being viewed is displayed read-only at the top of
+the modal (the modal always creates items under that plan).
 
 Fields:
 - Anno previsto (year, required; defaults to current year) →
@@ -637,7 +643,7 @@ Same delimiter / decimal / encoding rules as fustaia.
 
 - Path: `/piano-di-taglio`
 - Query parameters:
-  - `p=N` — id of the active plan. Absent → the plan with the most
+  - `p=N` — id of the plan being viewed. Absent → the plan with the most
     recent `year_start` (latest-defined plan).
   - `o=...` — which calendar sections are open. Token string (order
     irrelevant): `f` = Calendario fustaia, `c` = Calendario ceduo.

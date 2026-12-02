@@ -14,6 +14,7 @@ for (const app of ['base', 'bosco']) {
 copyGeodesicVendor(tmp);
 process.on('exit', () => fs.rmSync(tmp, { recursive: true, force: true }));
 const P = await import(pathToFileURL(path.join(tmp, 'bosco/js/bosco-metric-print.js')));
+const { futureDataForPlan } = await import(pathToFileURL(path.join(tmp, 'bosco/js/bosco-plan-source.js')));
 const polygon = x => ({ type: 'Polygon', coordinates: [
   [[x, 38], [x + .01, 38], [x + .01, 38.01], [x, 38.01], [x, 38]],
 ] });
@@ -93,9 +94,16 @@ assert.equal(P.printAvailability('4', { hasRegion: true }).disabled, true,
   'do not offer zero-valued printouts while historical data is still loading');
 assert.equal(P.printAvailability('4', { hasRegion: true, harvestsLoaded: true }).disabled, false);
 assert.throws(() => P.buildMetricPrint({ ...historicalOptions, context: {} }), /Caricamento prelievi/);
-const planData = { selected_plan: { id: 7, name: 'Piano di taglio 2027', year_start: 2027, year_end: 2050 },
+const planSnapshot = { selected_plan: { id: 7, name: 'Piano di taglio 2027', year_start: 2027, year_end: 2050 },
+  rows: [],
   calendar: [{ parcel_id: 1, years: [2027, 2040] }, { parcel_id: 2, years: [2027, 2045] },
     { parcel_id: 4, years: [2050] }] };
+const historicalSnapshot = {
+  selected_plan: {id: 8, name: 'Piano precedente', year_start: 2010, year_end: 2012},
+  rows: [], calendar: [{parcel_id: 1, years: [2011]}],
+};
+const planDigest = {columns: [], default_plan_id: 7, plans: [planSnapshot, historicalSnapshot]};
+const planData = futureDataForPlan(planDigest);
 const future = new Map([[1, 25.6], [2, 10]]);
 const futureOptions = { ...options, entries: harvestEntries, metricId: '5', data: planData,
   planEntries: [...harvestEntries, { id: 4, region: 'Elsewhere', parcel: '1', coppice: true }],
@@ -106,6 +114,11 @@ assert.equal(forecast.subtitle, 'Piano di taglio 2027 (fustaia 2027-2040, ceduo 
   'plan ranges include interventions in other comprese');
 assert.equal(forecast.filename, 'prelievo_previsto_Forest_2027-2050.pdf');
 assert.deepEqual(forecast.items.map(item => item.lines), [['25,60 m³'], ['10,00 m³'], ['0,00 m³']]);
+const historicalCalendar = P.buildMetricPrint({...futureOptions, metricId: '10',
+  data: futureDataForPlan(planDigest, 8)});
+assert.equal(historicalCalendar.subtitle, 'Piano precedente (fustaia 2011)');
+assert.deepEqual(historicalCalendar.items.map(item => item.lines), [['2011'], ['-'], ['-']],
+  'calendar printing uses the requested plan from the shared digest');
 const perHaForecastOptions = { ...futureOptions, context: { future, perHa: true } };
 const geometricForecast = P.buildMetricPrint(perHaForecastOptions);
 assert.deepEqual(geometricForecast.items.map(item => item.lines), [['12,80 m³/ha'], ['-'], ['0,00 m³/ha']]);

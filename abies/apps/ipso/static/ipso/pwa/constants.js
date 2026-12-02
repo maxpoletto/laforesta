@@ -17,6 +17,8 @@ const IPSO_MODE_MAP = 'map';
 const IPSO_UPLOAD_MULTIPART_PAYLOAD_FIELD = 'payload';
 const IPSO_UPLOAD_MULTIPART_PHOTO_PREFIX = 'photo:';
 const IPSO_WORK_PACKAGE_SAMPLING_SURVEY_PREFIX = 'sampling_survey:';
+const IPSO_WORK_PACKAGE_HARVEST_PREFIX = 'harvest:';
+const IPSO_REF_HARVEST_PLAN = 'harvest_plan';
 
 const IPSO_REF_SAMPLING = 'sampling';
 const IPSO_REF_SURVEYS = 'surveys';
@@ -126,6 +128,7 @@ function ipsoPositiveInt(value) {
 
 if (typeof module !== 'undefined') {
   module.exports = {
+    IPSO_WORK_PACKAGE_HARVEST_PREFIX, IPSO_REF_HARVEST_PLAN,
     UPLOAD_SCHEMA_VERSION,
     DEFAULT_SAMPLE_RADIUS_M,
     IPSO_MODE_MARTELLATE,

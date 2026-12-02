@@ -228,6 +228,7 @@ export const FIELD_NONCE                 = 'nonce';
 export const FIELD_ROW_IDS               = 'row_ids';
 export const FIELD_POINTS                = 'points';
 export const FIELD_PLANS                 = 'plans';
+export const FIELD_DEFAULT_PLAN_ID       = 'default_plan_id';
 export const FIELD_COUNTS                = 'counts';
 export const FIELD_SPECIES_PCT_PREFIX    = 'sp_';
 export const FIELD_TRACTOR_PCT_PREFIX    = 'tr_';

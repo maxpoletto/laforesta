@@ -83,8 +83,16 @@ function nextNumberDefault(trees) {
   return max === null ? null : max + 1;
 }
 
+// The planned parcel is a reference, never a replacement for the recorded
+// parcel. Missing GPS identification and confirmed disagreements are red.
+function markParcelMatches(gpsParcel, inputParcel, target) {
+  if (!gpsParcel || !inputParcel || gpsParcel.parcel_id !== inputParcel.parcel_id) return false;
+  return !target || (inputParcel.region_id === target.region_id &&
+    (target.parcel_id == null || inputParcel.parcel_id === target.parcel_id));
+}
+
 const session = {
   D_MIN, D_MAX, H_MIN, H_MAX, BACKUP_EVERY, NUMBER_BLANK_D_THRESHOLD,
-  validateTree, shouldBackup, nextNumberDefault,
+  validateTree, shouldBackup, nextNumberDefault, markParcelMatches,
 };
 if (typeof module !== 'undefined') module.exports = session;

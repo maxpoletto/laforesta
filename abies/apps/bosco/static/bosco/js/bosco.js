@@ -5,7 +5,7 @@ import { wireParcelMetadataGovernance } from './parcel-metadata.js';
 
 import * as cache from '../../base/js/cache.js';
 import * as S from '../../base/js/strings.js';
-import { wirePlanSource } from './bosco-plan-source.js';
+import { wirePlanSource, futureDataForPlan } from './bosco-plan-source.js';
 import { showMetricPrint } from './bosco-print-ui.js';
 import { printAvailability } from './bosco-metric-print.js';
 import { Q_CUTTING_CALENDAR, Q_HILLSHADE, usesPlanSource } from './bosco-metrics.js';
@@ -262,6 +262,7 @@ let observationSummary = null;
 let detailSections = {};
 let parcelsData = null;
 let futureData = null;
+let futureSources = null;
 let planSource = null;
 let speciesNames = [];
 let prelieviData = null;
@@ -348,7 +349,8 @@ async function loadPageData() {
     cache.load(ROADS_ID),
   ]);
   parcelsData = parcels;
-  futureData = future;
+  futureSources = future;
+  futureData = futureDataForPlan(future, currentState?.planId);
   speciesNames = speciesNamesFromDigest(species);
   prelieviData = cache.get(PRELIEVI_ID);
   dendrometryData = cache.get(DENDROMETRY_ID);
@@ -364,7 +366,11 @@ function mountPage(el, params) {
   el.replaceChildren(cloneTemplate('tmpl-bosco-page'));
   root = el.querySelector('.bosco-page');
   planSource = wirePlanSource(el.querySelector('[data-role="plan-source"]'), {
-    canEdit: canModify(), onRefresh: () => cache.load(FUTURE_ID),
+    onSelect(planId) {
+      const params = new URLSearchParams(location.search);
+      params.set('hp', String(planId));
+      navigateWithParams(PAGE_PATH, params, true);
+    },
   });
   mapHost = el.querySelector('[data-target="map"]');
   const helpButton = mapHost.querySelector('[data-action="open-help"]');
@@ -477,7 +483,7 @@ function destroyPage() {
   observationCategoriesHost = null;
   observationYearFromInput = observationYearToInput = observationSummary = null;
   detailSections = {};
-  parcelsData = futureData = prelieviData = dendrometryData = null;
+  parcelsData = futureData = futureSources = prelieviData = dendrometryData = null;
   speciesNames = [];
   dendrometryPointsData = preservedData = observationsData = parcelsGeo = null;
   satelliteData = satelliteRegionId = satelliteLoad = null;
@@ -517,8 +523,9 @@ function onParcelGeometryUpdate(data) {
 }
 
 function onFutureUpdate(data) {
-  futureData = data;
-  if (data) planSource?.load(true);
+  futureSources = data;
+  futureData = futureDataForPlan(data, currentState?.planId);
+  planSource?.update(data, currentState?.planId);
   refreshCharacteristicLayer();
 }
 
@@ -749,6 +756,8 @@ function applyParams(params) {
   if (!root) return;
   const state = readBoscoParams(params, regions.map(r => r.id));
   currentState = state;
+  futureData = futureDataForPlan(futureSources, state.planId);
+  planSource?.update(futureSources, state.planId);
 
   if (regionSelect && state.regionId != null) regionSelect.value = String(state.regionId);
   if (regionSummaryButton) regionSummaryButton.disabled = state.regionId == null;
@@ -797,7 +806,6 @@ function updateCharacteristicControls(state) {
   }
   const planRow = root?.querySelector('[data-role="plan-source"]');
   if (planRow) planRow.hidden = !usesPlanSource(state.q);
-  if (usesPlanSource(state.q)) planSource?.load();
   if (characteristicSelect) characteristicSelect.value = state.q;
   if (cadastralToggle) cadastralToggle.checked = state.useCadastralArea;
   const harvest = isHarvestMetric(state.q);

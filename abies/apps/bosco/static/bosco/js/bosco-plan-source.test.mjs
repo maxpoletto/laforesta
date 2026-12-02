@@ -13,7 +13,7 @@ for (const app of ['base', 'bosco']) {
 }
 copyGeodesicVendor(tmp);
 process.on('exit', () => fs.rmSync(tmp, { recursive: true, force: true }));
-const { wirePlanSource } = await import(pathToFileURL(path.join(tmp, 'bosco/js/bosco-plan-source.js')));
+const { wirePlanSource, futureDataForPlan } = await import(pathToFileURL(path.join(tmp, 'bosco/js/bosco-plan-source.js')));
 const select = {
   value: '', disabled: false, options: [], listeners: new Map(),
   replaceChildren() { this.options = []; },
@@ -27,52 +27,42 @@ globalThis.document = {
   body: { dataset: { csrf: 'test-token' } },
   createElement() { return {}; },
 };
-let selected = 1;
-let failure = false;
-let refreshes = 0;
-globalThis.fetch = async (url, options = {}) => {
-  if (!options.method) {
-    assert.equal(url, '/api/bosco/plan-source/data/');
-    return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({
-      active_id: selected,
-      plans: [{ id: 1, name: 'First', year_start: 2026, year_end: 2040 },
-        { id: 2, name: 'Second', year_start: 2041, year_end: 2055 }],
-    }) };
-  }
-  assert.equal(url, '/api/bosco/plan-source/save/');
-  const body = JSON.parse(options.body);
-  assert.equal(typeof body.nonce, 'string');
-  assert.equal(options.headers['X-CSRFToken'], 'test-token');
-  if (!failure) selected = body.harvest_plan_id;
-  return { status: failure ? 400 : 200, json: async () => ({
-    status: failure ? 'validation_error' : 'ok', errors: ['Invalid plan'],
-  }) };
-};
-
-const controller = wirePlanSource(host, {
-  canEdit: true, onRefresh: async () => { refreshes++; },
-});
-await controller.load();
+const first = {selected_plan: {id: 1, name: 'First', year_start: 2026, year_end: 2040}, rows: [[1]], calendar: [{parcel_id: 1, years: [2026]}]};
+const second = {selected_plan: {id: 2, name: 'Second', year_start: 2010, year_end: 2025}, rows: [[2]], calendar: [{parcel_id: 1, years: [2015]}]};
+const data = {columns: ['id'], default_plan_id: 1, plans: [first, second]};
+let selected = null;
+globalThis.fetch = () => { throw Error('Viewing a plan must not write or fetch a shared selection'); };
+const controller = wirePlanSource(host, {onSelect: id => { selected = id; }});
+controller.update(data, null);
 assert.equal(select.value, '1');
 assert.equal(select.disabled, false);
 assert.match(select.options[0].textContent, /First.*2026.*2040/);
 select.value = '2';
-await select.listeners.get('change')();
+select.listeners.get('change')();
 assert.equal(selected, 2);
-assert.equal(refreshes, 1);
-assert.equal(select.disabled, false);
-failure = true;
-select.value = '1';
-await select.listeners.get('change')();
-assert.equal(select.value, '2', 'failed saves restore the saved selection');
-assert.equal(select.disabled, false, 'validation errors do not strand the control');
+assert.equal(data.default_plan_id, 1, 'browsing retains the shared default');
+controller.update(data, 2);
+assert.equal(select.value, '2', 'the URL-selected historical plan remains selected');
+const historic = futureDataForPlan(data, 2);
+assert.deepEqual(historic.rows, [[2]]);
+assert.equal(historic.selected_plan.id, 2);
+assert.deepEqual(historic.calendar, second.calendar);
+assert.deepEqual(historic.columns, data.columns);
+const expectedDefault = {columns: data.columns, ...first};
+assert.deepEqual(futureDataForPlan(data), expectedDefault, 'no URL choice selects the default');
+assert.deepEqual(futureDataForPlan(data, 999), expectedDefault, 'a missing plan falls back to the default');
+assert.deepEqual(futureDataForPlan({...data, default_plan_id: 2}), {columns: data.columns, ...second},
+  'an updated default selects its plan without repeated top-level data');
+assert.equal(futureDataForPlan(null), null, 'unloaded data retains the loading state');
+const noDefault = {...data, default_plan_id: null};
+const empty = {columns: data.columns, rows: [], selected_plan: null, calendar: []};
+assert.deepEqual(futureDataForPlan(noDefault), empty, 'no default yields an explicit empty dataset');
+assert.deepEqual(futureDataForPlan(noDefault, 2), historic, 'a historical plan can be viewed without a default');
+controller.update(noDefault, 2);
+assert.equal(select.value, '2');
+controller.update({columns: data.columns, default_plan_id: null, plans: []}, null);
+assert.equal(select.disabled, true);
 assert.ok(message.textContent);
-assert.equal(refreshes, 1);
 controller.destroy();
 assert.equal(select.listeners.has('change'), false);
-
-const reader = wirePlanSource(host, { canEdit: false, onRefresh() {} });
-await reader.load();
-assert.equal(select.disabled, true, 'readers see the saved plan without editing it');
-reader.destroy();
-console.log('Bosco plan selector: persistence, refresh, errors and permissions passed.');
+console.log('Bosco plan selector: local browsing, snapshots and defaults passed.');

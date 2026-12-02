@@ -114,19 +114,14 @@ parcels opens on its roads.
 
   For "Prelievo previsto" and "Calendario di taglio", a shared "Piano di taglio"
   selector appears immediately
-  above "Aree catastali". It lists plans with their year ranges and saves on
-  change. This is a shared database setting: writers/admins may change it;
-  readers see the saved choice in a disabled selector. The current/default
-  selection is preserved when opening Bosco. A failed save restores the
-  saved choice and shows an inline error. No plans produces a disabled empty
-  control with an explanatory message.
-
-  A changed selection invalidates and reloads the forecast digest immediately.
-  Selecting an already saved plan does not advance its version/history or
-  invalidate the digest. The source API is `/api/bosco/plan-source/data/` (GET,
-  authenticated readers) and `/api/bosco/plan-source/save/` (POST, writer+,
-  JSON `harvest_plan_id` and `nonce`). Changes use the standard audit and
-  cache-invalidation protocol.
+  above "Aree catastali". It lists plans with their year ranges. All readers
+  can browse plans; changing the selection sets the `hp` URL parameter and
+  projects the cached forecast snapshot onto that plan. It does not write to
+  the database. Without `hp`, Bosco uses the explicitly active plan, falling
+  back to a plan containing the current year with the greatest end year.
+  No plans produces a disabled empty control with an explanatory message.
+  The operational active flag is edited in **Modifica piano** and determines
+  new Ipso martellata choices independently of Bosco browsing.
 
   "Calendario di taglio" colors parcels by their first planned harvest year.
   The yellow–dark-green scale spans the selected plan's entire year range,
@@ -426,6 +421,8 @@ Sections render lazily on first expand.
 - `mc=NN.NNNNNN,NN.NNNNNN` — map center (lat,lng).  Absent → fits the
   active region's bounding box.
 - `mz=NN` — map zoom.  Absent → fits the active region.
+- `hp=N` — harvest plan viewed in planned-volume and cutting-calendar maps.
+  Absent or unknown → the active/date-based default described above.
 - `c=N` — id of the active region.  Effectively always present
   (every page state is scoped to one region; see also CLAUDE.md
   "Maps").  Stale `c=N` (deleted region) falls back to the first
@@ -632,18 +629,26 @@ mode-switch.
   `Compresa`, `Particella`, `Rilevamento`, `Specie`, `D (cm)`, `h (m)`.
   `row_id` = `tree_sample.id`.  Read-only.
 
-- **`future_production.json`** — one cached selected-plan snapshot. Its
-  `columns`/`rows` retain the per-year volume forecast for fustaia parcels with
-  a non-null planned volume. The additional `selected_plan` object contains
-  `id`, `name`, `year_start`, and `year_end` (or is null when no plan exists).
-  `calendar` contains `{parcel_id, years}` entries with sorted, distinct planned
-  years for every parcel-scoped item in that plan, including ceduo, missing
-  volume estimates, and completed interventions. Region-wide items are excluded.
-  An empty plan still supplies its identity and empty data arrays.
+- **`future_production.json`** — cached snapshots for all harvest plans. Its
+  top-level fields are `columns`, `default_plan_id`, and `plans`. The columns
+  describe the per-year volume forecast for fustaia parcels with a non-null
+  planned volume. `default_plan_id` identifies the active/date-based default,
+  or is null if there is none.
+
+  Each entry in `plans` contains `selected_plan` metadata (`id`, `name`,
+  `year_start`, `year_end`), forecast `rows`, and `calendar`. The calendar has
+  `{parcel_id, years}` entries with sorted, distinct planned years for every
+  parcel-scoped item in that plan, including ceduo, missing volume estimates,
+  and completed interventions. Region-wide items are excluded. An empty plan
+  still supplies its identity and empty data arrays.
+
+  The browser selects the requested or default entry and combines it with
+  `columns` for both map views and their print output. Each plan's data appears
+  only once in the response.
 
   The existing plan/item/parcel invalidations rebuild the entire snapshot;
-  changing the saved source invalidates and reloads it as well. Both map views
-  therefore use the same plan identity and data generation.
+  changing activation also invalidates it to refresh the default. Browsing
+  a different plan leaves the shared cache and database untouched.
 
 - **`prelievi.json`** — shared with Prelievi (already documented). Drives the
   per-parcel page's *Produzione storica* stacked bar chart, as in

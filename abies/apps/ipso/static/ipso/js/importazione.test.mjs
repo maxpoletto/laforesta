@@ -71,6 +71,18 @@ class MockElement {
     };
   }
   get childElementCount() { return this.children.filter(c => c instanceof MockElement).length; }
+  get value() {
+    if (this.tagName === 'select') {
+      return this.children.find(option => option.selected)?.value ?? '';
+    }
+    return this._value;
+  }
+  set value(value) {
+    this._value = value;
+    if (this.tagName === 'select') {
+      for (const option of this.children) option.selected = option.value === String(value);
+    }
+  }
   _classes() { return new Set(this.className.split(/\s+/).filter(Boolean)); }
   _setClasses(classes) { this.className = [...classes].join(' '); }
   setAttribute(name, value) {
@@ -86,6 +98,11 @@ class MockElement {
   }
   appendChild(child) {
     child.parentNode = this;
+    if (this.tagName === 'select') {
+      if (child.selected) {
+        for (const option of this.children) option.selected = false;
+      } else if (!this.children.length) child.selected = true;
+    }
     this.children.push(child);
     return child;
   }
@@ -191,6 +208,7 @@ class MockElement {
     clone.rel = this.rel;
     clone.type = this.type;
     clone.checked = this.checked;
+    clone.selected = this.selected;
     clone.disabled = this.disabled;
     clone.placeholder = this.placeholder;
     if (deep) for (const child of this.children) clone.appendChild(child.cloneNode(true));
@@ -551,10 +569,15 @@ const details = new Map([
   ['/api/ipso/uploads/502/', uploadDetail(502, [record(4, 38.4, 16.4, 'Leccio')])],
   ['/api/ipso/uploads/503/', uploadDetail(503, [record(5, 38.5, 16.5)], IPSO_MODE_SAMPLES)],
 ]);
+details.get('/api/ipso/uploads/502/').targets = [
+  {id: 900, label: 'Intervento scelto in Ipso'}, {id: 901, label: 'Altra destinazione'},
+];
+details.get('/api/ipso/uploads/502/').suggested_target_id = 900;
 
 const importErrors = ['Riga 1: errore uno.', 'Riga 2: errore due.'];
 const importWarnings = ['Riga 1: altezza non misurata.', 'Riga 1: particella diversa.'];
 const sampleImportBodies = [];
+const markImportBodies = [];
 let partialReviewTest = false;
 let partialCompleted = false;
 const partialBodies = [];
@@ -562,6 +585,7 @@ const partialBodies = [];
 globalThis.fetch = async (url, opts = {}) => {
   if (opts.method === 'POST' &&
       /^\/api\/ipso\/uploads\/\d+\/import-martellate\/$/.test(url)) {
+    markImportBodies.push(JSON.parse(opts.body));
     return response({
       message: importErrors.join(' '),
       [FIELD_ERRORS]: importErrors,
@@ -623,6 +647,10 @@ clickInboxOpen(0);
 await flushSeveral();
 
 const detailEl = contentEl.querySelector('[data-role="detail"]');
+const legacyPanel = detailEl.querySelector('.ipso-import-target');
+eq(legacyPanel.querySelector('select').value, '', 'legacy session leaves the import destination unselected');
+check(legacyPanel.querySelector('.btn-import').disabled,
+      'legacy import requires an explicit destination choice');
 eq(tableInstances.at(-1).data.length, 3, 'opening an upload renders the preview table rows');
 const previewColumns = tableInstances.at(-1).columns;
 const previewAccColumn = previewColumns.find(column => column.key === S.COL_ACC_M);
@@ -651,11 +679,16 @@ eq(latestTreeMarkers().map(marker => marker.latlng), [[38.4, 16.4]],
 const importPanel = detailEl.querySelector('.ipso-import-target');
 check(Boolean(importPanel), 'writer sees the import target panel');
 const targetSelect = importPanel.querySelector('select');
-targetSelect.value = '900';
+eq(targetSelect.value, '900', 'the intervention hint preselects the import destination');
+check(!importPanel.querySelector('.btn-import').disabled,
+      'a valid suggested intervention enables import');
+targetSelect.value = '901';
 for (const fn of targetSelect._listeners.change || []) fn({ target: targetSelect });
 importPanel.querySelector('.btn-import').click();
 modalEl.querySelector('[data-action="confirm"]').click();
 await flushSeveral();
+eq(markImportBodies.at(-1).harvest_plan_item_id, 901,
+   'import submits the reviewer override instead of the original intervention hint');
 const errorEl = modalEl.querySelector('.modal-error');
 check(Boolean(errorEl), 'failed import opens the error modal');
 eq(errorEl.textContent, importErrors.join('\n'),

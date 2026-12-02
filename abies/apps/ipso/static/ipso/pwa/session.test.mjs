@@ -118,6 +118,25 @@ check(
   'nextNumberDefault ignores non-integer values',
 );
 
+const gpsParcel = { region_id: 1, parcel_id: 10 };
+const target = { region_id: 1, parcel_id: 10 };
+for (const [gps, input, intervention, matches, label] of [
+  [gpsParcel, gpsParcel, target, true, 'GPS, input and intervention agree'],
+  [gpsParcel, gpsParcel, { ...target, parcel_id: 11 }, false, 'wrong intervention parcel'],
+  [gpsParcel, { ...gpsParcel, parcel_id: 11 }, target, false, 'manual input differs from GPS'],
+  [null, gpsParcel, target, false, 'unknown or stale GPS parcel'],
+  [gpsParcel, null, target, false, 'missing input parcel'],
+  [gpsParcel, gpsParcel, { ...target, parcel_id: null }, true, 'region-wide intervention'],
+  [gpsParcel, gpsParcel, { ...target, parcel_id: null, damaged: false }, true,
+    'region-wide Fitosanitario snapshot works without a damaged flag'],
+  [gpsParcel, gpsParcel, { ...target, parcel_id: 11, damaged: true, unhealthy: true, psr: true }, false,
+    'flags do not broaden an explicitly parcel-scoped intervention'],
+  [gpsParcel, gpsParcel, { region_id: 2, parcel_id: null }, false, 'wrong region-wide intervention'],
+  [gpsParcel, gpsParcel, undefined, true, 'legacy session without intervention'],
+]) {
+  check(session.markParcelMatches(gps, input, intervention) === matches, label);
+}
+
 if (failures.length) {
   console.error(failures.join('\n'));
   process.exit(1);

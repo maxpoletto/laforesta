@@ -55,6 +55,8 @@ assertEqual(formatCenter([38.1234567, 16.2]), '38.123457,16.200000',
 
 let state = readBoscoParams({}, [7, 8]);
 assertEqual(state.regionId, 7, 'readBoscoParams: region fallback');
+assertEqual(state.planId, null, 'readBoscoParams: shared default without a view choice');
+assertEqual(readBoscoParams({ hp: '27' }, [7]).planId, 27, 'readBoscoParams: explicit plan view');
 assertEqual(state.mode, '1', 'readBoscoParams: default mode');
 assertEqual(state.mt, 's', 'readBoscoParams: default map token');
 assertEqual(state.center, null, 'readBoscoParams: no partial view');

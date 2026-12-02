@@ -634,7 +634,8 @@ class TestGenerateBoscoDigests:
         generate_future_production()
         data = self._read(tmp_path, DIGEST_FUTURE_PRODUCTION)
         cols = data[COLUMNS]
-        assert data[ROWS] == [[
+        assert data['default_plan_id'] == plan.id
+        assert data['plans'][0][ROWS] == [[
             highforest.id, highforest.version, plan.id, parcels[0].id,
             parcels[0].region.name, parcels[0].name, 2028, 12.5,
         ]]

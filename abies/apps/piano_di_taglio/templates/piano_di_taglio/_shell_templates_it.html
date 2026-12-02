@@ -94,6 +94,10 @@ render context.
           <textarea id="pdt-edit-desc" name="description" rows="3"></textarea>
         </div>
       </div>
+      <label title="Solo un piano può essere attivo in qualsiasi momento">
+        <input type="checkbox" id="pdt-edit-active" name="active">
+        Piano attualmente attivo
+      </label>
       {% include "base/_partials/_form_actions.html" with submit_label=S.SAVE %}
     </form>
   </div>

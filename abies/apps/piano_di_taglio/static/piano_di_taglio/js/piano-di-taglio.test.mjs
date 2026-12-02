@@ -230,6 +230,7 @@ function buildPageTemplate() {
   ]);
   frag.appendChild(el('div', { className: 'pdt-header' }, [
     headerLeft,
+    el('button', { dataset: { action: 'edit-plan' } }),
     el('button', { dataset: { action: 'delete-plan' } }),
   ]));
   frag.appendChild(el('div', { dataset: { target: 'description' } }));
@@ -327,6 +328,22 @@ function buildConfirmTemplate() {
   return frag;
 }
 
+function buildEditPlanTemplate() {
+  const form = el('form', { dataset: { role: 'details-form' } });
+  for (const [id, name, type] of [
+    ['pdt-edit-name', 'name', 'text'], ['pdt-edit-desc', 'description', 'text'],
+    ['pdt-edit-y1', 'year_start', 'number'], ['pdt-edit-y2', 'year_end', 'number'],
+    ['pdt-edit-active', 'active', 'checkbox'],
+  ]) {
+    const input = el('input', {id, type});
+    input.name = name;
+    input.checked = false;
+    form.appendChild(input);
+  }
+  form.appendChild(el('button', {dataset: {action: 'cancel'}}));
+  return el('fragment', {}, [form]);
+}
+
 function buildCascadeTemplate() {
   const frag = el('fragment');
   frag.appendChild(el('h2', { dataset: { field: 'title' } }));
@@ -359,6 +376,7 @@ const links = [];
 const templates = {
   'tmpl-csv-import-modal': {content: csvImportTemplate(tag => el(tag))},
   'tmpl-pdt-page': { content: buildPageTemplate() },
+  'tmpl-pdt-edit-plan': { content: buildEditPlanTemplate() },
   'tmpl-table-summary-label': { content: buildTableSummaryTemplate() },
   'tmpl-pdt-item-view': { content: buildItemViewTemplate() },
   'tmpl-pdt-item-subsection': { content: buildSubsectionTemplate() },
@@ -501,8 +519,10 @@ const {
   COL_COPPICE, FIELD_CHECK_ONLY, MESSAGE, ROW_ID, VERSION,
 } = await import(staticModule('base/js/constants.js'));
 
-const planColumns = [ROW_ID, S.COL_NAME, S.COL_DESCRIPTION, S.COL_YEAR_START, S.COL_YEAR_END];
-const planDigest = { columns: planColumns, rows: [[10, 'Piano', '', 2026, 2029]] };
+const planColumns = [ROW_ID, S.COL_NAME, S.COL_DESCRIPTION, S.COL_YEAR_START, S.COL_YEAR_END,
+  VERSION, S.COL_ACTIVE];
+const planDigest = { columns: planColumns, rows: [[10, 'Piano', '', 2026, 2029, 1, false]] };
+const planSaves = [];
 const speciesDigest = {
   columns: [ROW_ID, S.COL_NAME],
   rows: [[1, 'Abete bianco'], [2, 'Castagno'], [3, 'Faggio']],
@@ -740,6 +760,14 @@ function latestTreeMarkers() {
 
 globalThis.fetch = async (url, options = {}) => {
   fetchUrls.push(String(url));
+  if (url === '/api/piano-di-taglio/plan/save/' && options.method === 'POST') {
+    const body = JSON.parse(options.body);
+    planSaves.push(body);
+    const saved = [...planDigest.rows[0]];
+    saved[planColumns.indexOf(VERSION)] = Number(body.version) + 1;
+    saved[planColumns.indexOf(S.COL_ACTIVE)] = body.active;
+    return response({patches: [{data_id: 'harvest_plans', row_id: 10, record: saved}]}, 'v2');
+  }
   if (url === '/api/piano-di-taglio/plan/import-csv/' && options.method === 'POST') {
     calendarImports.push(JSON.parse(options.body));
     return response(calendarImportStatus === 200 ? {row_id:10} :
@@ -860,6 +888,47 @@ async function finish() {
   leafletMaps = [];
   leafletMarkerGroups = [];
   await flushAsyncWork();
+}
+
+// Exercise the real edit-modal handler with both stored values. An unchecked
+// checkbox must send explicit false so the server can deactivate the plan.
+{
+  const previousRole = document.body.dataset.role;
+  const previousFormData = globalThis.FormData;
+  const originalPlan = [...planDigest.rows[0]];
+  globalThis.FormData = class {
+    constructor(form) { this.form = form; }
+    get(name) { return this.form.querySelector(`[name="${name}"]`)?.value ?? null; }
+  };
+  document.body.dataset.role = 'writer';
+  try {
+    for (const active of [false, true]) {
+      planDigest.rows[0] = [...originalPlan];
+      planDigest.rows[0][planColumns.indexOf(S.COL_ACTIVE)] = active;
+      cache.set('harvest_plans', planDigest);
+      await pdt.mount({});
+      contentEl.querySelector('[data-action="edit-plan"]').click();
+      const form = modalEl.querySelector('[data-role="details-form"]');
+      const checkbox = form.querySelector('#pdt-edit-active');
+      eq(checkbox.checked, active, `edit modal initializes active=${active} from its plan`);
+      checkbox.checked = !active;
+      for (const submit of form._listeners.submit || []) await submit({preventDefault() {}});
+      eq(planSaves.at(-1).active, !active, `edit modal submits explicit active=${!active}`);
+      eq(planSaves.at(-1).row_id, '10', 'checkbox submission targets the plan being edited');
+      eq(planSaves.at(-1).version, '1', 'checkbox submission includes the current edit version');
+      check(!modalEl.classList.contains('open'), 'successful activation save dismisses the modal');
+      contentEl.querySelector('[data-action="edit-plan"]').click();
+      eq(modalEl.querySelector('#pdt-edit-active').checked, !active,
+         'reopening the modal uses the saved activation state');
+      modalEl.querySelector('[data-action="cancel"]').click();
+      await finish();
+    }
+  } finally {
+    globalThis.FormData = previousFormData;
+    document.body.dataset.role = previousRole;
+    planDigest.rows[0] = originalPlan;
+    cache.set('harvest_plans', planDigest);
+  }
 }
 
 // Calendar tables show cadastral parcel/region area as the fifth visible column.

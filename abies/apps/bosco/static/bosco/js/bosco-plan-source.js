@@ -1,87 +1,40 @@
-import { fetchJSON, postJSON } from '../../base/js/api.js';
-import { applyResponseChanges } from '../../base/js/cache.js';
-import {
-  FIELD_ACTIVE_ID, FIELD_HARVEST_PLAN_ID, FIELD_ID, FIELD_NAME,
-  FIELD_NONCE, FIELD_PLANS, FIELD_YEAR_START, FIELD_YEAR_END,
-} from '../../base/js/constants.js';
+import { COLUMNS, ROWS, FIELD_CALENDAR, FIELD_DEFAULT_PLAN_ID,
+  FIELD_ID, FIELD_NAME, FIELD_PLANS, FIELD_SELECTED_PLAN,
+  FIELD_YEAR_START, FIELD_YEAR_END } from '../../base/js/constants.js';
 import * as S from '../../base/js/strings.js';
 
-const SOURCE_URL = '/api/bosco/plan-source/';
+/** Select a single-plan dataset for map and print consumers. */
+export function futureDataForPlan(data, planId) {
+  if (!data) return null;
+  const plans = data[FIELD_PLANS];
+  const source = plans.find(plan => plan[FIELD_SELECTED_PLAN][FIELD_ID] === planId)
+    || plans.find(plan => plan[FIELD_SELECTED_PLAN][FIELD_ID] === data[FIELD_DEFAULT_PLAN_ID]);
+  return {
+    [COLUMNS]: data[COLUMNS], [ROWS]: [], [FIELD_SELECTED_PLAN]: null, [FIELD_CALENDAR]: [],
+    ...source,
+  };
+}
 
-/** A single saved source shared by both planned-harvest map views. */
-export function wirePlanSource(host, { canEdit, onRefresh }) {
+export function wirePlanSource(host, { onSelect }) {
   const select = host.querySelector('select');
   const message = host.querySelector('[data-role="plan-source-message"]');
-  let activeId = null;
-  let loaded = false;
-  let pending = null;
-  let busy = false;
-  let disposed = false;
-
-  function updateDisabled() {
-    select.disabled = !canEdit || busy || !loaded || !select.options.length;
-  }
-
-  function load(force = false) {
-    if (disposed || (loaded && !force)) return Promise.resolve();
-    if (pending) return pending;
-    select.disabled = true;
-    pending = (async () => {
-      try {
-        const { data } = await fetchJSON(`${SOURCE_URL}data/`);
-        if (disposed) return;
-        activeId = data[FIELD_ACTIVE_ID];
-        select.replaceChildren();
-        for (const plan of data[FIELD_PLANS]) {
-          const option = document.createElement('option');
-          option.value = String(plan[FIELD_ID]);
-          option.textContent = `${plan[FIELD_NAME]} (${plan[FIELD_YEAR_START]}–${plan[FIELD_YEAR_END]})`;
-          select.appendChild(option);
-        }
-        select.value = String(activeId ?? '');
-        loaded = true;
-        message.textContent = select.options.length ? '' : S.BOSCO_NO_HARVEST_PLANS;
-      } catch {
-        if (!disposed) message.textContent = S.BOSCO_PLAN_SOURCE_ERROR;
-      } finally {
-        pending = null;
-        if (!disposed) updateDisabled();
-      }
-    })();
-    return pending;
-  }
-
-  async function change() {
-    if (!canEdit || busy || disposed) return;
-    const planId = Number(select.value);
-    if (!Number.isInteger(planId) || planId <= 0 || planId === activeId) return;
-    busy = true;
-    updateDisabled();
-    message.textContent = S.LOADING;
-    try {
-      const { data, status } = await postJSON(`${SOURCE_URL}save/`, {
-        [FIELD_HARVEST_PLAN_ID]: planId, [FIELD_NONCE]: crypto.randomUUID(),
-      });
-      if (status >= 400) throw new Error('Plan source save failed');
-      activeId = planId;
-      applyResponseChanges(data);
-      await onRefresh();
-      if (!disposed) await load(true);
-    } catch {
-      if (!disposed) {
-        select.value = String(activeId ?? '');
-        message.textContent = S.BOSCO_PLAN_SOURCE_ERROR;
-      }
-    } finally {
-      busy = false;
-      if (!disposed) updateDisabled();
-    }
-  }
-
+  const change = () => { if (select.value) onSelect(Number(select.value)); };
   select.addEventListener('change', change);
-  updateDisabled();
   return {
-    load,
-    destroy() { disposed = true; select.removeEventListener('change', change); },
+    update(data, planId) {
+      select.replaceChildren();
+      const selected = futureDataForPlan(data, planId)?.[FIELD_SELECTED_PLAN];
+      for (const source of data?.[FIELD_PLANS] || []) {
+        const plan = source[FIELD_SELECTED_PLAN];
+        const option = document.createElement('option');
+        option.value = String(plan[FIELD_ID]);
+        option.textContent = `${plan[FIELD_NAME]} (${plan[FIELD_YEAR_START]}–${plan[FIELD_YEAR_END]})`;
+        select.appendChild(option);
+      }
+      select.value = String(selected?.[FIELD_ID] ?? '');
+      select.disabled = !select.options.length;
+      message.textContent = select.options.length ? '' : S.BOSCO_NO_HARVEST_PLANS;
+    },
+    destroy() { select.removeEventListener('change', change); },
   };
 }

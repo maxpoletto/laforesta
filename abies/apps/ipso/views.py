@@ -115,7 +115,7 @@ from config.constants import (
     IPSO_ERROR_RATE_LIMITED, IPSO_ERROR_TOO_LARGE, IPSO_MODE_FREE_SURVEY,
     IPSO_MODE_MARTELLATE, IPSO_MODE_OBSERVATIONS, IPSO_MODE_POINTS, IPSO_MODE_SAMPLES,
     IPSO_REF_GENERATED_AT,
-    IPSO_REF_HISTORY, IPSO_REF_HYPSOMETRY, IPSO_REF_HYPSOMETRY_IDS, IPSO_REF_OBSERVATION_CATEGORIES,
+    IPSO_REF_HISTORY, IPSO_REF_HARVEST_PLAN, IPSO_REF_HYPSOMETRY, IPSO_REF_HYPSOMETRY_IDS, IPSO_REF_OBSERVATION_CATEGORIES,
     IPSO_REF_PAI,
     IPSO_REF_PARCELS, IPSO_REF_UPLOAD,
     IPSO_REF_PRESERVED_TREES, IPSO_REF_SAMPLE_AREA_MAX_NUMBERS,
@@ -332,6 +332,7 @@ def reference_json(request: HttpRequest) -> HttpResponse:
         IPSO_REF_UPLOAD: _upload_limits(),
         IPSO_REF_WORK_PACKAGES: _work_packages(sampling),
         IPSO_REF_HISTORY: _history_rows(),
+        IPSO_REF_HARVEST_PLAN: _ipso_harvest_plan(),
     }
     payload[FIELD_REFERENCE_VERSION] = _reference_version(payload)
     response = _json_response(
@@ -1589,6 +1590,29 @@ def _martellate_targets() -> list[dict]:
         if _is_valid_martellate_target(item):
             out.append({'id': item.id, 'label': _harvest_item_label(item)})
     return out
+
+
+def _ipso_harvest_plan():
+    from apps.base.models import HarvestPlan
+
+    plan = HarvestPlan.objects.filter(active=True).first()
+    if plan is None:
+        return None
+    items = []
+    for item in (plan.harvestplanitem_set
+                 .select_related('parcel__region', 'parcel__eclass', 'region', 'harvest_plan')
+                 .exclude(state=HarvestPlanItemState.CLOSED).order_by('year_planned', 'id')):
+        if not _is_valid_martellate_target(item):
+            continue
+        region = item.parcel.region if item.parcel_id else item.region
+        items.append({
+            'id': item.id, 'label': _harvest_item_label(item),
+            'region_id': region.id, 'region_name': region.name,
+            'parcel_id': item.parcel_id,
+            'parcel_name': item.parcel.name if item.parcel_id else '',
+            'damaged': item.damaged,
+        })
+    return {'id': plan.id, 'name': plan.name, 'items': items}
 
 
 def _is_valid_martellate_target(item: HarvestPlanItem) -> bool:

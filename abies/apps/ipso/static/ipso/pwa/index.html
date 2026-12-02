@@ -69,7 +69,13 @@
           <span class="lbl" id="lbl-data"></span>
           <input id="in-data" type="date" required>
         </label>
-        <label class="field">
+        <div id="field-harvest-item" class="field" hidden>
+          <span id="pre-harvest-plan" class="lbl"></span>
+          <label for="in-harvest-item" id="lbl-harvest-item" class="lbl"></label>
+          <select id="in-harvest-item"></select>
+          <p id="pre-harvest-status" class="hint" role="status" hidden></p>
+        </div>
+        <label class="field" id="field-compresa">
           <span class="lbl" id="lbl-compresa"></span>
           <select id="in-compresa" required></select>
         </label>

@@ -26,7 +26,7 @@ const DB_NAME = 'ipso';
 // missing/extra fields without a structural change, so the bump is the
 // contract for "this code wrote/read vN-shaped rows" — not a migration
 // trigger at the moment.
-const SCHEMA_VERSION = 10;
+const SCHEMA_VERSION = 11;
 
 const STORE_SESSIONS = 'sessions';
 const STORE_TREES = 'trees';
@@ -290,6 +290,7 @@ async function startSession(db, fields) {
     id,
     point_set_name: fields.point_set_name,
     survey_name: fields.survey_name,
+    harvest_item: fields.harvest_item,
     schema_version: SCHEMA_VERSION,
     mode: fields.mode || IPSO_MODE_MARTELLATE,
     status: STATUS_OPEN,

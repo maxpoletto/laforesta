@@ -19,6 +19,8 @@ const RealIpso = createRequire(import.meta.url)('./ipso.js');
 const { createLocator, createOverride } = createRequire(import.meta.url)('./parcel-locator.js');
 const { createPointRecorder } = createRequire(import.meta.url)('./point-recorder.js');
 const { GPS_GREEN_M } = createRequire(import.meta.url)('./constants.js');
+const Wire = createRequire(import.meta.url)('./constants.js');
+const RealSession = createRequire(import.meta.url)('./session.js');
 const { S: catalog } = createRequire(import.meta.url)('./strings_it.js');
 const appSource = fs.readFileSync(path.join(here, 'app.js'), 'utf8') + `\n` +
   `globalThis.__ipsoAppTest = { State, boot, onSave, onEnd, onPause, onDeleteTree, updateSaveEnabled, ` +
@@ -32,7 +34,7 @@ const appSource = fs.readFileSync(path.join(here, 'app.js'), 'utf8') + `\n` +
   `restoreCachedBootResources, refreshBootResources, fetchMapOverlays, refreshMapOverlaySnapshot, wireAppUpdateButton, ` +
   `registerServiceWorker, watchServiceWorkerUpdates, activatePendingAppUpdate, ` +
   `showResumeDiscardModal, confirmResumeDiscard, hideResumeDiscardModal, ` +
-  `loadBearerToken, bearerHeaders };\n`;
+  `refreshParcelSelect, loadBearerToken, bearerHeaders };\n`;
 
 let pass = 0;
 const failures = [];
@@ -230,6 +232,7 @@ function makeHarness({ storedToken = 'test-token', hash = '', serviceWorker = nu
     GPS_PERMISSION_BANNER: 'gps denied',
     GPS_WARNING: catalog.GPS_WARNING,
     PRE_PICK_COMPRESA: 'pick region',
+    PRE_ACTIVE_HARVEST_PLAN: catalog.PRE_ACTIVE_HARVEST_PLAN,
     PRE_PICK_SURVEY: 'pick survey',
     PRE_NEW_FREE_SURVEY: 'Nuovo rilevamento libero',
     REC_H_MEASURED: 'h misurata',
@@ -267,6 +270,7 @@ function makeHarness({ storedToken = 'test-token', hash = '', serviceWorker = nu
     },
   });
   const context = {
+    ...Wire,
     console,
     setTimeout: () => 0,
     clearTimeout: () => {},
@@ -393,6 +397,7 @@ function makeHarness({ storedToken = 'test-token', hash = '', serviceWorker = nu
       },
     },
     session: {
+      markParcelMatches: RealSession.markParcelMatches,
       nextNumberDefault(trees) {
         const numbers = trees.map(tree => tree.numero)
           .filter(number => Number.isInteger(number));
@@ -512,6 +517,8 @@ function referenceFixture(version = 'cached') {
     sampling: { surveys: [], sample_areas: [] },
     pai: { preserved_trees: [] },
     observation_categories: [],
+    harvest_plan: { id: 1, name: 'Piano attivo', items: [{ id: 77, label: 'Serra 1',
+      region_id: 1, region_name: 'Serra', parcel_id: 100, parcel_name: '1', damaged: true }] },
   };
 }
 
@@ -685,15 +692,26 @@ const session = {
     ...referenceFixture(), parcels: [parcel, { ...parcel, parcel_id: 101, particella: '8' }],
   };
   app.State.parcelFeatures = [feature];
+  app.State.reference.harvest_plan.items[0].region_name = region;
+  app.State.reference.harvest_plan.items[0].parcel_name = '7a';
   element('in-operatore').value = 'Mario';
   element('in-data').value = '2026-06-17';
   element('in-compresa').value = region;
   app.wirePreSession();
   const [submit] = element('pre-form')._listeners.submit;
   await submit({ preventDefault() {} });
+  check(!app.State.session, 'mark creation requires an explicit intervention choice');
+  element('in-harvest-item').value = '77';
+  await submit({ preventDefault() {} });
   eq(app.State.currentScreen, 'screen-rec', 'a parcel-backed martellata opens the recorder');
   eq(element('toast').textContent, '', 'starting a parcel-backed session shows no error');
   eq(app.State.session?.region_id, 1, 'the recording session keeps the selected region ID');
+  eq(app.State.session.work_package_id, 'harvest:77', 'new mark session captures its destination hint');
+  check(app.State.session.catastrofata, 'damaged status is derived from the intervention');
+  eq(app.State.session.harvest_item, app.State.reference.harvest_plan.items[0],
+     'new mark session captures the intervention scope and display name');
+  app.State.reference.harvest_plan.items[0].parcel_id = 999;
+  eq(app.State.session.harvest_item.parcel_id, 100, 'session scope is independent of later reference changes');
   eq(element('in-particella-rec').options.map(option => option.value), ['__auto__', '7a'],
      'the recorder offers the mapped parcel even when the region name contains a hyphen');
 
@@ -704,6 +722,32 @@ const session = {
     return {};
   };
   app.ensureMap();
+}
+
+// Old bundles and missing/empty active plans block only new mark creation.
+for (const plan of [undefined, null, { id: 2, name: 'Empty', items: [] }]) {
+  const { context, elements } = makeHarness(), app = context.__ipsoAppTest;
+  app.State.db = {};
+  app.State.reference = referenceFixture();
+  if (plan === undefined) delete app.State.reference.harvest_plan;
+  else app.State.reference.harvest_plan = plan;
+  app.validateReference(app.State.reference);
+  context.session.validateTree = RealSession.validateTree;
+  app.wireRecording();
+  context.Store.listResumableSessions = async () => [{ ...session, status: 'open' }];
+  context.Store.getSession = async () => ({ ...session, status: 'open' });
+  await app.enterPreSession('martellate');
+  check(elements.get('btn-start').disabled, 'missing eligible interventions disable new marks');
+  check(!elements.get('pre-harvest-status').hidden, 'unavailable context has an explanation');
+  check(elements.get('field-compresa').hidden && !elements.get('field-harvest-item').hidden,
+        'mark start shows intervention instead of compresa');
+  eq(elements.get('pre-continue-list').children.length, 1, 'legacy continuation remains available');
+  await elements.get('pre-continue-list').children[0].click();
+  eq(app.State.currentScreen, 'screen-rec', 'legacy session resumes without a current active plan');
+  check(!app.State.session.harvest_item, 'legacy resume does not acquire a destination');
+  await app.enterPreSession('observations');
+  check(!elements.get('btn-start').disabled && !elements.get('field-compresa').hidden,
+        'other modes can still start without a harvest plan');
 }
 
 // A previously provisioned device keeps using the bearer secret stored before
@@ -1555,6 +1599,31 @@ function recordingHarness() {
   return { ...harness, app, values };
 }
 
+// A red parcel is advisory. Fresh GPS and valid measurements may still save.
+{
+  const { app, context, elements, events } = recordingHarness();
+  context.parcelIdentity = parcelIdentity;
+  app.State.session.harvest_item = { region_id: 1, parcel_id: 999 };
+  app.State.override = createOverride();
+  const feature = { properties: { region_id: 1, parcel_id: 100, layer: 'Serra', name: 'Serra-1' } };
+  app.State.locator = { getCommitted: () => feature, onFix() {} };
+  app.State.gps = { snapshot: () => ({ lat: 38.5, lon: 16.3, acc: 3 }) };
+  app.State.lastFix = { lat: 38.5, lon: 16.3, acc: 3 };
+  context.Store.listTrees = async () => [];
+  context.session.validateTree = RealSession.validateTree;
+  app.refreshParcelSelect();
+  check(elements.get('in-particella-rec').classList.contains('error'), 'wrong target parcel is red');
+  app.updateSaveEnabled();
+  check(!elements.get('btn-save').disabled, 'red target mismatch permits save');
+  await app.onSave();
+  check(events.includes('addTree'), 'red target mismatch persists the measured tree');
+  app.State.session.harvest_item = { region_id: 1, parcel_id: 100 };
+  app.refreshParcelSelect();
+  check(!elements.get('in-particella-rec').classList.contains('error'), 'GPS/input/target agreement clears red');
+  app.renderGpsStatus({ fix: null, tier: 'red' });
+  check(elements.get('in-particella-rec').classList.contains('error'), 'lost GPS makes a retained parcel red');
+}
+
 // Acquire the guard before the first await, even for unnumbered trees.
 for (const blank of [false, true]) {
   const { context, app, events, values, elements } = recordingHarness();
@@ -2021,6 +2090,9 @@ for (const failure of ['session-refresh', 'preference', 'backup']) {
   context.document.getElementById('in-gruppo').value = 'C';
   app.State.gps = context.createGps();
   app.State.wakeLock = { release() { events.push('releaseWakeLock'); } };
+  const originalTarget = { ...app.State.reference.harvest_plan.items[0] };
+  app.State.session.harvest_item = originalTarget;
+  app.State.session.work_package_id = 'harvest:77';
   let release, stored;
   context.Store.saveSessionDraft = (_db, _id, draft) => new Promise(resolve => {
     stored = { ...app.State.session, recording_draft: structuredClone(draft) };
@@ -2041,6 +2113,7 @@ for (const failure of ['session-refresh', 'preference', 'backup']) {
         !events.some(event => Array.isArray(event) && event[0] === 'uploadEnter'),
         'pause stops sensors without export or upload');
   eq(stored.status, 'open', 'paused session remains open');
+  app.State.reference.harvest_plan = { id: 99, name: 'Different active plan', items: [] };
   context.Store.getSession = async () => stored;
   app.State.numpad.clear();
   app.State.speciesName = '';
@@ -2049,6 +2122,9 @@ for (const failure of ['session-refresh', 'preference', 'backup']) {
   await app.enterPreSession('martellate');
   await elements.get('pre-continue-list').children[0].click();
   eq(app.State.session.id, 's1', 'continuation opens its existing session');
+  eq(app.State.session.harvest_item, originalTarget, 'pause/resume preserves scope after active plan changes');
+  eq(RealUpload.buildUploadPayload(app.State.session, [], app.State.reference, '').session.work_package_id,
+     'harvest:77', 'upload keeps the original intervention after active plan changes');
   eq(['d', 'h', 'numero'].map(field => app.State.numpad.value(field)), ['42', '22', '71'],
      'resume restores unfinished measurements and the exact number');
   eq([app.State.speciesName, elements.get('in-gruppo').value, app.State.override.getManual(),

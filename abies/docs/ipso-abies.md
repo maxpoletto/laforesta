@@ -117,6 +117,9 @@ Protected data endpoints require the shared bearer:
 - sampling surveys, sample grids, sample areas, and existing max tree numbers;
 - PAI preserved-tree context;
 - active observation categories;
+- `harvest_plan`: the explicitly active plan and its eligible, non-closed
+  marking interventions, or null when no plan is active. Parcel-scoped coppice
+  interventions are excluded; region-wide interventions remain eligible;
 - work-package options used by Ipso modes;
 - lightweight `history` metadata (kind, ID, year, label, tree count, and
   detail URL) for marks and surveys containing trees;
@@ -171,6 +174,31 @@ local-only, but recording cannot resume until reference data is available. Field
 sessions and trees remain in IndexedDB throughout.
 
 ### Starting a field session
+
+New **Martellata** sessions choose an **Intervento** from the active harvest
+plan instead of choosing a compresa. The active plan name is shown above the
+selector. An explicit intervention choice is required; its scope determines
+the compresa and **Catastrofato** flag. With no active plan, no eligible items,
+or a legacy reference bundle without this context, an explanatory message
+blocks new martellate. Refreshing references adopts activation changes made
+in Abies; an offline device uses its last successful reference download.
+
+The session stores the chosen intervention's ID as `work_package_id=harvest:N`
+and a `harvest_item` snapshot of its scope and label. Pause/resume and reference
+refreshes preserve this context even if another plan becomes active. Existing
+sessions without an intervention remain resumable and uploadable and do not
+acquire a target automatically.
+
+In mark recording, the parcel field is red unless fresh GPS identifies the
+same parcel as the input and the intervention. For region-wide interventions,
+the intervention only constrains the region. This scope is stored explicitly:
+`harvest_item.parcel_id = null` means the whole compresa; a parcel ID limits it
+to that parcel. Ipso uses this scope directly rather than deriving it from the
+flags. Abies permits region-wide scope for **Catastrofato** or **Fitosanitario**;
+**PSR** alone does not permit it. Unknown/stale GPS is red; manual
+input remains available. Red is advisory: valid measurements, a selected parcel
+and fresh GPS still permit saving. Import separately enforces the selected
+destination's parcel/region scope through the excluded-row CSV workflow.
 
 The landing page offers `Rilevamento alberi`, `Rilevamento punti`,
 `Martellata` and `Osservazione`. For trees, the first option in
@@ -338,7 +366,7 @@ invalid responses never replace a cached row.
 
 ## Local IndexedDB schema
 
-IndexedDB schema v10 captures canonical identity at the moment data is recorded:
+IndexedDB schema v11 captures canonical identity at the moment data is recorded:
 the session stores its region and selected survey IDs, and each observation
 stores region, parcel, species, and (for sampling) sample-area IDs. Display names
 remain alongside them solely for the operator UI and CSV export. Upload payloads
@@ -355,6 +383,21 @@ observation clears the draft in the same transaction as the record insert, so
 a reload cannot restore an entry that was already saved. Older sessions without
 a draft resume with a fresh entry. The additive upgrade preserves existing
 sessions, trees, protected-resource snapshots and pending-upload payloads.
+
+Schema v11 stores the chosen marking intervention in two forms:
+
+- `harvest_item` is an optional local copy of the intervention's ID, label,
+  region and parcel IDs/names, and damaged flag at session creation. Ipso uses
+  its scope for the red parcel warning and its label in the continuation list.
+  It survives pause/resume and reference refreshes and is not sent in uploads.
+- `work_package_id` is the existing source-context identifier, sent with the
+  upload. For marks it is `harvest:N`, where N is the intervention ID; structured
+  surveys use `sampling_survey:N`. Abies uses an eligible marking intervention
+  to preselect the import destination, which the reviewer can change. Eligibility
+  and parcel scope are checked against current Abies data during import.
+
+Older sessions may lack both forms of intervention context. No existing session
+or frozen upload is rebound to a current intervention during the upgrade.
 
 ## Ipso -> Abies data
 

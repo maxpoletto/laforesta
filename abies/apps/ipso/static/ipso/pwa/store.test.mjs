@@ -174,6 +174,14 @@ function makeStoreDb({ sessions = [], trees = [], meta = [] } = {}, hooks = {}) 
       }
       function objectStore(name, keyField) {
         return {
+          add(row) {
+            const copy = structuredClone(row);
+            return request(() => {
+              if (working[name].has(copy[keyField])) throw new Error('duplicate key');
+              working[name].set(copy[keyField], copy);
+              return copy[keyField];
+            }, name, 'add');
+          },
           get(key) {
             return request(() => {
               return structuredClone(working[name].get(key));
@@ -229,7 +237,22 @@ check(
   Store.nextSeqAfterRows([]) === 1,
   'nextSeqAfterRows starts fresh sessions at one',
 );
-check(Store.SCHEMA_VERSION === 10, 'schema v10 adds paused entry drafts');
+check(Store.SCHEMA_VERSION === 11, 'schema v11 adds a captured intervention context');
+{
+  const db = makeStoreDb();
+  const target = { id: 27, label: 'Selected intervention', region_id: 1, parcel_id: 2, damaged: true };
+  const started = await Store.startSession(db, {
+    mode: 'martellate', work_package_id: 'harvest:27', harvest_item: target,
+    region_id: 1, compresa: 'Serra', catastrofata: true, data: '2026-12-02', operatore: 'Tester',
+  });
+  target.parcel_id = 999;
+  await Store.saveSessionDraft(db, started.id, { number: '7', manualParcel: '2' });
+  const restored = await Store.getSession(db, started.id);
+  check(restored.harvest_item.parcel_id === 2 && restored.harvest_item.label === 'Selected intervention',
+        'IndexedDB preserves the captured intervention independently of changed reference objects');
+  check(restored.work_package_id === 'harvest:27' && restored.catastrofata && restored.recording_draft.number === '7',
+        'pause stores the intervention hint, damaged flag and unfinished entry together');
+}
 check(
   Store.isResumableStatus(Store.STATUS_OPEN) &&
     Store.isResumableStatus(Store.STATUS_PENDING_UPLOAD) &&

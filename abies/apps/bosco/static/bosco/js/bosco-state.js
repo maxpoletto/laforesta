@@ -81,6 +81,7 @@ export function readBoscoParams(params, regionIds = []) {
 
   return {
     regionId,
+    planId: intParam(params, 'hp'),
     mode,
     mt,
     basemap: mapTypeName(mt),

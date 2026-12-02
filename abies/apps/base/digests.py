@@ -45,8 +45,8 @@ from config.constants import (
     DIGEST_PARCEL_DENDROMETRY, DIGEST_PARCEL_DENDROMETRY_POINTS,
     DIGEST_PREFIX_MARK_TREES, DIGEST_PREFIX_SAMPLED_TREES,
     DIGEST_OBSERVATIONS, DIGEST_PRESERVED_TREES, FIELD_CATEGORIES,
-    FIELD_CATEGORY_IDS, FIELD_DIAMETER_CLASS_MODE, FIELD_FIRST_DATE, FIELD_ID,
-    FIELD_LAST_DATE, FIELD_TIMESTAMP_LABEL, FIELD_SELECTED_PLAN, FIELD_CALENDAR, FIELD_YEARS,
+    FIELD_CATEGORY_IDS, FIELD_DEFAULT_PLAN_ID, FIELD_DIAMETER_CLASS_MODE, FIELD_FIRST_DATE, FIELD_ID,
+    FIELD_LAST_DATE, FIELD_TIMESTAMP_LABEL, FIELD_SELECTED_PLAN, FIELD_CALENDAR, FIELD_YEARS, FIELD_PLANS,
     FIELD_PARCEL_ID, FIELD_YEAR_START, FIELD_YEAR_END,
     FIELD_NAME, FIELD_NUMBER, FIELD_PHOTO_COUNT, FIELD_REGION_ID,
     FIELD_SAMPLE_AREA_ID, FIELD_SHOOT, FIELD_SORT_ORDER, FIELD_SPECIES,
@@ -1529,35 +1529,43 @@ def build_future_production_record(item) -> list:
 
 
 def generate_future_production() -> None:
-    from apps.base.models import HarvestPlanItem
+    from apps.base.models import HarvestPlan, HarvestPlanItem
 
-    plan = active_or_default_harvest_plan()
-    items = []
-    if plan is not None:
-        items = list(HarvestPlanItem.objects
-                     .filter(harvest_plan=plan, parcel__isnull=False)
-                     .select_related('parcel__region', 'parcel__eclass')
-                     .order_by('parcel__region__name', 'parcel__name', 'year_planned', 'id'))
+    default = active_or_default_harvest_plan()
+    by_plan = {}
+    for item in (HarvestPlanItem.objects.filter(parcel__isnull=False)
+                 .select_related('parcel__region', 'parcel__eclass')
+                 .order_by('parcel__region__name', 'parcel__name', 'year_planned', 'id')):
+        by_plan.setdefault(item.harvest_plan_id, []).append(item)
+    sources = [_future_plan_data(plan, by_plan.get(plan.id, []))
+               for plan in HarvestPlan.objects.order_by('-year_start', 'name', 'id')]
+    _write_gzip_json(
+        {'columns': FUTURE_PRODUCTION_COLUMNS,
+         FIELD_DEFAULT_PLAN_ID: default.id if default else None, FIELD_PLANS: sources},
+        _dest(DIGEST_FUTURE_PRODUCTION),
+    )
+    logger.info('%s.json.gz: %s plans', DIGEST_FUTURE_PRODUCTION, len(sources))
+
+
+def _future_plan_data(plan, items):
+    """Plan-specific snapshots share one digest and its existing dirty marks."""
     # Preserve the volume forecast's existing high-forest/non-null definition.
     rows = [build_future_production_record(item) for item in items
             if not item.parcel.eclass.coppice and item.volume_planned_m3 is not None]
     years_by_parcel = {}
     for item in items:
         years_by_parcel.setdefault(item.parcel_id, set()).add(item.year_planned)
-    selected = None if plan is None else {
+    selected = {
         FIELD_ID: plan.id, FIELD_NAME: plan.name,
         FIELD_YEAR_START: plan.year_start, FIELD_YEAR_END: plan.year_end,
     }
-    _write_gzip_json(
-        {'columns': FUTURE_PRODUCTION_COLUMNS, 'rows': rows,
-         FIELD_SELECTED_PLAN: selected,
-         FIELD_CALENDAR: [
-             {FIELD_PARCEL_ID: parcel_id, FIELD_YEARS: sorted(years)}
-             for parcel_id, years in sorted(years_by_parcel.items())
-         ]},
-        _dest(DIGEST_FUTURE_PRODUCTION),
-    )
-    logger.info('%s.json.gz: %s rows', DIGEST_FUTURE_PRODUCTION, len(rows))
+    return {
+        'rows': rows, FIELD_SELECTED_PLAN: selected,
+        FIELD_CALENDAR: [
+            {FIELD_PARCEL_ID: parcel_id, FIELD_YEARS: sorted(years)}
+            for parcel_id, years in sorted(years_by_parcel.items())
+        ],
+    }
 
 
 DENDROMETRY_COLUMNS = [

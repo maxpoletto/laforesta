@@ -152,12 +152,20 @@ but a reload would serve the browser's stale copy without ever revalidating
 lets the conditional GET answer 304 for unchanged digests, so it costs no
 bandwidth.
 
-The Bosco `future_production` digest also carries `selected_plan` metadata and
-per-parcel `calendar` years alongside its existing forecast table. These are
-one cached snapshot and share the same dirty marks; no separately persisted
-calendar totals or database schema are needed. See [Bosco](page-bosco.md).
-Migration `0033_refresh_calendar_digest` marks existing snapshots stale on
-upgrade, including untracked empty files, so the next read uses the new shape.
+The Bosco `future_production` digest carries a `plans` array of per-plan
+snapshots, each with `selected_plan`, forecast `rows`, and per-parcel `calendar`
+years. Its only top-level fields are `columns`, `default_plan_id`, and `plans`.
+The default is the explicitly active plan; otherwise it is the plan covering
+the current year with the latest end year. If neither exists,
+`default_plan_id` is null.
+
+A relevant plan, intervention, or parcel change marks the whole digest stale.
+The next regeneration rebuilds all plan snapshots together. Bosco selects the
+plan requested by the `hp` URL parameter from the downloaded `plans` array,
+falling back to `default_plan_id`. It builds a single-plan object locally for
+both maps and print output.
+See [Bosco](page-bosco.md). Migrations `0033_refresh_calendar_digest` and
+`0049_browsable_harvest_plans` refresh existing cached files on upgrade.
 
 ## Caching
 

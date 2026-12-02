@@ -36,7 +36,7 @@ from apps.base.numparse import (
 from apps.base.responses import (
     check_delete_version,
     conflict_response, csv_error_list, parse_json_body, row_delete,
-    row_patch, save_model_response, submitted_version, success_response,
+    row_patch, submitted_version, success_response,
     validation_error,
 )
 from apps.base.digests import (
@@ -82,6 +82,8 @@ from config.constants import (
     DATA_ID,
     DIGEST_FUTURE_PRODUCTION,
     FIELD_ACC_M,
+    FIELD_ACTIVE,
+    FIELD_DATA_IDS,
     FIELD_COPPICE_FILE,
     FIELD_CHECK_ONLY,
     FIELD_D_CM,
@@ -161,7 +163,7 @@ def mark_trees_data_view(request, item_id: int):
 @require_writer
 @require_POST
 def plan_save_view(request):
-    """Create or update a HarvestPlan (name + description + year range)."""
+    """Save plan metadata and explicitly switch the operational active plan."""
     body, error = parse_json_body(request)
     if error:
         return error
@@ -171,19 +173,46 @@ def plan_save_view(request):
     if errors:
         return validation_error(errors)
 
-    return save_model_response(
-        request, body, model=HarvestPlan, data_id='harvest_plans', row_id=plan_id,
-        values={
-            FIELD_NAME: name,
-            FIELD_DESCRIPTION: description,
-            FIELD_YEAR_START: year_start,
-            FIELD_YEAR_END: year_end,
-        },
-        row_fn=build_harvest_plan_record,
-        stale=('harvest_plans', DIGEST_FUTURE_PRODUCTION, 'audit'),
-        unique_field=FIELD_NAME, unique_value=name,
-        unique_error=S.ERR_PLAN_NAME_DUPLICATE, unique_case_insensitive=True,
-    )
+    if plan_id is None and body.get(ROW_ID) not in (None, ''):
+        return validation_error([S.ERR_ROW_ID_INVALID])
+    begin_nonce_write(request)
+    with transaction.atomic():
+        # Acquire SQLite's write lock before reading versions or the active
+        # flag. This no-op does not alter edit clocks or create audit events.
+        HarvestPlan.objects.filter(active=True).update(active=True)
+        plans = list(HarvestPlan.objects.select_for_update().order_by('id'))
+        plan = next((p for p in plans if p.id == plan_id), None)
+        if plan_id is not None:
+            if plan is None:
+                return JsonResponse({STATUS: STATUS_NOT_FOUND}, status=404)
+            if plan.version != submitted_version(body):
+                return conflict_response(data_id='harvest_plans', row_id=plan.id,
+                                         record=build_harvest_plan_record(plan))
+        if HarvestPlan.objects.filter(name__iexact=name).exclude(pk=plan_id).exists():
+            return validation_error([S.ERR_PLAN_NAME_DUPLICATE])
+        active = is_truthy(body[FIELD_ACTIVE]) if FIELD_ACTIVE in body else bool(plan and plan.active)
+        changed = []
+        if active:
+            for other in plans:
+                if other.active and other.id != plan_id:
+                    other.active = False
+                    other.version += 1
+                    other.save()
+                    changed.append(other)
+        if plan is None:
+            plan = HarvestPlan()
+        else:
+            plan.version += 1
+        plan.name, plan.description = name, description
+        plan.year_start, plan.year_end, plan.active = year_start, year_end, active
+        plan.save()
+        mark_stale('harvest_plans', DIGEST_FUTURE_PRODUCTION, 'audit')
+        return success_response(
+            request, body, data_id='harvest_plans', row_id=plan.id,
+            patches=[row_patch('harvest_plans', p.id, build_harvest_plan_record(p))
+                     for p in [plan, *changed]],
+            invalidates={FIELD_DATA_IDS: [DIGEST_FUTURE_PRODUCTION]},
+        )
 
 
 def _items_have_deletion_dependencies(items) -> bool:

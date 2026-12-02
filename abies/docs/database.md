@@ -329,10 +329,11 @@ explicitly reuses the same `tree_id`.
   - Denotes a multi-year harvest plan, comprising all or most parcels.
   - `name` is a short name used for selector widgets (e.g., "Piano di taglio
     2026-2040"), `description` is a longer text (sentence to short paragraph).
-  - `active` selects the shared source for Bosco > Caratteristiche > Prelievo
-    previsto and Calendario di taglio. The selector saves immediately in
-    either view (see page-bosco.md). At most
-    one harvest plan can have this flag set to true.
+  - `active` selects the operational plan offered for new Ipso martellate.
+    Set explicitly through **Piano attualmente attivo** in **Modifica piano**;
+    activating a plan deactivates the previous one atomically, advancing both
+    edit versions and histories. At most one plan can be active; none is allowed.
+    Bosco defaults to this plan but its view selector only changes the URL.
 
 - harvest_plan_item: (id:int, harvest_plan_id:int, region_id:int nullable,
   parcel_id:int nullable, state:int, year_planned:int,

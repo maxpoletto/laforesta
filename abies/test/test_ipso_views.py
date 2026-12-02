@@ -358,6 +358,65 @@ def test_ipso_data_download_accepts_preserved_shared_secret_after_upgrade(db):
 
 
 @override_settings(IPSO_SECRET='test-token')
+@pytest.mark.parametrize('region_flag', ['damaged', 'unhealthy'])
+def test_reference_mark_context_requires_explicit_active_plan(db, parcels, eclasses, region_flag):
+    plan = HarvestPlan.objects.create(name='Operational', year_start=2026, year_end=2030)
+    other_plan = HarvestPlan.objects.create(name='Old', year_start=2020, year_end=2025)
+    allowed = [HarvestPlanItem.objects.create(
+        harvest_plan=plan, parcel=parcels[0], year_planned=2026,
+        state=state, damaged=True,
+    ) for state in HarvestPlanItemState if state != HarvestPlanItemState.CLOSED]
+    region_item = HarvestPlanItem.objects.create(
+        harvest_plan=plan, region=parcels[0].region, year_planned=2027,
+        **{region_flag: True},
+    )
+    coppice = Parcel.objects.create(
+        region=parcels[0].region, name='C', area_ha=1,
+        eclass=next(e for e in eclasses if e.coppice),
+        intervention_interval=18, standards_per_ha=75,
+    )
+    HarvestPlanItem.objects.create(harvest_plan=plan, parcel=coppice, year_planned=2026)
+    HarvestPlanItem.objects.create(
+        harvest_plan=plan, parcel=parcels[0], year_planned=2026,
+        state=HarvestPlanItemState.CLOSED,
+    )
+    HarvestPlanItem.objects.create(harvest_plan=other_plan, parcel=parcels[0], year_planned=2021)
+
+    def reference():
+        response = Client().get('/ipso/reference.json', HTTP_AUTHORIZATION='Bearer test-token')
+        assert response.status_code == 200
+        return response.json()
+
+    before = reference()
+    assert before['harvest_plan'] is None
+    plan.active = True
+    plan.save()
+    after = reference()
+    assert after['reference_version'] != before['reference_version']
+    assert after['harvest_plan']['id'] == plan.id
+    assert after['harvest_plan']['name'] == plan.name
+    choices = after['harvest_plan']['items']
+    assert [row['id'] for row in choices] == [item.id for item in allowed] + [region_item.id]
+    assert choices[0]['region_id'] == parcels[0].region_id
+    assert choices[0]['region_name'] == parcels[0].region.name
+    assert choices[0]['parcel_id'] == parcels[0].id
+    assert choices[0]['parcel_name'] == parcels[0].name
+    assert choices[0]['damaged'] is True
+    assert choices[-1]['parcel_id'] is None
+    assert choices[-1]['parcel_name'] == ''
+    assert choices[-1]['damaged'] is (region_flag == 'damaged')
+    for item in [*allowed, region_item]:
+        item.state = HarvestPlanItemState.CLOSED
+        item.save()
+    closed = reference()
+    assert closed['harvest_plan']['items'] == []
+    assert closed['reference_version'] != after['reference_version']
+    plan.active = False
+    plan.save()
+    assert reference()['harvest_plan'] is None
+
+
+@override_settings(IPSO_SECRET='test-token')
 def test_reference_json_comes_from_abies_data(db, regions, parcels, species):
     grid = SampleGrid.objects.create(name='Ipso grid')
     area = SampleArea.objects.create(
@@ -2233,6 +2292,41 @@ def test_admin_deletes_staged_upload_record_and_files(
     assert IpsoUpload.history.filter(id=upload.id, history_type='-').exists()
     assert not inbox_path.exists()
     _assert_nonce_saved(admin_user, nonce)
+
+
+@override_settings(IPSO_SECRET='test-token')
+@pytest.mark.parametrize('hint', ['legacy', 'closed', 'deleted', 'valid'])
+def test_mark_destination_hint_is_optional_and_overridable(
+        writer_client, parcels, species, settings, tmp_path, hint):
+    settings.IPSO_INBOX_DIR = tmp_path / 'inbox'
+    original = _harvest_item(parcels)
+    destination_plan = HarvestPlan.objects.create(
+        name='Different plan', year_start=2026, year_end=2030, active=True,
+    )
+    destination = HarvestPlanItem.objects.create(
+        harvest_plan=destination_plan, parcel=parcels[0], year_planned=2027,
+    )
+    original_id = original.id
+    if hint == 'closed':
+        original.state = HarvestPlanItemState.CLOSED
+        original.save()
+    elif hint == 'deleted':
+        original.delete()
+    payload = _upload_payload(parcels, species, session_overrides={
+        FIELD_WORK_PACKAGE_ID: '' if hint == 'legacy' else f'harvest:{original_id}',
+    })
+    assert _post_upload(Client(), payload).status_code == 200
+    upload = IpsoUpload.objects.get()
+    detail = writer_client.get(reverse('ipso-upload-detail', args=[upload.id])).json()
+    assert detail['suggested_target_id'] == (original_id if hint == 'valid' else None)
+    assert destination.id in [row['id'] for row in detail['targets']]
+    response = writer_client.post(
+        reverse('ipso-upload-import-martellate', args=[upload.id]),
+        data=json.dumps({FIELD_HARVEST_PLAN_ITEM_ID: destination.id}),
+        content_type='application/json',
+    )
+    assert response.status_code == 200, response.content
+    assert TreeMark.objects.get().harvest_plan_item_id == destination.id
 
 
 @override_settings(IPSO_SECRET='test-token')
