@@ -34,7 +34,7 @@ const appSource = fs.readFileSync(path.join(here, 'app.js'), 'utf8') + `\n` +
   `restoreCachedBootResources, refreshBootResources, fetchMapOverlays, refreshMapOverlaySnapshot, wireAppUpdateButton, ` +
   `registerServiceWorker, watchServiceWorkerUpdates, activatePendingAppUpdate, ` +
   `showResumeDiscardModal, confirmResumeDiscard, hideResumeDiscardModal, ` +
-  `refreshParcelSelect, loadBearerToken, bearerHeaders };\n`;
+  `enterDataScreen, showDataTab, refreshParcelSelect, loadBearerToken, bearerHeaders };\n`;
 
 let pass = 0;
 const failures = [];
@@ -1597,6 +1597,82 @@ function recordingHarness() {
   context.session.validateTree = () => [];
   context.session.shouldBackup = () => false;
   return { ...harness, app, values };
+}
+
+// Only tree-recording modes get the summary, computed from the current local
+// list. Tab/screen transitions must release Chart.js instances.
+for (const mode of ['martellate', 'samples', 'free_survey']) {
+  const {app, context, elements, events} = recordingHarness();
+  app.State.session.mode = mode;
+  app.wireRecording();
+  let trees = [{id: 1, seq: 1, numero: 1, specie: 'Abete', d_cm: 30, h_m: 20}];
+  context.Store.listTrees = async () => trees;
+  context.createSessionDendrometry = () => ({
+    render(rows, reference) { events.push(['summary', rows.length, reference.reference_version]); },
+    destroy() { events.push('destroy-summary'); },
+  });
+  await app.enterDataScreen();
+  check(!elements.get('data-tabs').hidden, `${mode}: tree data offers the two tabs`);
+  check(!elements.get('data-panel-list').hidden && elements.get('data-panel-summary').hidden,
+        `${mode}: a session starts on its tree list`);
+  await elements.get('data-tab-summary').click();
+  eq(events.filter(event => Array.isArray(event) && event[0] === 'summary').at(-1), ['summary', 1, 'cached'],
+     `${mode}: summary receives only the locally stored trees and reference`);
+  check(elements.get('data-panel-list').hidden && !elements.get('data-panel-summary').hidden,
+        `${mode}: selecting summary changes visible panels`);
+  eq(elements.get('data-tab-summary').getAttribute('aria-selected'), 'true', `${mode}: selected tab is accessible`);
+  app.showScreen('screen-rec');
+  check(events.includes('destroy-summary'), `${mode}: leaving the screen releases charts`);
+  trees = [];
+  await app.enterDataScreen();
+  eq(events.filter(event => Array.isArray(event) && event[0] === 'summary').at(-1), ['summary', 0, 'cached'],
+     `${mode}: reopening recalculates from the latest list`);
+  await elements.get('data-tab-list').click();
+  check(!elements.get('data-panel-list').hidden && app.State.dataSummary === null,
+        `${mode}: list tab releases the summary`);
+}
+for (const mode of ['observations', 'points']) {
+  const {app, context, elements} = recordingHarness();
+  app.State.session.mode = mode;
+  context.Store.listTrees = async () => [];
+  context.createSessionDendrometry = () => { throw Error('non-tree modes must not load charts'); };
+  await app.enterDataScreen();
+  check(elements.get('data-tabs').hidden && !elements.get('data-panel-list').hidden && elements.get('data-panel-summary').hidden,
+        `${mode}: existing data view remains available without tree charts`);
+}
+
+{
+  const {app, context} = recordingHarness();
+  app.wireRecording();
+  const savedSession = {...app.State.session};
+  let trees = [1, 2].map(id => ({id, seq: id, numero: id, specie: 'Abete', d_cm: 30, h_m: 20}));
+  context.Store.listTrees = async () => trees;
+  context.Store.deleteTree = async (_db, _id, id) => { trees = trees.filter(tree => tree.id !== id); };
+  context.Store.getSession = async () => savedSession;
+  const counts = [];
+  let created = 0;
+  context.createSessionDendrometry = () => {
+    created += 1;
+    return {render: rows => counts.push(rows.length), destroy() {}};
+  };
+  await app.enterDataScreen();
+  await app.showDataTab('summary');
+  await app.onDeleteTree(1);
+  eq(counts, [2, 1], 'deleting a tree updates the visible summary immediately');
+  eq(created, 1, 'deletion reuses the visible summary controller');
+}
+
+for (const change of [
+  reference => { reference.species[0].volume_coefficients = [0, NaN]; },
+  reference => { reference.species[0].volume_coefficients = [1]; },
+  reference => { reference.diameter_class_mode = 'invalid'; },
+  reference => { reference.species_names = 'invalid'; },
+]) {
+  const {context} = makeHarness(), reference = referenceFixture();
+  change(reference);
+  let rejected = false;
+  try { context.__ipsoAppTest.validateReference(reference); } catch (_) { rejected = true; }
+  check(rejected, 'invalid chart reference metadata cannot replace the last-good offline snapshot');
 }
 
 // A red parcel is advisory. Fresh GPS and valid measurements may still save.

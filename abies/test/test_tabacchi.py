@@ -13,6 +13,8 @@ interactive form would store match the CSV-import path within 1 ULP.  The
 two cannot match exactly — JS computes in float64, Python in Decimal, so
 half-way cases round differently — so the test asserts a 1-ULP bound rather
 than equality.  It is skipped when node is unavailable.
+The local-summary evaluator separately matches Python stored volumes exactly,
+including the decimal-midpoint cases covered by its JavaScript tests.
 """
 
 import json
@@ -123,11 +125,11 @@ process.stdout.write(out.join('\\n'));
 '''
 
 
-def _run_js_sweep(tmp_path):
+def _run_js_sweep(tmp_path, source=_JS_DRIVER):
     """Drive the real volume.js via node; return rows of
     (species, d, h, density_str, vol_str, mass_str)."""
     driver = tmp_path / 'parity_driver.mjs'
-    driver.write_text(_JS_DRIVER.format(
+    driver.write_text(source.format(
         volume_url=json.dumps(JS_PATH.as_uri()),
         coefficients=json.dumps(_PARITY_EQUATIONS),
         densities='[' + ', '.join(_PARITY_DENSITIES) + ']',
@@ -141,6 +143,17 @@ def _run_js_sweep(tmp_path):
         sp, d, h, dens, vol, mass = line.split('|')
         rows.append((sp, int(d), int(h), dens, vol, mass))
     return rows
+
+
+@pytest.mark.skipif(shutil.which('node') is None, reason='node not available for JS parity check')
+def test_local_summary_volume_matches_python_exactly(tmp_path):
+    rows = _run_js_sweep(tmp_path, _JS_DRIVER.replace(
+        'volumeFromCoefficientsM3', 'storedVolumeFromCoefficientsM3',
+    ))
+    assert rows
+    for species, d, h, _density, stored_volume, _mass in rows:
+        expected = tabacchi._volume_from_b(d, h, _PARITY_EQUATIONS[species])
+        assert Decimal(stored_volume) == expected, (species, d, h, stored_volume, expected)
 
 
 @pytest.mark.skipif(shutil.which('node') is None,

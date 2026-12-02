@@ -64,6 +64,10 @@ const State = {
   bootReady: false,    // true once controls are wired and may be refreshed
   appUpdateRegistration: null, // SW registration with a waiting update
   appReloadPending: false,
+  dataTab: 'list',
+  dataSessionId: null,
+  dataTrees: [],
+  dataSummary: null,
 };
 
 // ---------------------------------------------------------------------------
@@ -217,6 +221,8 @@ async function boot() {
   document.getElementById('btn-view-data').textContent = S.REC_VIEW_DATA;
   document.getElementById('btn-end').textContent = S.REC_END;
   document.getElementById('data-title').textContent = S.DATA_TITLE;
+  document.getElementById('data-tab-list').textContent = S.DATA_LIST_TAB;
+  document.getElementById('data-tab-summary').textContent = S.DATA_SUMMARY_TAB;
   document.getElementById('data-groups-h').textContent = S.DATA_GROUPS;
   document.getElementById('data-trees-h').textContent = S.DATA_TREES;
   document.getElementById('btn-data-map').textContent = S.REC_MAP;
@@ -385,6 +391,15 @@ function validateReference(value) {
     throw new Error(S.ERROR_REFERENCE_INVALID);
   }
   const plan = value[IPSO_REF_HARVEST_PLAN];
+  const classMode = value[FIELD_DIAMETER_CLASS_MODE];
+  if ((value[IPSO_REF_SPECIES_NAMES] != null && (!Array.isArray(value[IPSO_REF_SPECIES_NAMES]) ||
+        !value[IPSO_REF_SPECIES_NAMES].every(name => typeof name === 'string'))) ||
+      (classMode != null && !['centered', 'shifted_up', 'shifted_down'].includes(classMode)) ||
+      !value[IPSO_REF_SPECIES].every(row => row && (row[FIELD_VOLUME_COEFFICIENTS] == null ||
+        (Array.isArray(row[FIELD_VOLUME_COEFFICIENTS]) && [2, 3].includes(row[FIELD_VOLUME_COEFFICIENTS].length) &&
+          row[FIELD_VOLUME_COEFFICIENTS].every(Number.isFinite))))) {
+    throw new Error(S.ERROR_REFERENCE_INVALID);
+  }
   if (plan != null && (!isObject(plan) || !ipsoPositiveInt(plan.id) || typeof plan.name !== 'string' ||
       !Array.isArray(plan.items) || !plan.items.every(item => isObject(item) && ipsoPositiveInt(item.id) &&
         typeof item.label === 'string' && ipsoPositiveInt(item.region_id) && typeof item.region_name === 'string' &&
@@ -1277,6 +1292,18 @@ function wireRecording() {
   document.getElementById('btn-save').addEventListener('click', onSave);
   document.getElementById('btn-view-data').addEventListener('click', enterDataScreen);
   document.getElementById('btn-data-close').addEventListener('click', exitDataScreen);
+  for (const tab of ['list', 'summary']) {
+    const button = document.getElementById('data-tab-' + tab);
+    button.addEventListener('click', () => showDataTab(tab));
+    button.addEventListener('keydown', event => {
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+      event.preventDefault();
+      const next = event.key === 'Home' ? 'list' : event.key === 'End' ? 'summary' :
+        tab === 'list' ? 'summary' : 'list';
+      document.getElementById('data-tab-' + next).focus();
+      showDataTab(next);
+    });
+  }
   document.getElementById('btn-end').addEventListener('click', () => {
     if (sessionActionBlocked()) return;
     document.getElementById('end-body').textContent =
@@ -2439,6 +2466,8 @@ async function onDeleteTree(treeId) {
     }
     renderGroupsTable(trees);
     renderTreesTable(trees);
+    State.dataTrees = trees;
+    if (State.currentScreen === 'screen-data' && State.dataTab === 'summary') showDataTab('summary');
     updateSaveEnabled();
     refreshMapRecords();
   } catch (e) {
@@ -2901,6 +2930,7 @@ function updateMapHeader() {
 
 async function enterDataScreen() {
   if (!State.session) return;
+  const sessionId = State.session.id;
   let trees;
   try {
     trees = await Store.listTrees(State.db, State.session.id);
@@ -2908,7 +2938,12 @@ async function enterDataScreen() {
     showToast(S.TOAST_DATA_LOAD_ERROR(e.message));
     return;
   }
+  if (State.session?.id !== sessionId) return;
   trees.sort((a, b) => a.seq - b.seq);
+  if (State.dataSessionId !== sessionId) State.dataTab = 'list';
+  State.dataSessionId = sessionId;
+  State.dataTrees = trees;
+  document.getElementById('data-tabs').hidden = !hasDataSummary();
   if (isPointSession()) {
     document.getElementById('section-data-groups').hidden = true;
     document.getElementById('data-trees-h').textContent = State.session.point_set_name;
@@ -2941,6 +2976,37 @@ async function enterDataScreen() {
 
 function exitDataScreen() {
   showScreen('screen-rec');
+}
+
+function hasDataSummary() {
+  return !!State.session && [IpsoModes.MARTELLATE, IpsoModes.SAMPLES, IpsoModes.FREE_SURVEY]
+    .includes(activeMode().id);
+}
+
+function destroyDataSummary() {
+  State.dataSummary?.destroy();
+  State.dataSummary = null;
+}
+
+function showDataTab(tab) {
+  const summary = hasDataSummary() && tab === 'summary';
+  document.getElementById('data-panel-list').setAttribute('role', hasDataSummary() ? 'tabpanel' : 'region');
+  document.getElementById('data-panel-list').setAttribute('aria-labelledby',
+    hasDataSummary() ? 'data-tab-list' : 'data-trees-h');
+  State.dataTab = summary ? 'summary' : 'list';
+  for (const name of ['list', 'summary']) {
+    const selected = name === State.dataTab;
+    const button = document.getElementById('data-tab-' + name);
+    button.setAttribute('aria-selected', String(selected));
+    button.tabIndex = selected ? 0 : -1;
+    document.getElementById('data-panel-' + name).hidden = !selected;
+  }
+  if (!summary) {
+    destroyDataSummary();
+    return;
+  }
+  State.dataSummary ||= createSessionDendrometry(document.getElementById('data-panel-summary'));
+  return State.dataSummary.render(State.dataTrees, State.reference);
 }
 
 function renderGroupsTable(trees) {
@@ -3481,6 +3547,7 @@ function formatItalianDate(ymd) {
 // ---------------------------------------------------------------------------
 
 function showScreen(id) {
+  if (State.currentScreen === 'screen-data' && id !== 'screen-data') destroyDataSummary();
   State.currentScreen = id;
   updateAppBar(id);
   document.getElementById('app-footer').hidden = id !== 'screen-mode';
@@ -3490,6 +3557,7 @@ function showScreen(id) {
   for (const el of document.querySelectorAll('main > section.screen')) {
     el.hidden = el.id !== id;
   }
+  if (id === 'screen-data') showDataTab(State.dataTab);
   reloadAppOnLanding();
 }
 

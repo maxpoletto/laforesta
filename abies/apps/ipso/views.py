@@ -84,6 +84,7 @@ from apps.piano_di_taglio.mark_import import (
 )
 from config import strings as S
 from config.constants import (
+    DIAMETER_CLASS_CENTERED, FIELD_DIAMETER_CLASS_MODE, FIELD_VOLUME_COEFFICIENTS, IPSO_REF_SPECIES_NAMES,
     COLUMNS, DETAIL, DIGEST_OBSERVATIONS, DUPLICATE, ERROR, FIELD_ACC_M,
     FIELD_CHECKSUM, FIELD_COPPICE, FIELD_DAMAGED, FIELD_CLIENT_PHOTO_ID,
     FIELD_CLIENT_RECORD_ID, FIELD_ERROR_SUMMARY,
@@ -172,6 +173,7 @@ class ObservationImportRow:
 
 ASSET_FILES = {
     'app.js',
+    'dendrometry.js',
     'constants.js',
     'csv.js',
     'download.js',
@@ -205,6 +207,13 @@ ASSET_FILES = {
 }
 
 SHARED_SHELL_FILES = (
+    'vendor/chartjs/chart.umd.js',
+    'base/css/dendrometry.css',
+    'base/js/constants.js',
+    'base/js/dendrometry.js',
+    'base/js/charts.js',
+    'base/js/digests.js',
+    'base/js/volume.js',
     'vendor/leaflet/leaflet.css',
     'base/css/map-basemaps.css',
     'vendor/leaflet/leaflet.js',
@@ -317,11 +326,16 @@ def reference_json(request: HttpRequest) -> HttpResponse:
     sampling = _sampling_context()
     pai = _pai_context()
     height_names, height_ids = _height_equation_references()
+    from apps.base.models import SiteSettings
+    diameter_class_mode = (SiteSettings.objects.filter(singleton_id=1)
+                           .values_list(FIELD_DIAMETER_CLASS_MODE, flat=True).first()
+                           or DIAMETER_CLASS_CENTERED)
     payload = {
         FIELD_SCHEMA_VERSION: SCHEMA_VERSION,
         IPSO_REF_GENERATED_AT: django_timezone.now().astimezone(timezone.utc)
                        .isoformat(timespec='seconds').replace('+00:00', 'Z'),
         IPSO_REF_SPECIES: _species_rows(),
+        IPSO_REF_SPECIES_NAMES: list(Species.objects.order_by('common_name').values_list('common_name', flat=True)),
         FIELD_REGIONS: list(Region.objects.order_by('name').values('id', 'name')),
         IPSO_REF_PARCELS: _parcel_rows(),
         IPSO_REF_HYPSOMETRY: height_names,
@@ -333,6 +347,7 @@ def reference_json(request: HttpRequest) -> HttpResponse:
         IPSO_REF_WORK_PACKAGES: _work_packages(sampling),
         IPSO_REF_HISTORY: _history_rows(),
         IPSO_REF_HARVEST_PLAN: _ipso_harvest_plan(),
+        FIELD_DIAMETER_CLASS_MODE: diameter_class_mode,
     }
     payload[FIELD_REFERENCE_VERSION] = _reference_version(payload)
     response = _json_response(
@@ -342,6 +357,14 @@ def reference_json(request: HttpRequest) -> HttpResponse:
 
 
 def _species_rows() -> list[dict]:
+    from apps.base.equations import coefficients_for_species
+    from apps.base.models import VolumeEquation
+
+    equations = {equation.species_id: equation for equation in VolumeEquation.objects.all()}
+    def coefficients(species_id):
+        values = coefficients_for_species(species_id, equations)
+        return [float(value) for value in values] if values is not None else None
+
     return [
         {
             'id': sp.id,
@@ -350,6 +373,7 @@ def _species_rows() -> list[dict]:
             'sort_order': sp.sort_order,
             'density': float(sp.density),
             FIELD_SELECTABLE: sp.selectable,
+            FIELD_VOLUME_COEFFICIENTS: coefficients(sp.id),
         }
         for sp in Species.objects.filter(
             Q(active=True) | Q(common_name=S.SPECIES_OTHER),

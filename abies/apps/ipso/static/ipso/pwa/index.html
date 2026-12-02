@@ -12,6 +12,7 @@
   <link rel="apple-touch-icon" href="img/icon-192.png">
   <link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css">
   <link rel="stylesheet" href="/static/base/css/map-basemaps.css">
+  <link rel="stylesheet" href="/static/base/css/dendrometry.css">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -205,18 +206,48 @@
     <!-- ============= VISUALIZZA DATI RACCOLTI ============= -->
     <section id="screen-data" class="screen" hidden>
       <h1 id="data-title"></h1>
-
-      <div class="data-section" id="section-data-groups">
-        <h2 class="data-section-h" id="data-groups-h"></h2>
-        <div id="data-groups-wrap" class="data-table-wrap">
-          <table class="data-table" id="data-groups-table"></table>
+      <div id="data-tabs" class="data-tabs" role="tablist" aria-labelledby="data-title" hidden>
+        <button id="data-tab-list" type="button" role="tab" aria-controls="data-panel-list" aria-selected="true"></button>
+        <button id="data-tab-summary" type="button" role="tab" aria-controls="data-panel-summary" aria-selected="false" tabindex="-1"></button>
+      </div>
+      <div id="data-panel-list" class="data-list-panel" role="tabpanel" aria-labelledby="data-tab-list" tabindex="0">
+        <div class="data-section" id="section-data-groups">
+          <h2 class="data-section-h" id="data-groups-h"></h2>
+          <div id="data-groups-wrap" class="data-table-wrap">
+            <table class="data-table" id="data-groups-table"></table>
+          </div>
+        </div>
+        <div class="data-section data-section-trees">
+          <h2 class="data-section-h" id="data-trees-h"></h2>
+          <div id="data-trees-wrap" class="data-table-wrap data-table-scroll">
+            <table class="data-table tree-table" id="data-trees-table"></table>
+          </div>
         </div>
       </div>
 
-      <div class="data-section data-section-trees">
-        <h2 class="data-section-h" id="data-trees-h"></h2>
-        <div id="data-trees-wrap" class="data-table-wrap data-table-scroll">
-          <table class="data-table tree-table" id="data-trees-table"></table>
+      <div id="data-panel-summary" class="data-summary-panel" role="tabpanel" aria-labelledby="data-tab-summary" tabindex="0" hidden>
+        <p id="data-summary-status" class="hint" role="status" hidden></p>
+        <div id="data-summary-legend-row" class="dendrometry-species-row" hidden>
+          <span id="data-species-label" class="dendrometry-species-label"></span>
+          <div id="data-summary-legend" class="dendrometry-species-legend"></div>
+        </div>
+        <p id="data-volume-warning" class="hint" hidden></p>
+        <div id="data-summary-charts" class="dendrometry-chart-grid" hidden>
+          <div class="dendrometry-chart-panel">
+            <h3 id="data-tree-count-title"></h3>
+            <div class="dendrometry-chart-canvas"><canvas id="data-tree-count-chart"></canvas></div>
+            <div id="data-tree-count-info" class="dendrometry-chart-info"></div>
+          </div>
+          <div class="dendrometry-chart-panel">
+            <h3 id="data-volume-title"></h3>
+            <div class="dendrometry-chart-canvas"><canvas id="data-volume-chart"></canvas></div>
+            <div id="data-volume-info" class="dendrometry-chart-info"></div>
+          </div>
+          <div class="dendrometry-chart-panel">
+            <h3 id="data-basal-area-title"></h3>
+            <div class="dendrometry-chart-canvas"><canvas id="data-basal-area-chart"></canvas></div>
+            <div id="data-basal-area-info" class="dendrometry-chart-info"></div>
+          </div>
         </div>
       </div>
 
@@ -383,6 +414,8 @@
   <script src="/static/vendor/leaflet/leaflet.js"></script>
   <script src="map.js"></script>
   <script src="map-layers.js"></script>
+  <script src="/static/vendor/chartjs/chart.umd.js"></script>
+  <script src="dendrometry.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

@@ -212,6 +212,10 @@ All graphs and charts are implemented in Chart.js.
 
 All charts have y-axes that begin at 0.
 
+Dendrometric summaries share `base/js/dendrometry.js` and
+`base/css/dendrometry.css` between Abies and Ipso. `common.css` imports the
+chart styles for Abies; Ipso loads them directly and uses one vertical column.
+
 All color maps range from yellow-green (for low values) to dark green (for high values).
 
 Graphs occupy the full screen width and legends appear below the graph (on both

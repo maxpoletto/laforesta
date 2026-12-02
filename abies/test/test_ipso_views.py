@@ -228,6 +228,10 @@ def test_ipso_version_uses_abies_version_and_precaches_the_public_shell(db, sett
     assert 'no-cache' in response['Cache-Control']
     shell = set(constants['IPSO_SHELL'])
     assert {'./', './index.html', './version.js', './strings_it.js', './map-layers.js',
+            './dendrometry.js', '/static/vendor/chartjs/chart.umd.js',
+            '/static/base/css/dendrometry.css', '/static/base/js/dendrometry.js',
+            '/static/base/js/charts.js', '/static/base/js/digests.js', '/static/base/js/volume.js',
+            '/static/base/js/constants.js',
             './img/layers.webp', '/static/impostazioni/img/hide.webp', '/static/impostazioni/img/show.webp',
             '/static/base/js/map-common.js', '/static/base/js/map-tools.js',
             '/static/base/img/icons/pin.webp', './img/map.webp', '/static/base/css/map-basemaps.css',
@@ -355,6 +359,35 @@ def test_ipso_data_download_accepts_preserved_shared_secret_after_upgrade(db):
 
     assert resp.status_code == 200
     assert resp['Vary'] == 'Authorization'
+
+
+@override_settings(IPSO_SECRET='test-token')
+def test_reference_carries_local_chart_equations_and_diameter_classes(species):
+    from apps.base.models import SiteSettings, Species, VolumeEquation
+
+    client = Client()
+    def reference():
+        response = client.get('/ipso/reference.json', HTTP_AUTHORIZATION='Bearer test-token')
+        assert response.status_code == 200
+        return response.json()
+    before = reference()
+    retired = Species.objects.create(common_name='Aarchived', active=False)
+    VolumeEquation.objects.create(species=retired, b0=1, b1=Decimal('.025'), b2=Decimal('.3'))
+    VolumeEquation.objects.filter(species=species[0]).update(
+        proxy_species=retired, b0=None, b1=None, b2=None,
+    )
+    equations = reference()
+    assert equations['reference_version'] != before['reference_version']
+    assert 'Aarchived' in equations['species_names']
+    assert all(row['id'] != retired.id for row in equations['species'])
+    fir = next(row for row in equations['species'] if row['id'] == species[0].id)
+    assert fir['volume_coefficients'] == [1, .025, .3]
+    config = SiteSettings.load()
+    config.diameter_class_mode = 'shifted_up'
+    config.save()
+    shifted = reference()
+    assert shifted['diameter_class_mode'] == 'shifted_up'
+    assert shifted['reference_version'] != equations['reference_version']
 
 
 @override_settings(IPSO_SECRET='test-token')

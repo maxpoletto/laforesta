@@ -122,6 +122,11 @@ const S = {
 
   // Visualizza dati raccolti screen
   DATA_TITLE: 'Dati raccolti',
+  DATA_LIST_TAB: 'Elenco alberi',
+  DATA_SUMMARY_TAB: 'Riassunto dendrometrico',
+  DATA_SUMMARY_LOADING: 'Calcolo del riassunto…',
+  DATA_SUMMARY_ERROR: 'Impossibile calcolare il riassunto dendrometrico.',
+  DATA_VOLUME_MISSING: n => `Volume non calcolabile per ${n === 1 ? '1 albero' : n + ' alberi'}: altezza o equazione non disponibile. Il totale include solo i volumi calcolabili.`,
   DATA_GROUPS: 'Gruppi',
   DATA_TREES: 'Alberi',
   DATA_OBSERVATIONS: 'Osservazioni',

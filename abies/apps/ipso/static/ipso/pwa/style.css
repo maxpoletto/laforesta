@@ -778,8 +778,28 @@ button {
 /* ----------------------------------------------------------------------- */
 
 #screen-data { min-height: 0; }                /* allow inner scroll */
+body:has(#screen-data:not([hidden])) { height: 100dvh; min-height: 0; overflow: hidden; }
+body:has(#screen-data:not([hidden])) > main { min-height: 0; }
+.data-tabs { display: flex; border-bottom: 2px solid var(--gray-4); gap: 8px; }
+.data-tabs button {
+  flex: 1;
+  min-width: 0;
+  min-height: 48px;
+  padding: 6px;
+  background: white;
+  color: var(--gray-2);
+  font: inherit;
+  font-size: 15px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+}
+.data-tabs button[aria-selected="true"] { color: var(--green-dark); border-bottom-color: var(--green-dark); font-weight: 600; }
+.data-list-panel { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; gap: 12px; }
+.data-summary-panel { flex: 1; min-height: 0; overflow: auto; }
+.data-summary-panel .dendrometry-chart-grid { grid-template-columns: minmax(0, 1fr); }
+#data-groups-wrap { max-height: min(120px, 20dvh); overflow: auto; }
 .data-section { display: flex; flex-direction: column; gap: 6px; min-height: 0; }
-.data-section-trees { flex: 1; min-height: 120px; }
+.data-section-trees { flex: 1; min-height: 0; }
 .data-section-h {
   margin: 0;
   font-size: 14px;
@@ -796,7 +816,7 @@ button {
   background: white;
 }
 .data-table-scroll {
-  overflow-y: auto;
+  overflow: auto;
   flex: 1;
   min-height: 0;
 }

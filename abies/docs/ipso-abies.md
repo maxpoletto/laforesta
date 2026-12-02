@@ -111,7 +111,10 @@ Protected data endpoints require the shared bearer:
 
 - active species, including canonical Abies species IDs and a `selectable`
   flag. Historical `Altro` stays in the reference metadata even if deactivated,
-  but is not selectable;
+  but is not selectable. Each species includes its resolved `volume_coefficients`
+  (or null); proxy equations are resolved by ID on the server;
+- `species_names`, including retired species, for the same stable chart colors
+  as Abies, and the site-wide `diameter_class_mode`;
 - parcels, regions, parcel IDs, and coppice-management flags;
 - active hypsometric parameters;
 - sampling surveys, sample grids, sample areas, and existing max tree numbers;
@@ -267,6 +270,29 @@ denied GPS permission use the same status text and red dot in both views. The
 GPS dot and warning use the same rounded value. A fresh fix at 5.49 m
 displays as ±5 m, and a fix at 5.50 m displays as ±6 m and shows the warning.
 The operator can still record either fix. Trace selection uses full precision.
+
+### Session tree list and dendrometric summary
+
+For active martellate, predefined surveys and free tree surveys, **Dati
+raccolti** has two tabs: **Elenco alberi** and **Riassunto dendrometrico**.
+The list fills the remaining viewport below the header, tabs and group counts;
+its rows scroll with sticky column headers while **Mappa** and **Chiudi** stay
+visible. Observation and point data retain their existing list views.
+
+The summary stacks **Numero alberi**, **Volume** and **Area basimetrica**
+vertically in its own scroll area. It reuses Abies' chart renderer, species
+palette, five-centimeter classes, legend, totals and diameter statistics.
+Counts and basal area include trees with unknown volume. Volumes are computed
+from the recorded diameter/height and the downloaded species equation; a
+message identifies partial totals when height or coefficients are missing.
+Older offline bundles can still show counts and basal area.
+
+Everything is computed from the current session's saved IndexedDB trees.
+Deleting a tree refreshes the summary. Tab changes and leaving the data screen
+release the chart instances. No aggregates or chart images are stored or
+uploaded, and history views are unchanged. Chart.js, the shared calculation
+modules and chart CSS are part of the offline shell. Only the small equation,
+palette and diameter-class metadata are added to the reference bundle.
 
 ### Species catch-all choices
 
