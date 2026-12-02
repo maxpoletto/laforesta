@@ -448,6 +448,7 @@ button {
 .gps-dot {
   width: 10px;
   height: 10px;
+  flex-shrink: 0;
   border-radius: 50%;
   background: var(--red);
   display: inline-block;
@@ -539,6 +540,10 @@ button {
   align-items: center;
   gap: 8px;
 }
+
+.map-gps-header { justify-content: flex-end; }
+.map-gps-header .gps { min-width: 0; max-width: 100%; }
+.map-gps-header .gps-text { overflow: hidden; text-overflow: ellipsis; }
 
 .map-status {
   flex: 1;

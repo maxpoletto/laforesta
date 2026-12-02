@@ -6,7 +6,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { buildBboxIndex, parcelIdentity } from '../../../../base/static/base/js/geo.js';
+import { buildBboxIndex, parcelIdentity, parcelLabel } from '../../../../base/static/base/js/geo.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const styleSource = fs.readFileSync(path.join(here, 'style.css'), 'utf8');
@@ -24,7 +24,7 @@ const appSource = fs.readFileSync(path.join(here, 'app.js'), 'utf8') + `\n` +
   `globalThis.__ipsoAppTest = { State, boot, onSave, onEnd, onPause, onDeleteTree, updateSaveEnabled, ` +
   `enterPreSession, resumeSession, recordingDraft, restoreRecordingDraft, wireRecording, ` +
   `showResumeModal, prefillNumber, currentRecord, currentObservationRecord, renderTreesTable, ` +
-  `renderObservationsTable, onObservationPhotosPicked, renderGpsStatus, ` +
+  `renderObservationsTable, onObservationPhotosPicked, renderGpsStatus, startGps, ` +
   `captureCameraPhotoPosition, wireModeSelection, wirePreSession, wireMap, ensureMap, onHeightMeasuredToggle, recomputeAutoH, ` +
   `shouldAutoHeight, populateSpeciesOptions, validateReference, validateParcelFeatures, ` +
   `validateHistoryItem, validateHistoryDetail, formatHistoryMapRecordText, ` +
@@ -1641,14 +1641,63 @@ for (const failure of ['session-refresh', 'preference', 'backup']) {
   check(!warning.hidden && warning.textContent.includes('±5 m'),
         'a fix rounded to six metres shows the five-metre warning');
   const gpsText = context.document.getElementById('gps-text');
-  const mapText = context.document.getElementById('map-sub');
+  const mapText = context.document.getElementById('map-gps-text');
+  const gpsDot = context.document.getElementById('gps-dot');
+  const mapDot = context.document.getElementById('map-gps-dot');
   check(gpsText.textContent.endsWith('±6 m') && mapText.textContent === gpsText.textContent,
         'both GPS readouts display six metres when the warning appears');
+  check(gpsDot.classList.contains('yellow') && mapDot.className === gpsDot.className,
+        'both GPS readouts show the yellow accuracy dot above five metres');
   app.renderGpsStatus({ fix: { ...fix, acc: 5.49 }, age: 0, tier: 'green' });
   check(warning.hidden && gpsText.textContent.endsWith('±5 m') && mapText.textContent === gpsText.textContent,
         'a fix rounded to five metres displays five and clears the warning');
+  check(gpsDot.classList.contains('green') && mapDot.className === gpsDot.className,
+        'both GPS readouts show the green accuracy dot at five metres');
+  app.renderGpsStatus({ fix: { ...fix, acc: 30.5 }, age: 0, tier: 'red' });
+  check(gpsText.textContent.endsWith('±31 m') && mapText.textContent === gpsText.textContent &&
+        gpsDot.classList.contains('red') && mapDot.className === gpsDot.className,
+        'both GPS readouts agree on poor accuracy and the red dot');
   app.renderGpsStatus({ fix, age: context.GPS_STALE_MS, tier: 'red' });
   check(warning.hidden, 'a stale fix does not show a live accuracy warning');
+  check(gpsText.textContent === context.S.REC_GPS_WAITING && mapText.textContent === gpsText.textContent &&
+        gpsDot.classList.contains('red') && mapDot.className === gpsDot.className,
+        'a stale fix switches both readouts to waiting with a red dot');
+  context.S.GPS_DENIED = catalog.GPS_DENIED;
+  app.renderGpsStatus({ fix: null, error: 'denied', tier: 'red' });
+  check(gpsText.textContent === catalog.GPS_DENIED && mapText.textContent === gpsText.textContent &&
+        gpsDot.classList.contains('red') && mapDot.className === gpsDot.className,
+        'denied permission uses the same message and red dot in both readouts');
+  app.renderGpsStatus({ fix: { ...fix, acc: 3 }, age: 0, tier: 'green' });
+  app.startGps();
+  check(gpsText.textContent === context.S.REC_GPS_WAITING && mapText.textContent === gpsText.textContent &&
+        gpsDot.classList.contains('red') && mapDot.className === gpsDot.className,
+        'a new GPS watcher clears the previous coordinates and accuracy dot in both readouts');
+}
+
+// Map-specific context and historical counts must not replace the live GPS
+// strip, nor should a GPS heartbeat overwrite those details.
+{
+  const { context } = makeHarness();
+  const app = context.__ipsoAppTest;
+  const el = context.document.getElementById;
+  context.parcelLabel = parcelLabel;
+  app.State.session = { ...session, status: 'open' };
+  app.State.locator = {
+    onFix() {},
+    getCommitted: () => ({ properties: { layer: 'Serra', particella: '1' } }),
+  };
+  const st = { fix: { lat: 38, lon: 16, acc: 3, t: 1000 }, age: 0, tier: 'green' };
+  app.renderGpsStatus(st);
+  check(el('map-sub').textContent.includes('Serra') && el('map-sub').textContent.includes('1') &&
+        el('map-gps-text').textContent === el('gps-text').textContent,
+        'a field map keeps parcel details alongside the shared GPS readout');
+  app.State.mapHistory = true;
+  app.State.historyDetail = { label: 'Inventario', mapped_tree_count: 4, tree_count: 8 };
+  app.renderGpsStatus(st);
+  check(el('map-title').textContent === 'Inventario' && el('map-sub').textContent === '4/8' &&
+        el('map-gps-dot').classList.contains('green') &&
+        el('map-gps-text').textContent === el('gps-text').textContent,
+        'a history map keeps its tree counts and the live GPS accuracy strip');
 }
 
 // Observation GPS captured when the observation starts remains authoritative.

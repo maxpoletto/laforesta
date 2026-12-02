@@ -220,8 +220,12 @@ session starts with tracing paused. Each saved fix retains its original coordina
 timestamp and reported horizontal accuracy in metres in IndexedDB, the CSV
 and the staged session.
 
-All recording modes display live GPS error to the nearest whole metre. The
-GPS dot and warning use that same rounded value. A fresh fix at 5.49 m
+All recording modes and maps display the same GPS status strip: localized
+coordinates in monospace and live GPS error to the nearest whole metre,
+preceded by the green/yellow/red accuracy dot. Maps keep their parcel or
+history details in the separate header above it. Waiting, stale fixes and
+denied GPS permission use the same status text and red dot in both views. The
+GPS dot and warning use the same rounded value. A fresh fix at 5.49 m
 displays as ±5 m, and a fix at 5.50 m displays as ±6 m and shows the warning.
 The operator can still record either fix. Trace selection uses full precision.
 

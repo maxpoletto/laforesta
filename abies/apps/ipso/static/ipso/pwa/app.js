@@ -1782,6 +1782,7 @@ async function computeNextNumberDefault(trees) {
 
 function startGps() {
   if (State.gps) State.gps.stop();
+  renderGpsReadouts('red', S.REC_GPS_WAITING);
   State.gps = createGps((st) => {
     renderGpsStatus(st);
     updateSaveEnabled();
@@ -1794,17 +1795,22 @@ function gpsPositionText(fix) {
     ' ±' + IpsoFormat.fmtInt(Math.round(fix.acc)) + ' m';
 }
 
+function renderGpsReadouts(tier, text) {
+  for (const prefix of ['', 'map-']) {
+    document.getElementById(prefix + 'gps-dot').className = 'gps-dot ' + tier;
+    document.getElementById(prefix + 'gps-text').textContent = text;
+  }
+}
+
 function renderGpsStatus(st) {
   const warning = document.getElementById('gps-warning');
   const fresh = st.fix && (st.age == null || st.age < GPS_STALE_MS);
   warning.hidden = !fresh || st.tier === 'green';
   warning.textContent = warning.hidden ? '' : S.GPS_WARNING(GPS_GREEN_M);
   State.pointRecorder?.onFix(fresh && !document.hidden ? st.fix : null);
-  const dot = document.getElementById('gps-dot');
-  const text = document.getElementById('gps-text');
-  if (dot) dot.className = 'gps-dot ' + st.tier;
+  renderGpsReadouts(fresh ? st.tier : 'red', fresh ? gpsPositionText(st.fix) :
+    st.error === 'denied' ? S.GPS_DENIED : S.REC_GPS_WAITING);
   if (fresh) {
-    if (text) text.textContent = gpsPositionText(st.fix);
     State.lastFix = {
       lat: st.fix.lat,
       lon: st.fix.lon,
@@ -1822,13 +1828,8 @@ function renderGpsStatus(st) {
     if (State.mapPendingCenterOnFix && State.currentScreen === 'screen-map' && State.map?.ready()) {
       centerMapOnPosition();
     }
-  } else if (st.error === 'denied') {
-    State.lastFix = null;
-    if (text) text.textContent = S.GPS_DENIED;
-    updateMapHeader();
   } else {
     State.lastFix = null;
-    if (text) text.textContent = S.REC_GPS_WAITING;
     updateMapHeader();
   }
 }
@@ -2843,10 +2844,8 @@ function updateMapHeader() {
     sub.textContent = sampleAreaLabel(sampleArea);
   } else if (committed) {
     sub.textContent = formatParcelText(committed);
-  } else if (State.lastFix) {
-    sub.textContent = gpsPositionText(State.lastFix);
   } else {
-    sub.textContent = S.MAP_WAITING;
+    sub.textContent = '';
   }
 }
 
