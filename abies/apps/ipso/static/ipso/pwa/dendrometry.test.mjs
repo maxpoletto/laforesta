@@ -6,7 +6,7 @@ import {createRequire} from 'node:module';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 
 const require = createRequire(import.meta.url);
-const {sessionDendrometryValues, createSessionDendrometry} = require('./dendrometry.js');
+const {sessionDendrometryValues, historyDendrometryValues, createDendrometrySummary} = require('./dendrometry.js');
 const {S: strings} = require('./strings_it.js');
 const here = path.dirname(fileURLToPath(import.meta.url));
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'ipso-dendrometry-'));
@@ -51,13 +51,13 @@ globalThis.window = {Chart: class {
   update() { this.updated = true; }
   destroy() { this.destroyed = true; }
 }};
-function fixture(loader = async () => [shared, volume, labels]) {
+function fixture(loader = async () => [shared, volume, labels], options = {}) {
   const elements = new Map();
   const root = {querySelector(id) {
     if (!elements.has(id)) elements.set(id, new Element());
     return elements.get(id);
   }};
-  return {summary: createSessionDendrometry(root, loader), get: id => root.querySelector('#' + id)};
+  return {summary: createDendrometrySummary(root, {...options, loadModules: loader}), get: id => root.querySelector('#' + id)};
 }
 const f = fixture();
 await f.summary.render(trees, reference);
@@ -114,4 +114,22 @@ assert.equal(retry.get('data-summary-status').textContent, strings.DATA_SUMMARY_
 await retry.summary.render(trees, reference);
 assert.equal(retry.get('data-summary-status').hidden, true);
 retry.summary.destroy();
+
+const historicalTrees = [
+  {species: 'Abete', species_id: 1, d_cm: 23, h_m: null, volume_m3: 1.2345},
+  {species: 'Abete', species_id: 1, d_cm: 23, h_m: '20', volume_m3: 0},
+  {species: 'Faggio', species_id: 2, d_cm: 30, h_m: '20', volume_m3: null},
+];
+assert.deepEqual(historyDendrometryValues(historicalTrees).map(tree => tree.volume), [1.2345, 0, null]);
+assert.equal(historyDendrometryValues([{species: 'Abete', d_cm: 20}])[0].volume, null,
+  'an older cached history row does not invent a volume');
+const history = fixture(async () => [shared, {storedVolumeFromCoefficientsM3() {
+  throw Error('history must never recompute stored volumes');
+}}, labels], {history: true, prefix: 'history'});
+await history.summary.render(historicalTrees, {...reference, diameter_class_mode: 'shifted_up'});
+assert.equal(history.get('history-summary-status').hidden, true);
+assert.deepEqual(charts.at(-3).data.labels, ['20', '25', '30']);
+assert.deepEqual(charts.at(-2).data.datasets.map(dataset => dataset.data), [[1.2345, 0, 0], [0, 0, 0]]);
+assert.equal(history.get('history-volume-warning').textContent, strings.HISTORY_VOLUME_MISSING(1));
+history.summary.destroy();
 console.log('Ipso dendrometry: volume identity, Abies chart parity, updates, empty/legacy data and lifecycle passed.');

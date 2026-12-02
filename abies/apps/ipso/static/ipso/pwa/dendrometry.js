@@ -1,4 +1,4 @@
-// Local session summaries use Abies' volume, aggregation and chart renderers.
+// Local tree summaries use Abies' volume, aggregation and chart renderers.
 'use strict';
 
 if (typeof module !== 'undefined') Object.assign(globalThis, require('./constants.js'));
@@ -18,21 +18,28 @@ function sessionDendrometryValues(trees, reference, evaluateVolume) {
   });
 }
 
-function createSessionDendrometry(root, loadModules = () => Promise.all([
+function historyDendrometryValues(trees) {
+  return trees.map(tree => ({
+    species: tree[FIELD_SPECIES], diameter: tree[FIELD_D_CM],
+    volume: Number.isFinite(tree[FIELD_VOLUME_M3]) ? tree[FIELD_VOLUME_M3] : null,
+  }));
+}
+
+function createDendrometrySummary(root, {history = false, prefix = 'data', loadModules = () => Promise.all([
   import('/static/base/js/dendrometry.js'), import('/static/base/js/volume.js'),
   import('/static/base/js/strings.js'),
-])) {
+])} = {}) {
   let modules = null;
   let charts = {};
   let generation = 0;
-  const element = id => root.querySelector('#' + id);
+  const element = id => root.querySelector('#' + prefix + '-' + id);
   const canvases = {
-    treeCount: element('data-tree-count-chart'), volume: element('data-volume-chart'),
-    basalArea: element('data-basal-area-chart'),
+    treeCount: element('tree-count-chart'), volume: element('volume-chart'),
+    basalArea: element('basal-area-chart'),
   };
   const info = {
-    treeCount: element('data-tree-count-info'), volume: element('data-volume-info'),
-    basalArea: element('data-basal-area-info'),
+    treeCount: element('tree-count-info'), volume: element('volume-info'),
+    basalArea: element('basal-area-info'),
   };
   function destroyCharts() {
     for (const chart of Object.values(charts)) chart?.destroy();
@@ -41,29 +48,30 @@ function createSessionDendrometry(root, loadModules = () => Promise.all([
   return {
     async render(trees, reference) {
       const current = ++generation;
-      const status = element('data-summary-status');
+      const status = element('summary-status');
       status.textContent = S.DATA_SUMMARY_LOADING;
       status.hidden = false;
       modules ||= loadModules();
       try {
         const [shared, volume, labels] = await modules;
         if (current !== generation) return;
-        const values = sessionDendrometryValues(trees, reference, volume.storedVolumeFromCoefficientsM3);
+        const values = history ? historyDendrometryValues(trees)
+          : sessionDendrometryValues(trees, reference, volume.storedVolumeFromCoefficientsM3);
         const rows = shared.aggregateTreeDendrometry(
           values.map(tree => [tree.species, tree.diameter, tree.volume]),
           [labels.COL_SPECIES, labels.COL_D_CM, labels.COL_V_M3],
           { allSpeciesNames: reference[IPSO_REF_SPECIES_NAMES] || reference.species.map(row => row.common),
             diameterClassMode: reference[FIELD_DIAMETER_CLASS_MODE] },
         );
-        element('data-tree-count-title').textContent = labels.BOSCO_TREE_COUNT;
-        element('data-volume-title').textContent = labels.DENDROMETRY_VOLUME;
-        element('data-basal-area-title').textContent = labels.DENDROMETRY_BASAL_AREA;
-        element('data-species-label').textContent = labels.COL_SPECIES + ':';
-        element('data-summary-charts').hidden = !rows.length;
-        element('data-summary-legend-row').hidden = !rows.length;
+        element('tree-count-title').textContent = labels.BOSCO_TREE_COUNT;
+        element('volume-title').textContent = labels.DENDROMETRY_VOLUME;
+        element('basal-area-title').textContent = labels.DENDROMETRY_BASAL_AREA;
+        element('species-label').textContent = labels.COL_SPECIES + ':';
+        element('summary-charts').hidden = !rows.length;
+        element('summary-legend-row').hidden = !rows.length;
         const missing = values.filter(tree => tree.diameter > 0 && tree.volume == null).length;
-        element('data-volume-warning').textContent = missing ? S.DATA_VOLUME_MISSING(missing) : '';
-        element('data-volume-warning').hidden = !missing;
+        element('volume-warning').textContent = missing ? (history ? S.HISTORY_VOLUME_MISSING : S.DATA_VOLUME_MISSING)(missing) : '';
+        element('volume-warning').hidden = !missing;
         status.textContent = rows.length ? '' : S.DATA_EMPTY;
         status.hidden = !!rows.length;
         if (!rows.length) {
@@ -71,7 +79,7 @@ function createSessionDendrometry(root, loadModules = () => Promise.all([
           shared.clearDendrometrySummaryInfo(info);
           return;
         }
-        shared.renderDendrometryLegend(element('data-summary-legend'), rows);
+        shared.renderDendrometryLegend(element('summary-legend'), rows);
         charts = shared.renderDendrometryBarCharts({rows, canvases, existing: charts, yTitles: {
           treeCount: labels.BOSCO_TREE_COUNT, volume: labels.COL_VOLUME_M3,
           basalArea: labels.COL_BASAL_AREA_M2,
@@ -81,8 +89,8 @@ function createSessionDendrometry(root, loadModules = () => Promise.all([
         if (current !== generation) return;
         modules = null;
         destroyCharts();
-        element('data-summary-charts').hidden = true;
-        element('data-summary-legend-row').hidden = true;
+        element('summary-charts').hidden = true;
+        element('summary-legend-row').hidden = true;
         status.textContent = S.DATA_SUMMARY_ERROR;
         status.hidden = false;
       }
@@ -91,4 +99,4 @@ function createSessionDendrometry(root, loadModules = () => Promise.all([
   };
 }
 
-if (typeof module !== 'undefined') module.exports = {sessionDendrometryValues, createSessionDendrometry};
+if (typeof module !== 'undefined') module.exports = {sessionDendrometryValues, historyDendrometryValues, createDendrometrySummary};

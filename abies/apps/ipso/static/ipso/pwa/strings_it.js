@@ -54,6 +54,9 @@ const S = {
   HISTORY_TREE_DIAMETER: (value) => `D=${value} cm`,
   HISTORY_TREE_HEIGHT: (value) => `h=${value} m`,
   HISTORY_TREE_HEIGHT_MISSING: 'h=—',
+  HISTORY_VOLUME_MISSING: n => `Volume non disponibile per ${n === 1 ? '1 albero' : n + ' alberi'}. Il totale include solo i volumi disponibili in Abies.`,
+  HISTORY_COL_VOLUME: 'V (m³)',
+  DATA_MISSING: '—',
 
   // Pre-session screen
   PRE_NEW_SESSION: 'Nuova martellata',

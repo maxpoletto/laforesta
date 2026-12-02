@@ -53,6 +53,9 @@ const State = {
   historyDetail: null,
   historyLoadGeneration: 0,
   historyScrollTop: 0,
+  historyTab: 'map',
+  historySummary: null,
+  historyMapNeedsFrame: false,
   pendingObservationPosition: null, // GPS position captured for current observation
   pendingCameraPhotoPosition: null, // GPS position captured before camera opens
   observationPhotos: [],
@@ -429,6 +432,9 @@ function validateHistoryDetail(value, item) {
         !Number.isInteger(tree[FIELD_SPECIES_ID]) || tree[FIELD_SPECIES_ID] <= 0 ||
         typeof tree[FIELD_SPECIES] !== 'string' || !tree[FIELD_SPECIES].trim() ||
         !Number.isInteger(tree[FIELD_D_CM]) || tree[FIELD_D_CM] <= 0) return false;
+    if ((tree[FIELD_VOLUME_M3] != null && (!Number.isFinite(tree[FIELD_VOLUME_M3]) || tree[FIELD_VOLUME_M3] < 0)) ||
+        (tree[FIELD_NUMBER] != null && !Number.isInteger(tree[FIELD_NUMBER])) ||
+        (tree[FIELD_PARCEL] != null && typeof tree[FIELD_PARCEL] !== 'string')) return false;
     const height = tree[FIELD_H_M];
     if (height != null &&
         (typeof height !== 'string' || height !== height.trim() ||
@@ -442,6 +448,8 @@ function validateHistoryDetail(value, item) {
       tree[FIELD_LON] >= -180 && tree[FIELD_LON] <= 180;
   };
   if (!validateHistoryItem(value) ||
+      (value[FIELD_DIAMETER_CLASS_MODE] != null &&
+        !['centered', 'shifted_up', 'shifted_down'].includes(value[FIELD_DIAMETER_CLASS_MODE])) ||
       value[FIELD_KIND] !== item[FIELD_KIND] ||
       value[FIELD_ID] !== item[FIELD_ID] ||
       !Number.isInteger(value[FIELD_MAPPED_TREE_COUNT]) ||
@@ -1067,6 +1075,20 @@ function wireHistory() {
   search.placeholder = S.HISTORY_SEARCH;
   search.setAttribute('aria-label', S.HISTORY_SEARCH);
   search.addEventListener('input', filterHistory);
+  for (const [tab, text] of [['list', S.DATA_LIST_TAB], ['map', S.MODE_MAP], ['summary', S.DATA_SUMMARY_TAB]]) {
+    const button = document.getElementById('history-tab-' + tab);
+    button.textContent = text;
+    button.addEventListener('click', () => showHistoryTab(tab));
+    button.addEventListener('keydown', event => {
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+      event.preventDefault();
+      const tabs = ['list', 'map', 'summary'];
+      const index = event.key === 'Home' ? 0 : event.key === 'End' ? 2 :
+        (tabs.indexOf(tab) + (event.key === 'ArrowRight' ? 1 : 2)) % 3;
+      document.getElementById('history-tab-' + tabs[index]).focus();
+      showHistoryTab(tabs[index]);
+    });
+  }
 }
 
 function historySearchKey(text) {
@@ -1120,6 +1142,8 @@ async function openHistoryItem(item, button) {
     if (generation !== State.historyLoadGeneration) return;
     State.historyItem = item;
     State.historyDetail = detail;
+    State.historyTab = 'map';
+    renderHistoryTreesTable(detail[FIELD_TREES]);
     State.historyScrollTop = document.getElementById('history-list').scrollTop;
     await enterMapScreen('screen-history', { history: true });
   } catch (e) {
@@ -1155,6 +1179,77 @@ async function loadHistoryDetail(item) {
     showToast(S.TOAST_BOOT_CACHE_ERROR(e.message));
   }
   return detail;
+}
+
+function renderHistoryTreesTable(trees) {
+  const table = document.getElementById('history-trees-table');
+  const header = document.createElement('thead');
+  const row = document.createElement('tr');
+  for (const [column, label] of [S.DATA_COL_NUMBER, S.DATA_COL_SPECIE, S.DATA_COL_PARTICELLA,
+    S.REC_D, S.REC_H, S.HISTORY_COL_VOLUME].entries()) {
+    const cell = document.createElement('th');
+    if (column === 0 || column >= 3) cell.className = 'num';
+    cell.textContent = label;
+    row.appendChild(cell);
+  }
+  header.appendChild(row);
+  const body = document.createElement('tbody');
+  for (const tree of trees) {
+    const row = document.createElement('tr');
+    for (const [column, value] of [tree[FIELD_NUMBER], tree[FIELD_SPECIES], tree[FIELD_PARCEL], tree[FIELD_D_CM],
+      tree[FIELD_H_M] == null ? null : IpsoFormat.fmtDecimal2(tree[FIELD_H_M]),
+      tree[FIELD_VOLUME_M3] == null ? null : IpsoFormat.fmtDecimal2(tree[FIELD_VOLUME_M3])].entries()) {
+      const cell = document.createElement('td');
+      if (column === 0 || column >= 3) cell.className = 'num';
+      cell.textContent = value == null ? S.DATA_MISSING : String(value);
+      row.appendChild(cell);
+    }
+    body.appendChild(row);
+  }
+  table.replaceChildren(header, body);
+}
+
+function destroyHistorySummary() {
+  State.historySummary?.destroy();
+  State.historySummary = null;
+}
+
+function showHistoryTab(tab) {
+  const history = State.mapHistory && !!State.historyDetail;
+  const map = !history || tab === 'map';
+  State.historyTab = history ? tab : 'map';
+  document.getElementById('screen-map').classList.toggle('history-detail', history);
+  document.getElementById('history-detail-tabs').hidden = !history;
+  document.getElementById('map-gps').hidden = !map;
+  document.getElementById('btn-map-layers').hidden = !map;
+  const canvas = document.getElementById('map');
+  canvas.hidden = !map;
+  canvas.setAttribute('role', history ? 'tabpanel' : 'application');
+  if (history) canvas.setAttribute('aria-labelledby', 'history-tab-map');
+  else canvas.removeAttribute('aria-labelledby');
+  for (const name of ['list', 'map', 'summary']) {
+    const selected = history && name === tab;
+    const button = document.getElementById('history-tab-' + name);
+    button.setAttribute('aria-selected', String(selected));
+    button.tabIndex = selected ? 0 : -1;
+    if (name !== 'map') document.getElementById('history-panel-' + name).hidden = !selected;
+  }
+  if (!history || tab !== 'summary') destroyHistorySummary();
+  else {
+    State.historySummary ||= createDendrometrySummary(document.getElementById('history-panel-summary'),
+      {history: true, prefix: 'history'});
+    const reference = {...State.reference, [FIELD_DIAMETER_CLASS_MODE]:
+      State.historyDetail[FIELD_DIAMETER_CLASS_MODE] || State.reference?.[FIELD_DIAMETER_CLASS_MODE]};
+    return State.historySummary.render(State.historyDetail[FIELD_TREES], reference);
+  }
+  if (map) setTimeout(() => {
+    if (State.currentScreen !== 'screen-map' || State.historyTab !== 'map' || !State.map?.ready()) return;
+    State.map.invalidate();
+    if (State.mapHistory && State.historyMapNeedsFrame) {
+      frameMap();
+      State.historyMapNeedsFrame = false;
+    }
+  }, 0);
 }
 
 function wirePreSession() {
@@ -2592,6 +2687,7 @@ async function enterMapScreen(returnScreen, options) {
   State.mapReturnScreen = returnScreen || 'screen-rec';
   State.mapStandalone = standalone || history;
   State.mapHistory = history;
+  State.historyMapNeedsFrame = history;
   if (State.mapStandalone && !State.gps) State.lastFix = null;
   State.mapPendingCenterOnFix = false;
   if (State.mapStandalone && !State.gps) {
@@ -2619,8 +2715,12 @@ async function enterMapScreen(returnScreen, options) {
   updateMapHeader();
   setTimeout(() => {
     if (State.currentScreen !== 'screen-map' || !State.map?.ready()) return;
+    if (State.mapHistory && State.historyTab !== 'map') return;
     State.map.invalidate();
-    if (State.mapStandalone) frameMap();
+    if (State.mapHistory) {
+      if (State.historyMapNeedsFrame) frameMap();
+      State.historyMapNeedsFrame = false;
+    } else if (State.mapStandalone) frameMap();
     else centerMapOnContext();
   }, 0);
 }
@@ -3005,7 +3105,7 @@ function showDataTab(tab) {
     destroyDataSummary();
     return;
   }
-  State.dataSummary ||= createSessionDendrometry(document.getElementById('data-panel-summary'));
+  State.dataSummary ||= createDendrometrySummary(document.getElementById('data-panel-summary'));
   return State.dataSummary.render(State.dataTrees, State.reference);
 }
 
@@ -3548,6 +3648,7 @@ function formatItalianDate(ymd) {
 
 function showScreen(id) {
   if (State.currentScreen === 'screen-data' && id !== 'screen-data') destroyDataSummary();
+  if (id !== 'screen-map') destroyHistorySummary();
   State.currentScreen = id;
   updateAppBar(id);
   document.getElementById('app-footer').hidden = id !== 'screen-mode';
@@ -3558,6 +3659,7 @@ function showScreen(id) {
     el.hidden = el.id !== id;
   }
   if (id === 'screen-data') showDataTab(State.dataTab);
+  if (id === 'screen-map') showHistoryTab(State.historyTab);
   reloadAppOnLanding();
 }
 

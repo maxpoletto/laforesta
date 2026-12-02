@@ -290,7 +290,7 @@ Older offline bundles can still show counts and basal area.
 Everything is computed from the current session's saved IndexedDB trees.
 Deleting a tree refreshes the summary. Tab changes and leaving the data screen
 release the chart instances. No aggregates or chart images are stored or
-uploaded, and history views are unchanged. Chart.js, the shared calculation
+uploaded. Chart.js, the shared calculation
 modules and chart CSS are part of the offline shell. Only the small equation,
 palette and diameter-class metadata are added to the reference bundle.
 
@@ -366,13 +366,23 @@ year is equal; labels provide the stable order within the same kind and year.
 Both structured and unstructured surveys are eligible, including inactive
 surveys, as long as they contain measurements.
 The **Cerca…** field matches the displayed label and year, ignoring case and
-accents. Returning from a history map restores the filter and scroll position.
+accents. Returning from a history detail view restores the filter and scroll
+position.
 
 Selecting a row requests its `detail_url` with the shared bearer. The endpoint
-returns only the fields needed by the field map: common species name and
-canonical species ID, diameter, height, latitude, and longitude. It also returns
-both the total tree count and `mapped_tree_count`. The total includes legacy
-records without coordinates; those records cannot produce map dots.
+returns the tree number, qualified parcel name, common species name and
+canonical species ID, diameter, height, stored `volume_m3`, latitude and
+longitude. It also returns the current `diameter_class_mode`, total tree count
+and `mapped_tree_count`.
+
+The detail view has three tabs: **Elenco alberi**, **Mappa** and **Riassunto
+dendrometrico**, with **Mappa** selected initially. The list is read-only and
+scrolls within the remaining viewport, with sticky column headers. The summary
+reuses the session charts, species palette and diameter-class settings, but
+uses the volumes stored in Abies rather than evaluating today's equations.
+Trees without coordinates appear in the list and summary; only the map omits
+them. Trees without stored volume still contribute to counts and basal area,
+and a message identifies partial volume totals.
 
 The history map reuses the standard Ipso orientation map, including parcel
 geometry, basemap chooser, `Indietro`, live GPS position, and heading
@@ -389,6 +399,12 @@ history kind and ID. A row is usable for one hour from its successful fetch.
 At or after the one-hour boundary it is treated as expired and a network request
 is required; an expired response is not used as an offline fallback. Failed or
 invalid responses never replace a cached row.
+
+All three tabs use this one response without additional downloads or persisted
+aggregates. Older cached entries remain usable: unavailable list fields display
+as **—**, and missing volumes produce the partial-total message. Changing tabs
+preserves the map position and releases chart instances when the summary is
+hidden.
 
 ## Local IndexedDB schema
 

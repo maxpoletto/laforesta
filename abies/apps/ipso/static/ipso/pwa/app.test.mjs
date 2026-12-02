@@ -34,7 +34,7 @@ const appSource = fs.readFileSync(path.join(here, 'app.js'), 'utf8') + `\n` +
   `restoreCachedBootResources, refreshBootResources, fetchMapOverlays, refreshMapOverlaySnapshot, wireAppUpdateButton, ` +
   `registerServiceWorker, watchServiceWorkerUpdates, activatePendingAppUpdate, ` +
   `showResumeDiscardModal, confirmResumeDiscard, hideResumeDiscardModal, ` +
-  `enterDataScreen, showDataTab, refreshParcelSelect, loadBearerToken, bearerHeaders };\n`;
+  `enterDataScreen, showDataTab, showHistoryTab, renderHistoryTreesTable, exitMapScreen, refreshParcelSelect, loadBearerToken, bearerHeaders };\n`;
 
 let pass = 0;
 const failures = [];
@@ -110,6 +110,7 @@ class MockElement {
   }
   setAttribute(name, value) { this[name] = String(value); }
   getAttribute(name) { return this[name] ?? null; }
+  removeAttribute(name) { delete this[name]; }
   closest() { return { hidden: false }; }
   querySelector() { return null; }
   reset() {}
@@ -1086,6 +1087,9 @@ for (const plan of [undefined, null, { id: 2, name: 'Empty', items: [] }]) {
     ['nonpositive diameter', { ...validTree, d_cm: 0 }],
     ['nonnumeric canonical height', { ...validTree, h_m: 'not-a-number' }],
     ['half-present coordinates', { ...validTree, lon: null }],
+    ['negative stored volume', {...validTree, volume_m3: -1}],
+    ['noncanonical stored volume', {...validTree, volume_m3: '1.2345'}],
+    ['nonfinite stored volume', {...validTree, volume_m3: Infinity}],
   ]) {
     let rejected = false;
     try { app.validateHistoryDetail({ ...detail, trees: [tree] }, mark); }
@@ -1097,6 +1101,64 @@ for (const plan of [undefined, null, { id: 2, name: 'Empty', items: [] }]) {
     'Abete · D=31 cm · h=18,25 m',
     'history map labels localize canonical height decimals at display time',
   );
+}
+
+// Every history tab shares one downloaded dataset. The table is read-only,
+// includes unmapped trees, and never requires a live field session.
+{
+  const {context, elements, events} = makeHarness(), app = context.__ipsoAppTest;
+  const trees = [
+    {id: 1, number: 7, parcel: 'Serra/1', species_id: 1, species: '<unsafe>', d_cm: 30,
+      h_m: '20.00', volume_m3: 1.2345, lat: 38.5, lon: 16.3},
+    {id: 2, number: null, parcel: 'Serra/2', species_id: 1, species: 'Abete', d_cm: 25,
+      h_m: null, volume_m3: 0, lat: null, lon: null},
+  ];
+  const detail = {kind: 'mark', id: 7, year: 2026, label: 'History', tree_count: 2,
+    mapped_tree_count: 1, detail_url: '/api/ipso/history/mark/7/', diameter_class_mode: 'shifted_up', trees};
+  app.State.reference = referenceFixture();
+  app.State.historyDetail = detail;
+  app.State.historyScrollTop = 137;
+  app.State.mapHistory = app.State.mapStandalone = true;
+  app.State.mapReturnScreen = 'screen-history';
+  context.fetch = () => { throw Error('changing tabs must not fetch'); };
+  context.createDendrometrySummary = (_root, options) => {
+    eq(options, {history: true, prefix: 'history'}, 'history chooses stored volumes and its own chart hosts');
+    return {render(rows, ref) { events.push(['history-summary', rows, ref.diameter_class_mode]); },
+      destroy() { events.push('destroy-history-summary'); }};
+  };
+  app.wireHistory();
+  app.renderHistoryTreesTable(trees);
+  app.showScreen('screen-map');
+  check(!elements.get('map').hidden && elements.get('history-panel-list').hidden &&
+        elements.get('map').getAttribute('role') === 'tabpanel' &&
+        elements.get('map').getAttribute('aria-labelledby') === 'history-tab-map',
+        'history starts on its existing map view');
+  await elements.get('history-tab-list').click();
+  check(elements.get('map').hidden && !elements.get('history-panel-list').hidden,
+        'list tab shows the read-only table');
+  const body = elements.get('history-trees-table').children[1];
+  eq(body.children.length, 2, 'the list includes trees without coordinates');
+  eq(body.children[0].children.map(cell => cell.textContent), ['7', '<unsafe>', 'Serra/1', '30', '20,00', '1,23'],
+     'history list uses text cells and localized stored values');
+  eq(body.children[1].children.at(-1).textContent, '0,00', 'zero volume remains visible');
+  check(body.children.every(row => row.children.every(cell => cell.children.length === 0)),
+        'history rows expose no edit or delete buttons');
+  await elements.get('history-tab-summary').click();
+  eq(events.filter(event => Array.isArray(event) && event[0] === 'history-summary').at(-1),
+     ['history-summary', trees, 'shifted_up'], 'the summary receives all trees and the history class setting');
+  await elements.get('history-tab-map').click();
+  check(!elements.get('map').hidden && events.includes('destroy-history-summary'),
+        'returning to the map releases charts');
+  await elements.get('history-tab-summary').click();
+  app.exitMapScreen();
+  eq(app.State.currentScreen, 'screen-history', 'back returns to the operation list');
+  eq(elements.get('history-list').scrollTop, 137, 'back preserves the operation-list scroll');
+  check(app.State.historySummary === null, 'leaving history releases the summary');
+  app.showScreen('screen-map');
+  check(elements.get('history-detail-tabs').hidden && !elements.get('map').hidden &&
+        elements.get('map').getAttribute('role') === 'application' &&
+        elements.get('map').getAttribute('aria-labelledby') === null,
+        'ordinary map views keep their existing controls without history tabs');
 }
 
 // Cached protected resources are validated and restored before network work.
@@ -1607,7 +1669,7 @@ for (const mode of ['martellate', 'samples', 'free_survey']) {
   app.wireRecording();
   let trees = [{id: 1, seq: 1, numero: 1, specie: 'Abete', d_cm: 30, h_m: 20}];
   context.Store.listTrees = async () => trees;
-  context.createSessionDendrometry = () => ({
+  context.createDendrometrySummary = () => ({
     render(rows, reference) { events.push(['summary', rows.length, reference.reference_version]); },
     destroy() { events.push('destroy-summary'); },
   });
@@ -1635,7 +1697,7 @@ for (const mode of ['observations', 'points']) {
   const {app, context, elements} = recordingHarness();
   app.State.session.mode = mode;
   context.Store.listTrees = async () => [];
-  context.createSessionDendrometry = () => { throw Error('non-tree modes must not load charts'); };
+  context.createDendrometrySummary = () => { throw Error('non-tree modes must not load charts'); };
   await app.enterDataScreen();
   check(elements.get('data-tabs').hidden && !elements.get('data-panel-list').hidden && elements.get('data-panel-summary').hidden,
         `${mode}: existing data view remains available without tree charts`);
@@ -1651,7 +1713,7 @@ for (const mode of ['observations', 'points']) {
   context.Store.getSession = async () => savedSession;
   const counts = [];
   let created = 0;
-  context.createSessionDendrometry = () => {
+  context.createDendrometrySummary = () => {
     created += 1;
     return {render: rows => counts.push(rows.length), destroy() {}};
   };

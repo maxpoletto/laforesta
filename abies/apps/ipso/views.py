@@ -84,7 +84,8 @@ from apps.piano_di_taglio.mark_import import (
 )
 from config import strings as S
 from config.constants import (
-    DIAMETER_CLASS_CENTERED, FIELD_DIAMETER_CLASS_MODE, FIELD_VOLUME_COEFFICIENTS, IPSO_REF_SPECIES_NAMES,
+    DIAMETER_CLASS_CENTERED, FIELD_DIAMETER_CLASS_MODE, FIELD_VOLUME_COEFFICIENTS,
+    FIELD_VOLUME_M3, IPSO_REF_SPECIES_NAMES,
     COLUMNS, DETAIL, DIGEST_OBSERVATIONS, DUPLICATE, ERROR, FIELD_ACC_M,
     FIELD_CHECKSUM, FIELD_COPPICE, FIELD_DAMAGED, FIELD_CLIENT_PHOTO_ID,
     FIELD_CLIENT_RECORD_ID, FIELD_ERROR_SUMMARY,
@@ -326,10 +327,6 @@ def reference_json(request: HttpRequest) -> HttpResponse:
     sampling = _sampling_context()
     pai = _pai_context()
     height_names, height_ids = _height_equation_references()
-    from apps.base.models import SiteSettings
-    diameter_class_mode = (SiteSettings.objects.filter(singleton_id=1)
-                           .values_list(FIELD_DIAMETER_CLASS_MODE, flat=True).first()
-                           or DIAMETER_CLASS_CENTERED)
     payload = {
         FIELD_SCHEMA_VERSION: SCHEMA_VERSION,
         IPSO_REF_GENERATED_AT: django_timezone.now().astimezone(timezone.utc)
@@ -347,13 +344,20 @@ def reference_json(request: HttpRequest) -> HttpResponse:
         IPSO_REF_WORK_PACKAGES: _work_packages(sampling),
         IPSO_REF_HISTORY: _history_rows(),
         IPSO_REF_HARVEST_PLAN: _ipso_harvest_plan(),
-        FIELD_DIAMETER_CLASS_MODE: diameter_class_mode,
+        FIELD_DIAMETER_CLASS_MODE: _diameter_class_mode(),
     }
     payload[FIELD_REFERENCE_VERSION] = _reference_version(payload)
     response = _json_response(
         payload, content_type='application/json', cache_control=CACHE_NO_STORE,
     )
     return _authorized_data_response(response)
+
+
+def _diameter_class_mode() -> str:
+    from apps.base.models import SiteSettings
+    return (SiteSettings.objects.filter(singleton_id=1)
+            .values_list(FIELD_DIAMETER_CLASS_MODE, flat=True).first()
+            or DIAMETER_CLASS_CENTERED)
 
 
 def _species_rows() -> list[dict]:
@@ -629,7 +633,7 @@ def _history_tree_count_label(tree_count: int) -> str:
 def history_detail(
         request: HttpRequest, history_kind: str, history_id: int,
 ) -> HttpResponse:
-    """Return one mark/survey's trees for the on-demand Ipso history map."""
+    """Return one mark/survey's trees for all three on-demand history tabs."""
     if not _upload_authorized(request):
         return _auth_error()
     if history_kind == IPSO_HISTORY_MARK:
@@ -638,6 +642,7 @@ def history_detail(
         payload = _history_survey_detail(history_id)
     else:
         raise Http404
+    payload[FIELD_DIAMETER_CLASS_MODE] = _diameter_class_mode()
     response = _json_response(
         payload, content_type='application/json', cache_control=CACHE_NO_STORE,
     )
@@ -656,7 +661,7 @@ def _history_mark_detail(history_id: int) -> dict:
     marks = list(
         TreeMark.objects
         .filter(harvest_plan_item=item)
-        .select_related('tree__species')
+        .select_related('tree__species', 'parcel__region')
         .order_by('date', 'number', 'id')
     )
     trees = [_history_tree_row(mark) for mark in marks]
@@ -674,7 +679,7 @@ def _history_survey_detail(history_id: int) -> dict:
     samples = list(
         TreeSample.objects
         .filter(sample__survey=survey)
-        .select_related('sample', 'tree__species')
+        .select_related('sample', 'tree__species', 'parcel__region')
         .order_by('sample__date', 'number', 'shoot', 'id')
     )
     trees = [_history_tree_row(sample) for sample in samples]
@@ -687,6 +692,9 @@ def _history_survey_detail(history_id: int) -> dict:
 
 def _history_tree_row(tree_record: TreeMark | TreeSample) -> dict:
     return {
+        FIELD_NUMBER: tree_record.number,
+        FIELD_PARCEL: f'{tree_record.parcel.region.name}/{tree_record.parcel.name}',
+        FIELD_VOLUME_M3: float(tree_record.volume_m3) if tree_record.volume_m3 is not None else None,
         FIELD_SPECIES_ID: tree_record.tree.species_id,
         FIELD_SPECIES: tree_record.tree.species.common_name,
         FIELD_D_CM: tree_record.d_cm,

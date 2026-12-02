@@ -273,6 +273,39 @@
         <div class="map-title" id="map-title" hidden></div>
         <div class="map-sub" id="map-sub"></div>
       </div>
+      <div id="history-detail-tabs" class="data-tabs" role="tablist" aria-labelledby="map-title" hidden>
+        <button id="history-tab-list" type="button" role="tab" aria-controls="history-panel-list" aria-selected="false" tabindex="-1"></button>
+        <button id="history-tab-map" type="button" role="tab" aria-controls="map" aria-selected="true"></button>
+        <button id="history-tab-summary" type="button" role="tab" aria-controls="history-panel-summary" aria-selected="false" tabindex="-1"></button>
+      </div>
+      <div id="history-panel-list" class="data-table-wrap history-detail-panel" role="tabpanel" aria-labelledby="history-tab-list" tabindex="0" hidden>
+        <table id="history-trees-table" class="data-table history-tree-table"></table>
+      </div>
+      <div id="history-panel-summary" class="data-summary-panel history-detail-panel" role="tabpanel" aria-labelledby="history-tab-summary" tabindex="0" hidden>
+        <p id="history-summary-status" class="hint" role="status" hidden></p>
+        <div id="history-summary-legend-row" class="dendrometry-species-row" hidden>
+          <span id="history-species-label" class="dendrometry-species-label"></span>
+          <div id="history-summary-legend" class="dendrometry-species-legend"></div>
+        </div>
+        <p id="history-volume-warning" class="hint" hidden></p>
+        <div id="history-summary-charts" class="dendrometry-chart-grid" hidden>
+          <div class="dendrometry-chart-panel">
+            <h3 id="history-tree-count-title"></h3>
+            <div class="dendrometry-chart-canvas"><canvas id="history-tree-count-chart"></canvas></div>
+            <div id="history-tree-count-info" class="dendrometry-chart-info"></div>
+          </div>
+          <div class="dendrometry-chart-panel">
+            <h3 id="history-volume-title"></h3>
+            <div class="dendrometry-chart-canvas"><canvas id="history-volume-chart"></canvas></div>
+            <div id="history-volume-info" class="dendrometry-chart-info"></div>
+          </div>
+          <div class="dendrometry-chart-panel">
+            <h3 id="history-basal-area-title"></h3>
+            <div class="dendrometry-chart-canvas"><canvas id="history-basal-area-chart"></canvas></div>
+            <div id="history-basal-area-info" class="dendrometry-chart-info"></div>
+          </div>
+        </div>
+      </div>
       <div id="map" class="map-canvas" role="application">
         <div id="map-location-tools" class="ipso-map-tools" hidden>
           <div class="leaflet-bar">

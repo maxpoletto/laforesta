@@ -678,7 +678,7 @@ def test_reference_history_is_lightweight_sorted_and_marks_win_year_ties(
 
 
 @override_settings(IPSO_SECRET='test-token')
-def test_history_detail_requires_bearer_and_returns_map_tree_fields(
+def test_history_detail_requires_bearer_and_returns_tree_fields(
         db, parcels, species):
     plan = HarvestPlan.objects.create(
         name='Piano mappa', year_start=2026, year_end=2026,
@@ -690,12 +690,12 @@ def test_history_detail_requires_bearer_and_returns_map_tree_fields(
     TreeMark.objects.create(
         harvest_plan_item=item, tree=mapped_tree, parcel=parcels[0], number=1,
         date=date(2026, 6, 1), d_cm=31, h_m=Decimal('18.25'),
-        lat=38.51, lon=16.12, operator='Mario',
+        lat=38.51, lon=16.12, operator='Mario', volume_m3=Decimal('1.2345'),
     )
     TreeMark.objects.create(
         harvest_plan_item=item, tree=Tree.objects.create(species=species[1]),
         parcel=parcels[0], number=2, date=date(2026, 6, 1), d_cm=22,
-        h_m=Decimal('14.00'), operator='Mario',
+        h_m=Decimal('14.00'), operator='Mario', volume_m3=Decimal('0'),
     )
     url = reverse('ipso-history-detail', args=[IPSO_HISTORY_MARK, item.id])
 
@@ -709,6 +709,7 @@ def test_history_detail_requires_bearer_and_returns_map_tree_fields(
     assert data[FIELD_TREE_COUNT] == 2
     assert data[FIELD_MAPPED_TREE_COUNT] == 1
     assert data[FIELD_TREES][0] == {
+        FIELD_NUMBER: 1, FIELD_PARCEL: 'Capistrano/1', 'volume_m3': 1.2345,
         FIELD_SPECIES_ID: species[0].id,
         FIELD_SPECIES: 'Abete',
         FIELD_D_CM: 31,
@@ -716,11 +717,22 @@ def test_history_detail_requires_bearer_and_returns_map_tree_fields(
         FIELD_LAT: 38.51,
         FIELD_LON: 16.12,
     }
+    assert data[FIELD_TREES][1]['volume_m3'] == 0
+    assert data['diameter_class_mode'] == 'centered'
+    from apps.base.models import SiteSettings, VolumeEquation
+    VolumeEquation.objects.filter(species=species[0]).update(b0=9999, b1=1, b2=None)
+    config = SiteSettings.load()
+    config.diameter_class_mode = 'shifted_up'
+    config.save()
+    changed = Client().get(url, HTTP_AUTHORIZATION='Bearer test-token').json()
+    assert changed[FIELD_TREES][0]['volume_m3'] == 1.2345, 'history must not reevaluate stored volumes'
+    assert changed['diameter_class_mode'] == 'shifted_up'
 
 
 @override_settings(IPSO_SECRET='test-token')
+@pytest.mark.parametrize('stored_volume', [None, Decimal('3.4567')])
 def test_history_survey_detail_returns_all_survey_measurements(
-        db, parcels, species):
+        db, parcels, species, stored_volume):
     survey, area = _sample_survey(parcels[0], name='Rilievo storico')
     sample = Sample.objects.create(
         survey=survey, sample_area=area, date=date(2024, 9, 16),
@@ -728,7 +740,7 @@ def test_history_survey_detail_returns_all_survey_measurements(
     TreeSample.objects.create(
         sample=sample, tree=Tree.objects.create(species=species[0]),
         parcel=parcels[0], number=1, d_cm=28, h_m=Decimal('17.50'),
-        lat=38.52, lon=16.13,
+        lat=38.52, lon=16.13, volume_m3=stored_volume,
     )
     url = reverse('ipso-history-detail', args=[IPSO_HISTORY_SURVEY, survey.id])
 
@@ -740,6 +752,8 @@ def test_history_survey_detail_returns_all_survey_measurements(
     assert data[FIELD_LABEL] == 'Rilevamento: Rilievo storico (1 albero)'
     assert data[FIELD_MAPPED_TREE_COUNT] == 1
     assert data[FIELD_TREES][0][FIELD_SPECIES] == 'Abete'
+    assert data[FIELD_TREES][0]['volume_m3'] == (float(stored_volume) if stored_volume is not None else None)
+    assert data[FIELD_TREES][0][FIELD_PARCEL] == 'Capistrano/1'
 
 
 @override_settings(IPSO_SECRET='test-token')

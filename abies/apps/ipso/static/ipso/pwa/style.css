@@ -534,6 +534,13 @@ button {
   gap: 8px;
   min-height: 0;
 }
+body:has(#screen-map.history-detail:not([hidden])) { height: 100dvh; min-height: 0; overflow: hidden; }
+body:has(#screen-map.history-detail:not([hidden])) > main { min-height: 0; }
+.history-detail-panel { flex: 1; min-height: 0; min-width: 0; overflow: auto; }
+.history-detail-panel.data-table-wrap { overflow: auto; }
+#screen-map.history-detail .map-canvas { min-height: 0; }
+#history-tab-summary { flex: 1.6; }
+.history-tree-table { min-width: 480px; }
 
 .map-header {
   display: flex;
