@@ -4,6 +4,7 @@
 
 const S = {
   APP_TITLE: 'Ipso',
+  APP_FREE_SURVEY_TITLE: 'Rilevamento libero alberi',
   SPECIES_OTHER: 'Altro',
   APP_UPDATE: 'Aggiorna app',
   APP_UPDATING: 'Aggiornamento…',

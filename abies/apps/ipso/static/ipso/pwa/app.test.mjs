@@ -182,6 +182,7 @@ function makeHarness({ storedToken = 'test-token', hash = '', serviceWorker = nu
   };
   const strings = new Proxy({
     APP_UPDATE: 'Aggiorna app',
+    APP_FREE_SURVEY_TITLE: catalog.APP_FREE_SURVEY_TITLE,
     APP_UPDATING: 'Aggiornamento…',
     MODE_MARTELLATE: 'Martellate',
     MODE_SAMPLES: 'Rilevamento alberi',
@@ -591,6 +592,31 @@ const session = {
   app.showScreen('screen-rec');
   eq([elements.get('app-section')?.textContent, elements.get('app-session')?.textContent],
      ['Rilevamento punti', 'Strada nord'], 'recording breadcrumbs show the workflow and survey name');
+  app.State.session = { mode: 'free_survey', compresa: 'Serra' };
+  for (const screen of ['screen-rec', 'screen-data', 'screen-map', 'screen-map-layers']) {
+    app.showScreen(screen);
+    check(elements.get('app-section').textContent === catalog.APP_FREE_SURVEY_TITLE &&
+          elements.get('app-session').hidden,
+          `${screen}: free tree surveys use one descriptive title after Ipso`);
+  }
+  app.State.reference = referenceFixture();
+  app.State.reference.sampling.surveys = [{ survey_id: 7, name: 'Campionamento autunnale' }];
+  app.State.session = { mode: 'samples', survey_id: 7, survey_name: 'Campionamento precedente' };
+  for (const screen of ['screen-rec', 'screen-data', 'screen-map', 'screen-map-layers']) {
+    app.showScreen(screen);
+    check(elements.get('app-section').textContent === 'Campionamento autunnale' &&
+          elements.get('app-session').hidden,
+          `${screen}: structured tree surveys show their current name directly after Ipso`);
+  }
+  app.State.reference.sampling.surveys = [];
+  app.showScreen('screen-rec');
+  eq(elements.get('app-section').textContent, 'Campionamento precedente',
+     'a resumed survey uses its saved name when the reference no longer contains it');
+  app.State.session = null;
+  app.State.mode = context.IpsoModes.get('samples');
+  app.showScreen('screen-pre');
+  eq(elements.get('app-section').textContent, 'Rilevamento alberi',
+     'the tree survey setup screen keeps its general workflow title');
   app.State.mapStandalone = true;
   app.State.mapHistory = true;
   app.showScreen('screen-map');

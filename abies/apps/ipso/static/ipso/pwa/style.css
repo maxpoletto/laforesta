@@ -43,10 +43,10 @@ body {
 .app-bar {
   background: var(--green-dark);
   color: white;
-  padding: 8px 14px;
+  padding: 8px;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 .app-title { font-weight: 600; font-size: 18px; letter-spacing: 0.5px; }
 .app-sub {
@@ -59,7 +59,7 @@ body {
 }
 .app-sub::before, #app-session::before { content: "›"; }
 #app-session::before { margin-inline-end: 6px; }
-#app-session { overflow: hidden; text-overflow: ellipsis; }
+#app-section, #app-session { overflow: hidden; text-overflow: ellipsis; }
 .app-logo  {
   margin-left: auto;     /* push to far right */
   height: 28px;

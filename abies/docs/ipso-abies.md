@@ -177,6 +177,12 @@ The landing page offers `Rilevamento alberi`, `Rilevamento punti`,
 `Rilevamento` is `Rilevamento libero`. Selecting a named survey opens
 its existing grid-based recording form.
 
+During a free tree survey, the title bar reads **Ipso › Rilevamento libero
+alberi**. A structured survey shows its name directly after **Ipso ›**, using
+the saved session name if the current reference bundle no longer contains it.
+The generic **Rilevamento alberi** breadcrumb is omitted from active tree
+surveys so the useful title has the available space.
+
 The tree and point setup forms both use **Nuovo rilevamento** as their title;
 observations use **Nuova osservazione**. When the device has open sessions for
 that mode, a section above the new-session form lists **Rilevamenti da

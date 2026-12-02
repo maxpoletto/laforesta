@@ -3448,14 +3448,13 @@ function updateAppBar(screen) {
     section = S.MODE_MAP;
   } else if (screen !== 'screen-mode') {
     const mode = activeMode();
-    section = mode.freeSurvey ? S.MODE_SAMPLES : modeStringFor(mode, 'labelKey', '');
+    section = mode.freeSurvey ? S.APP_FREE_SURVEY_TITLE : modeStringFor(mode, 'labelKey', '');
     if (State.session && mode.id === IpsoModes.POINTS) {
       name = State.session.point_set_name || '';
     } else if (State.session && mode.id === IpsoModes.SAMPLES) {
       const surveyId = State.session[FIELD_SURVEY_ID] ?? currentSampleSurveyId();
-      name = sampleSurveys().find(row => row[FIELD_SURVEY_ID] === surveyId)?.name || '';
-    } else if (State.session && mode.freeSurvey) {
-      name = S.PRE_PICK_SURVEY;
+      section = sampleSurveys().find(row => row[FIELD_SURVEY_ID] === surveyId)?.name
+        || State.session.survey_name || S.MODE_SAMPLES;
     }
   }
   document.getElementById('sub-status').hidden = !section;
