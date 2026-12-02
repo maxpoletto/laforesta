@@ -222,21 +222,19 @@
 
     <!-- ============= MAP ============= -->
     <section id="screen-map" class="screen" hidden>
-      <div class="map-header">
+      <div class="map-header rec-header">
         <button id="btn-map-back" class="btn-secondary map-back" type="button"></button>
-        <div class="map-status">
-          <div class="map-title" id="map-title" hidden></div>
-          <div class="map-sub" id="map-sub"></div>
+        <div class="gps" id="map-gps">
+          <span class="gps-dot" id="map-gps-dot"></span>
+          <span class="gps-text" id="map-gps-text"></span>
         </div>
         <button id="btn-map-layers" class="btn-secondary map-icon-button" type="button">
           <img src="img/layers.webp" alt="">
         </button>
       </div>
-      <div class="rec-header map-gps-header">
-        <div class="gps" id="map-gps">
-          <span class="gps-dot" id="map-gps-dot"></span>
-          <span class="gps-text" id="map-gps-text"></span>
-        </div>
+      <div class="map-details" id="map-details" hidden>
+        <div class="map-title" id="map-title" hidden></div>
+        <div class="map-sub" id="map-sub"></div>
       </div>
       <div id="map" class="map-canvas" role="application">
         <div id="map-location-tools" class="ipso-map-tools" hidden>

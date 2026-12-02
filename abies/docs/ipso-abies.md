@@ -222,8 +222,13 @@ and the staged session.
 
 All recording modes and maps display the same GPS status strip: localized
 coordinates in monospace and live GPS error to the nearest whole metre,
-preceded by the green/yellow/red accuracy dot. Maps keep their parcel or
-history details in the separate header above it. Waiting, stale fixes and
+preceded by the green/yellow/red accuracy dot. Every map places this strip
+between **Indietro** and **Visualizza** (the layers button), wrapping the GPS
+text when needed on a narrow screen. History maps show their complete
+operation description and mapped/total tree counts below that row, across
+the available width without truncation. Other maps omit region and session
+titles from this header. Parcel details remain available through map
+tooltips. Waiting, stale fixes and
 denied GPS permission use the same status text and red dot in both views. The
 GPS dot and warning use the same rounded value. A fresh fix at 5.49 m
 displays as ±5 m, and a fix at 5.50 m displays as ±6 m and shows the warning.

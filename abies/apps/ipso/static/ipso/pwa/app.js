@@ -2581,9 +2581,6 @@ function ensureMap() {
         ? State.override.getManual()
         : '';
     },
-    onFeatureClick(label) {
-      document.getElementById('map-sub').textContent = label;
-    },
   });
 }
 
@@ -2824,9 +2821,11 @@ function fitMapOverlays() {
 }
 
 function updateMapHeader() {
+  const details = document.getElementById('map-details');
   const title = document.getElementById('map-title');
   const sub = document.getElementById('map-sub');
-  if (!title || !sub) return;
+  if (!details || !title || !sub) return;
+  details.hidden = !(State.mapHistory && State.historyDetail);
   if (State.mapHistory && State.historyDetail) {
     title.textContent = State.historyDetail[FIELD_LABEL];
     title.hidden = false;
@@ -2836,17 +2835,9 @@ function updateMapHeader() {
     );
     return;
   }
-  title.textContent = State.session ? S.where(State.session) : '';
-  title.hidden = !title.textContent;
-  const committed = State.locator ? State.locator.getCommitted() : null;
-  const sampleArea = currentSampleArea();
-  if (sampleArea) {
-    sub.textContent = sampleAreaLabel(sampleArea);
-  } else if (committed) {
-    sub.textContent = formatParcelText(committed);
-  } else {
-    sub.textContent = '';
-  }
+  title.textContent = '';
+  title.hidden = true;
+  sub.textContent = '';
 }
 
 // ---------------------------------------------------------------------------

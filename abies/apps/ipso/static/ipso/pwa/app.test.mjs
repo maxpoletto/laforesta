@@ -6,7 +6,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { buildBboxIndex, parcelIdentity, parcelLabel } from '../../../../base/static/base/js/geo.js';
+import { buildBboxIndex, parcelIdentity } from '../../../../base/static/base/js/geo.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const styleSource = fs.readFileSync(path.join(here, 'style.css'), 'utf8');
@@ -1674,30 +1674,31 @@ for (const failure of ['session-refresh', 'preference', 'backup']) {
         'a new GPS watcher clears the previous coordinates and accuracy dot in both readouts');
 }
 
-// Map-specific context and historical counts must not replace the live GPS
-// strip, nor should a GPS heartbeat overwrite those details.
+// Every field map uses the same GPS header. Only history adds operation
+// details below it, and GPS heartbeats must preserve those details.
 {
   const { context } = makeHarness();
   const app = context.__ipsoAppTest;
   const el = context.document.getElementById;
-  context.parcelLabel = parcelLabel;
-  app.State.session = { ...session, status: 'open' };
-  app.State.locator = {
-    onFix() {},
-    getCommitted: () => ({ properties: { layer: 'Serra', particella: '1' } }),
-  };
   const st = { fix: { lat: 38, lon: 16, acc: 3, t: 1000 }, age: 0, tier: 'green' };
-  app.renderGpsStatus(st);
-  check(el('map-sub').textContent.includes('Serra') && el('map-sub').textContent.includes('1') &&
-        el('map-gps-text').textContent === el('gps-text').textContent,
-        'a field map keeps parcel details alongside the shared GPS readout');
+  for (const mode of ['samples', 'free_survey', 'martellate', 'observations', 'points']) {
+    app.State.session = { ...session, mode, status: 'open', point_set_name: 'Strada nord' };
+    app.renderGpsStatus(st);
+    check(el('map-details').hidden && el('map-title').textContent === '' && el('map-sub').textContent === '' &&
+          el('map-gps-text').textContent === el('gps-text').textContent,
+          `${mode}: the map header shows GPS without region or session labels`);
+  }
   app.State.mapHistory = true;
   app.State.historyDetail = { label: 'Inventario', mapped_tree_count: 4, tree_count: 8 };
   app.renderGpsStatus(st);
-  check(el('map-title').textContent === 'Inventario' && el('map-sub').textContent === '4/8' &&
+  check(!el('map-details').hidden && el('map-title').textContent === 'Inventario' && el('map-sub').textContent === '4/8' &&
         el('map-gps-dot').classList.contains('green') &&
         el('map-gps-text').textContent === el('gps-text').textContent,
         'a history map keeps its tree counts and the live GPS accuracy strip');
+  app.State.mapHistory = false;
+  app.renderGpsStatus(st);
+  check(el('map-details').hidden && el('map-title').textContent === '' && el('map-sub').textContent === '',
+        'leaving history clears its description and counts from other map views');
 }
 
 // Observation GPS captured when the observation starts remains authoritative.
