@@ -216,7 +216,16 @@ Dendrometric summaries share `base/js/dendrometry.js` and
 `base/css/dendrometry.css` between Abies and Ipso. `common.css` imports the
 chart styles for Abies; Ipso loads them directly and uses one vertical column.
 
-All color maps range from yellow-green (for low values) to dark green (for high values).
+Species charts and map markers share the 32 categorical colors in
+`base/css/map-basemaps.css`, with matching offline fallbacks in
+`base/js/palette-core.js`. Colors follow the alphabetical full species list,
+including retired species, so filtering a view does not change its colors.
+The initial catalog gives Abete dark green (`#2e7d32`), Faggio orange
+(`#f28e2b`) and Castagno cyan (`#17becf`). This is an automatic assignment,
+not a per-species setting; changing the species catalog can shift colors.
+
+Continuous value scales range from yellow-green (for low values) to dark green
+(for high values).
 
 Graphs occupy the full screen width and legends appear below the graph (on both
 desktop and mobile).
