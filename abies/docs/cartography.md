@@ -278,7 +278,7 @@ fresh drawing from the complete original recording.
 
 ## Working with vertices
 
-The [parcel editor prototype](../../bosco/ep/) is the design starting point. The
+The map toolbar supports drawing and editing geometry. The
 operator can place vertices by hand, snap to measured points, or trace a run of
 vertices along an existing line or parcel edge. The undo button steps back
 through the last ten actions in the current edit, including placing or moving
@@ -368,7 +368,7 @@ its endpoint.
   The west and east strips cover the remaining height, so each corner is fetched
   once.
 - The terrain worker also refreshes print-map context when published parcel
-  geometry changes. The current print context covers the parcel bounding box
+  geometry changes. The print context covers the parcel bounding box
   plus a margin and uses Copernicus GLO-30 contours.
 
 The worker checks published changes and newly imported maps hourly.
@@ -381,13 +381,13 @@ vector map remains usable during refresh. [Satellite refresh](satellite-refresh.
 In Bosco, operators can show or hide each configured road type independently.
 Forestry staff maintain these roads inside Abies, including logging trails
 absent from OSM. Road markings that are part of a raster basemap remain
-visible when an Abies road type is hidden. A plain terrain basemap appears in
-the upper-right selector when one is available. The viabilità print can show
-every Abies road and trail together with labeled contours derived from a
-1 m digital terrain model (DTM) (future work).
+visible when an Abies road type is hidden.
 
-The 10 m INGV hillshade prototype helps staff read the terrain in Bosco.
-The same display could use a higher-resolution model when one is available.
-Elevation coloring and a rotatable 3D view with roads and parcels overlaid
-are later possibilities. The first print map can use the existing
-[contour rendering and label placement](ui-maps.md#local-vector-context).
+Printable parcel maps offer roads, trails, water and labeled elevation
+contours from the local print context. Roads, trails and water come from
+OpenStreetMap; the context records its source and contour interval.
+[Contour rendering and label placement](ui-maps.md#local-vector-context)
+
+The INGV hillshade is available in Bosco under **Caratteristiche → Dati
+satellitari e LiDAR**. Parcel outlines and published roads appear above it.
+[Terrain models](terrain-models.md)

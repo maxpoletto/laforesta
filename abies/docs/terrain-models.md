@@ -1,51 +1,82 @@
-# Objective
+# Terrain models
 
-We want to use freely-available high-resolution (1 m x 1 m) LiDAR data to gain a
-better understanding of terrain and vegetation.
+Abies uses the INGV TINITALY terrain model for hillshade in Bosco. The terrain
+worker also prepares elevation contours for printable maps. Abies does not
+support canopy models.
 
-Two specific goals:
+## INGV terrain data
 
-1. Use Digital Surface Models (DSM) and Digital Terrain Models (DTM) together to
-   estimate canopy height at each square-meter patch in the forest. Then build a
-   model trained on the  wood volume of sample areas and the LiDAR-measured
-   height of those same areas to infer the wood volume of the entire forest from
-   LiDAR height data.
+TINITALY is a 10 m bare-earth digital terrain model assembled from regional
+elevation models. Its native CRS is WGS84 / UTM zone 32N (EPSG:32632).
+The INGV Web Coverage Service supplies numerical GeoTIFF windows without
+credentials.
+[INGV dataset and license](https://tinitaly.pi.ingv.it/) ·
+[WCS service](https://tinitaly.pi.ingv.it/wcs_service.html)
 
-2. Use DTM to build high-precision terrain visualizations (maybe using a
-   platform like Deck.gl) and, given a set of locations to be harvested, to
-   optimize harvest operations (whether to haul from above or below, where to
-   build new tracks, etc.)
+The terrain worker requests the extent around the published parcels and
+roads. It aligns the request to the source grid and includes neighboring
+cells for slope calculation. NumPy computes hillshade using physical cell
+spacing and northwest illumination. Rasterio projects the result to Web
+Mercator, and Pillow encodes the shaded image with transparency for missing
+cells.
 
-# Datasets
+The worker checks the requested CRS, cell spacing, dimensions and usable
+elevation coverage. A failed refresh preserves the published image and
+enters the terrain retry schedule.
+[Terrain refresh](satellite-refresh.md#ingv-hillshade)
 
-The canopy estimate needs a first-return digital surface model and a bare-earth
-digital terrain model covering the same forest. Align their grids and check
-that their elevations use the same vertical reference before subtracting them.
+## Map display and storage
 
-# Steps
+**Rilievo ombreggiato (10 m)** is available under **Bosco → Caratteristiche →
+Dati satellitari e LiDAR**. Parcel outlines and published roads appear above
+the shaded image.
 
-Here is a breakdown of possible initial steps:
+Each compresa's image is stored at
+`SATELLITE_DIR/<region_map_uuid>/hillshade.png`. The PNG contains its display
+bounds, requested source bounds and source attribution. The worker writes
+and syncs a complete candidate on the same filesystem, then replaces the
+published file atomically. Image pixels and placement metadata come from
+that single file.
 
-1. Download and clean data, store in canonical but not version-controlled
-   location. Note its freshness, coordinate system, and any other important
-   metadata.
+The authenticated `/api/bosco/terrain/<region_id>/hillshade.png` endpoint
+serves the PNG with its Leaflet bounds in `X-Abies-Bounds`. The image is
+reused while its source extent covers the map.
 
-2. In sequence, expose 3 new "Caratteristiche" layers in Bosco:
+## Printed contours
 
-   1. an altitude layer that displays terrain altitude as a color map at 1x1
-      meter resolution;
-   2. a slope layer that is essentially the first derivative of (1), to
-      highlight ravines and other high-slope features;
-   3. a plant-height layer that displays tree height (presumably as (DSM FIRST -
-      DTM)).
+The terrain worker builds printable-map context from published parcel
+geometry. Contours use Copernicus GLO-30 elevation windows, with source and
+build parameters recorded in the context snapshot. The standalone context
+builder also accepts a local elevation raster with `--dem`.
+[Print-map context](ui-maps.md#local-vector-context)
 
-3. Build a model to estimate forest volume:
+## MASE elevation data
 
-   1. For each sample area in a survey with measured trees, compute their
-      aggregate wood volume.
-   2. Compute the canopy volume as the aggregate volume of 1x1xh rectangular
-      parallelepipeds whose heigh is obtained from LiDAR data (DSM FIRST - DTM).
-   3. Train a linear model to predict wood volume based on canopy volume.
-      (Partition sample areas into test / eval groups.)
-   4. Predict whole-forest volume, compare results to harvest plan.
+MASE distributes DTM GeoTIFFs through its [PST application](https://sim.mase.gov.it/pst/).
+The [official distribution page](https://gn.mase.gov.it/portale/distribuzione-dati-pst)
+states a 6 GB limit per request. Its [user manual](https://sim.mase.gov.it/documents/d/sim-portale-accesso/Manuale_Utente_PST2)
+describes area selection, GeoJSON input, the product cart and ZIP downloads.
 
+The public [WFS service](https://gn.mase.gov.it/portale/wfs) supplies tile
+footprints, identifiers, survey dates and contracts. Its LiDAR endpoint is:
+
+```text
+http://wms.pcn.minambiente.it/ogc?map=/ms_ogc/wfs/QU_Lidar.map
+```
+
+The 1 m tile-index feature type is `EL.QUADRO.UNIONE.LIDAR.0101`.
+`GetFeature` with WFS 1.0.0 and `srsName=EPSG:4326` uses longitude-first
+coordinates. Large responses can be truncated, so complete tile coverage
+requires bounded queries and checks for server limits.
+
+The index contains metadata rather than elevation cells. No public 1 m
+raster-download API is documented by these services as checked on 2026-12-03.
+The [national WCS catalog](https://gn.mase.gov.it/portale/wcs) lists 20, 40 and
+75 m terrain models. The Calabria LiDAR endpoint advertises no WCS coverages;
+its WMS TIFF output contains rendered RGB pixels rather than DTM elevations.
+
+Resolution labels describe nominal grid spacing. For example, MASE's
+nominal **1×1 m** Calabria files use EPSG:4326 with 0.00001° pixels, measuring
+approximately 0.87 m east/west and 1.11 m north/south at those latitudes.
+A geographic CRS describes horizontal coordinates. Source metadata supplies
+height units, survey dates and a vertical reference when declared.
