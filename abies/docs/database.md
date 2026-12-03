@@ -57,6 +57,9 @@ tree heights, volumes and masses remain unchanged by reference edits.
 - `terrain_revision`: UUID, compresa, input fingerprint, product manifest,
   creation time and supersession time. `terrain_refresh.terrain_revision_id`
   identifies active geographic products separately from satellite imagery.
+- `terrain_import`: private staging UUID, owner, lifecycle state, file offsets,
+  inspection results, options and timestamps. Staging is not a domain edit
+  and has no audit history; accepted datasets have their own audited record.
 
 
 - used_nonce: (id:int, nonce:string, user_id:int, request_hash:string,

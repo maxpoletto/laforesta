@@ -7,8 +7,8 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import close_old_connections
 from django.utils import timezone
 
-from apps.base.models import TerrainRefresh
-from apps.bosco import satellite_refresh, terrain_products, terrain_queue
+from apps.base.models import TerrainImport, TerrainRefresh
+from apps.bosco import satellite_refresh, terrain_imports, terrain_products, terrain_queue
 
 
 class Command(BaseCommand):
@@ -29,6 +29,7 @@ class Command(BaseCommand):
     def run(self, *, once):
         satellite_refresh.discard_interrupted_staging()
         terrain_products.recover()
+        TerrainImport.objects.filter(state='inspecting').update(state='inspect')
         TerrainRefresh.objects.filter(state=TerrainRefresh.State.RUNNING).update(
             state=TerrainRefresh.State.QUEUED,
         )
@@ -46,10 +47,11 @@ class Command(BaseCommand):
         while True:
             close_old_connections()
             check_schedule()
+            imported = terrain_imports.process_pending()
             job = terrain_queue.claim()
             if job:
                 satellite_refresh.refresh(job, timezone.now(), check_schedule)
             if once:
                 return
-            if not job:
+            if not job and not imported:
                 time.sleep(30)

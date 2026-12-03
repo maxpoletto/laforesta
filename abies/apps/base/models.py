@@ -299,6 +299,18 @@ class TerrainRevision(models.Model):
     superseded_at = models.DateTimeField(null=True)
 
 
+class TerrainImport(models.Model):
+    """Private resumable upload and worker inspection; not accepted geography."""
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    state = models.CharField(max_length=16, default='uploading')
+    files = models.JSONField(default=list)
+    result = models.JSONField(default=dict)
+    options = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+    modified_at = models.DateTimeField(auto_now=True)
+
+
 class SatelliteRevision(models.Model):
     """Immutable files that Bosco can pin across requests."""
     id = models.UUIDField(primary_key=True, default=uuid4, editable=False)

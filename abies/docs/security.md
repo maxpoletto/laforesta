@@ -132,6 +132,16 @@ entry. Configure the quotas with `ABIES_API_READ_RATE_LIMIT` and
 
 ## Content security
 
+DTM uploads require a writer and remain scoped to their owner during review.
+Binary requests contain at most 4 MiB; retries check already-written bytes.
+A session accepts at most 100 files, 2 GiB per file and 6 GiB in total.
+The terrain worker inspects rasters and extracts ZIPs outside web requests.
+Archives have entry and expanded-size limits; absolute paths, parent paths,
+symlinks and encrypted entries are rejected. Only single-band GeoTIFF DTMs
+and bounded metadata files are processed. Numerical inputs need an explicit
+CRS, finite extent and usable elevation cells. A missing CRS can be supplied
+for another inspection without uploading the files again.
+
 Observation photo uploads use shared streaming byte/count limits and decoded
 pixel bounds on both the desktop and Ipso endpoints. Supported raster inputs
 must fully decode and permanent images are re-encoded by the server. See
