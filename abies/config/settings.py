@@ -37,6 +37,7 @@ SATELLITE_DIR = Path(os.environ.get(
 MAP_CONTEXT_DIR = Path(os.environ.get(
     'ABIES_MAP_CONTEXT_DIR', str(DATA_DIR / 'map-context'),
 ))
+TERRAIN_DIR = Path(os.environ.get('ABIES_TERRAIN_DIR', str(DATA_DIR / 'terrain')))
 IPSO_INBOX_DIR = Path(os.environ.get(
     'ABIES_IPSO_INBOX_DIR', str(DATA_DIR / 'ipso-inbox'),
 ))

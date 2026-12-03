@@ -45,6 +45,20 @@ tree heights, volumes and masses remain unchanged by reference edits.
 
 ## App metadata
 
+- `terrain_source`: checksum (SHA-256 primary key), size and creation time.
+  The immutable bytes live in `TERRAIN_DIR/sources/<checksum>.tif`.
+- `terrain_dataset`: versioned, history-tracked name, active flag and current
+  dataset-revision reference. Accepted interpretation changes retain earlier
+  revisions and appear in Controllo.
+- `terrain_dataset_revision`: UUID, dataset reference, immutable raster
+  descriptors and provider metadata, and creation time. Raster descriptors
+  refer to accepted source checksums and retain filenames and interpretation.
+  `datasets/<UUID>/manifest.json` stores the same immutable input description.
+- `terrain_revision`: UUID, compresa, input fingerprint, product manifest,
+  creation time and supersession time. `terrain_refresh.terrain_revision_id`
+  identifies active geographic products separately from satellite imagery.
+
+
 - used_nonce: (id:int, nonce:string, user_id:int, request_hash:string,
   response_json:text, created_at:datetime) — UNIQUE(nonce, user_id)
   - A successful authenticated API operation's replay receipt, retained for

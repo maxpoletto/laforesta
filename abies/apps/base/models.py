@@ -254,11 +254,49 @@ class TerrainRefresh(models.Model):
     retry_at = models.DateTimeField(null=True)
     finished_at = models.DateTimeField(null=True)
     revision = models.ForeignKey('SatelliteRevision', on_delete=models.SET_NULL, null=True)
+    terrain_revision = models.ForeignKey('TerrainRevision', on_delete=models.SET_NULL, null=True)
     failure = models.JSONField(default=dict, blank=True)
     requested_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True)
     history = HistoricalRecords(excluded_fields=[
-        'source', 'searched_through', 'retry_at', 'revision', 'failure', 'requested_by',
+        'source', 'searched_through', 'retry_at', 'revision', 'terrain_revision', 'failure', 'requested_by',
     ])
+
+
+class TerrainSource(models.Model):
+    """An immutable accepted numerical raster, addressed by its content hash."""
+    checksum = models.CharField(max_length=64, primary_key=True)
+    size = models.PositiveBigIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class TerrainDataset(TimestampedModel):
+    """Current accepted interpretation of a collection of elevation rasters."""
+    name = models.CharField(max_length=200)
+    active = models.BooleanField(default=True)
+    current_revision = models.ForeignKey('TerrainDatasetRevision', on_delete=models.PROTECT,
+                                         null=True, related_name='+')
+    history = HistoricalRecords(verbose_name=S.TERRAIN_DATASET_REVISION)
+
+    class Meta:
+        verbose_name = S.TERRAIN_DATASET
+
+
+class TerrainDatasetRevision(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    dataset = models.ForeignKey(TerrainDataset, on_delete=models.PROTECT, related_name='revisions')
+    rasters = models.JSONField(default=list)
+    metadata = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class TerrainRevision(models.Model):
+    """One complete hillshade and printable-context publication."""
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    region = models.ForeignKey(Region, on_delete=models.CASCADE)
+    fingerprint = models.CharField(max_length=64)
+    manifest = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+    superseded_at = models.DateTimeField(null=True)
 
 
 class SatelliteRevision(models.Model):

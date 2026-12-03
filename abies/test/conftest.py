@@ -45,6 +45,7 @@ def isolated_generated_data(settings, tmp_path):
     settings.GEO_DIR = tmp_path / 'geo'
     settings.SATELLITE_DIR = tmp_path / 'satellite'
     settings.MAP_CONTEXT_DIR = tmp_path / 'map-context'
+    settings.TERRAIN_DIR = tmp_path / 'terrain'
 
 
 @pytest.fixture

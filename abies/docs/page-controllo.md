@@ -71,6 +71,10 @@ dropping it from the config.
 
 ### History-tracked models
 
+Terrain datasets record accepted revisions under **Modello del terreno**.
+Their audit projection includes name, active state and edit version; numerical
+rasters and immutable product manifests remain outside the audit digest.
+
 | App/model | Base table | History table | Controllo label | Notes |
 | --- | --- | --- | --- | --- |
 | `base.Crew` | `base_crew` | `base_historicalcrew` | `Squadra` | Crew reference table. |
