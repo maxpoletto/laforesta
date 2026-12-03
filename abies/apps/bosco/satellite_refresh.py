@@ -152,10 +152,14 @@ def finish(job, inputs, state, now, *, revision=None, outcomes=(), through=None,
     for start, picked, geometry in outcomes:
         SatelliteSeason.objects.update_or_create(region_id=job.region_id, start=start,
                                                   defaults={'date': picked, 'geometry': geometry})
+    current = rows.select_related('requested_by', 'terrain_revision').get()
+    if ((state != State.FAILED and current.terrain_revision_id and current.terrain_revision.fingerprint !=
+         terrain_products.inputs(job.region)['fingerprint']) or
+            (job.terrain_only and not current.terrain_only)):
+        state = State.QUEUED
     fields = dict(state=state, source=inputs.source or '', finished_at=now, failure=failure or {},
                   retry_at=now + timedelta(hours=1) if state == State.FAILED else None,
                   searched_through=through or job.searched_through, revision_id=revision or job.revision_id)
-    current = rows.select_related('requested_by').get()
     if current.requested_by:
         for field, value in fields.items():
             setattr(current, field, value)
@@ -257,11 +261,12 @@ def build(job, inputs, requested_at, progress):
 def refresh(job, now, progress=lambda: None):
     inputs = None
     terrain_failure = None
+    terrain_pending = False
     try:
         inputs = map_inputs(job.region_id)
         if inputs.bounds:
             try:
-                terrain_builder.build(job.region, progress)
+                terrain_pending = terrain_builder.build(job.region, progress) is None
             except (hillshade.HillshadeError, OSError, ValueError, rasterio.errors.RasterioError) as exc:
                 terrain_failure = 'hillshade'
                 logger.warning('Hillshade refresh failed for compresa %s: %s', job.region_id, exc)
@@ -294,6 +299,8 @@ def refresh(job, now, progress=lambda: None):
         result['failure'] = {'kind': terrain_failure}
     elif inputs.bounds and state == State.EMPTY:
         state = State.CURRENT
+    if terrain_pending and not terrain_failure:
+        state = State.QUEUED
     finish(job, inputs, state, timezone.now(), **result)
 
 

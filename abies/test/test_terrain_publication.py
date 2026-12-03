@@ -56,6 +56,8 @@ def test_failed_publication_never_advances_pointer(parcels, monkeypatch):
     region = parcels[0].region
     MapFeature.objects.create(parcel=parcels[0], geometry=mapping(box(16, 38, 16.001, 38.001)))
     inputs = products.inputs(region)
+    with storage.staging() as stage:
+        previous = products.publish(region, stage, inputs, candidate(stage))
     def fail(*args, **kwargs):
         raise OSError('database unavailable')
     with storage.staging() as stage:
@@ -63,8 +65,8 @@ def test_failed_publication_never_advances_pointer(parcels, monkeypatch):
         monkeypatch.setattr(TerrainRevision.objects, 'create', fail)
         with pytest.raises(OSError):
             products.publish(region, stage, inputs, manifest)
-    assert not TerrainRevision.objects.exists()
-    assert not TerrainRefresh.objects.filter(terrain_revision__isnull=False).exists()
+    assert TerrainRevision.objects.count() == 1
+    assert TerrainRefresh.objects.get().terrain_revision_id == previous.pk
 
 
 def test_retention_starts_when_superseded(parcels):
@@ -81,3 +83,46 @@ def test_retention_starts_when_superseded(parcels):
     products.prune(timezone.now() + timedelta(hours=25))
     assert not TerrainRevision.objects.filter(pk=first.pk).exists()
     assert TerrainRefresh.objects.get().terrain_revision_id == second.pk
+
+
+def test_worker_keeps_a_stale_dataset_build_queued(parcels, monkeypatch):
+    from io import BytesIO
+    from apps.bosco import satellite_refresh, terrain_builder, terrain_queue
+
+    region = parcels[0].region
+    MapFeature.objects.create(parcel=parcels[0], geometry=mapping(box(16, 38, 16.001, 38.001)))
+    terrain_queue.enqueue(region.pk)
+    def stale(*_):
+        captured = products.inputs(region)
+        source = storage.store_source(BytesIO(b'accepted terrain'))
+        storage.accept_dataset('New data', [{'source': source.pk, 'bounds': [16, 38, 17, 39], 'resolution': 1}], {})
+        with storage.staging() as stage:
+            return products.publish(region, stage, captured, candidate(stage))
+    monkeypatch.setattr(terrain_builder, 'build', stale)
+    monkeypatch.setattr(satellite_refresh, 'build', lambda *_: ('current', {}))
+    satellite_refresh.refresh(terrain_queue.claim(), timezone.now())
+    assert TerrainRefresh.objects.get().state == 'queued'
+
+
+def test_print_requests_can_pin_the_previous_complete_revision(client, reader_user, parcels):
+    from apps.bosco.map_context_data import published_region_geometry
+
+    region = parcels[0].region
+    MapFeature.objects.create(parcel=parcels[0], geometry=mapping(box(16, 38, 16.001, 38.001)))
+    fingerprint, _ = published_region_geometry(region)
+    published = []
+    for label in ('first', 'second'):
+        with storage.staging() as stage:
+            manifest = candidate(stage)
+            (stage / 'print-context.json.gz').write_bytes(gzip.compress(json.dumps({
+                'type': 'FeatureCollection', 'available': True, 'features': [], 'schema_version': 1,
+                'region_key': str(region.map_key), 'build': {'geometry_hash': fingerprint}, 'label': label,
+            }).encode()))
+            published.append(products.publish(region, stage, products.inputs(region), manifest))
+    client.force_login(reader_user)
+    url = f'/api/bosco/map-context/{region.pk}/'
+    def context(response):
+        return json.loads(gzip.decompress(b''.join(response.streaming_content)))
+    assert context(client.get(url))['label'] == 'second'
+    assert context(client.get(url, {'revision': str(published[0].pk)}))['label'] == 'first'
+    assert client.get(url, {'revision': 'invalid'}).status_code == 404
