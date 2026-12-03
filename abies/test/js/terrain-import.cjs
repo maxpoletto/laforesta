@@ -47,6 +47,14 @@ const {chromium} = require(process.env.ABIES_PLAYWRIGHT_MODULE);
     await page.goto(`${url}/bosco?c=${region}&mt=h1m&mc=37.99996,16.00004&mz=20`);
     await page.locator('.mc-basemap-item.mc-active[title*="1 m"]').waitFor();
     await nativeTile;
+    assert.equal(await page.locator('#modal-container.open').count(), 0);
+    const characteristic = page.locator('#bosco-characteristic-select');
+    if (!await characteristic.isVisible()) {
+      await page.locator('#bosco-map-host [title="Mostra/nascondi pannello"]').click();
+    }
+    await characteristic.selectOption('0');
+    assert.equal(new URL(page.url()).searchParams.get('mt'), 'h1m');
+    assert.equal(await page.locator('#modal-container.open').count(), 0);
     await page.goto(`${url}/impostazioni?scheda=cartografia&c=${region}&mt=h1m`);
     await page.locator('.mc-basemap-item.mc-active[title*="1 m"]').waitFor();
     assert.deepEqual(errors, []);

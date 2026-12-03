@@ -146,7 +146,6 @@ const BOSCO_DATA_IDS = [
 ];
 
 const VALID_MODES = BOSCO_MODES;
-const VALID_MAP_TYPES = ['o', 't', 's'];
 const VALID_CHARACTERISTICS = CHARACTERISTIC_METRIC_IDS;
 const VALID_EVOLUTION_METRICS = EVOLUTION_METRIC_IDS;
 const DETAIL_SECTIONS = ['m', 'd', 'p'];
@@ -3279,7 +3278,7 @@ function canonicalizeURL(state) {
     params.set('m', state.mode);
     changed = true;
   }
-  if (!params.get('mt') || !VALID_MAP_TYPES.includes(params.get('mt'))) {
+  if (params.get('mt') !== state.mt) {
     params.set('mt', state.mt);
     changed = true;
   }
