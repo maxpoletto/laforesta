@@ -346,3 +346,6 @@ details.cartography-section > .cartography-list-header {
   border-radius: 50%;
   box-shadow: 0 0 0 1px var(--map-marker-background);
 }
+.terrain-area { margin: 12px 0; }
+.terrain-area label { display: flex; align-items: center; gap: 8px; }
+.terrain-area p { margin: 4px 0; font-size: .875rem; }

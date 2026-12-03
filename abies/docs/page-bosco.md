@@ -92,7 +92,7 @@ parcels opens on its roads.
   1.1 bare-earth elevation grid. Parcel outlines and published roads appear
   above the image. **Impostazioni → Generali** credits the elevation source.
   The terrain worker prepares the image after map changes or when a writer uses
-  **Aggiorna dati dei terreni** in Cartografia.
+  **Aggiorna strati geografici** in Cartografia.
   [Terrain refresh](satellite-refresh.md#ingv-hillshade)
 
   Below the pullodown, a checkbox for "Aree catastali" (default unchecked, uses

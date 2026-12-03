@@ -321,6 +321,7 @@ S (string constants) provided by the shell's render context.
             </div>
           </details>
           <div class="cartography-terrain">
+            <button type="button" class="btn" data-action="terrain-data">{{ S.TERRAIN_DATA }}</button>
             <button type="button" class="btn btn-save" data-action="refresh-terrain" disabled>{{ S.TERRAIN_REFRESH }}</button>
             <p class="cartography-empty" data-role="terrain-status" role="status"></p>
           </div>
@@ -328,6 +329,32 @@ S (string constants) provided by the shell's render context.
       </div>
     </div>
   {% endif %}
+</template>
+
+<template id="tmpl-terrain-data">
+  <div class="form-card terrain-data">
+    <h2>{{ S.TERRAIN_DATA }}</h2>
+    <h3>Esporta perimetri</h3>
+    <div class="form-group narrow">
+      <label for="terrain-margin">{{ S.TERRAIN_EXPORT_MARGIN }}</label>
+      <input id="terrain-margin" name="margin" type="number" min="0" max="10000" value="500" required>
+    </div>
+    <div data-role="areas"></div>
+    <p class="form-error" role="status"></p>
+    <p><a href="https://sim.mase.gov.it/pst/" target="_blank" rel="noopener noreferrer">Portale MASE</a></p>
+    <div class="form-actions">
+      <button type="button" class="btn" data-action="cancel">{{ S.DISMISS }}</button>
+      <button type="button" class="btn" data-format="geojson">GeoJSON</button>
+      <button type="button" class="btn" data-format="text">Testo</button>
+    </div>
+  </div>
+</template>
+
+<template id="tmpl-terrain-area">
+  <div class="terrain-area">
+    <label><input type="checkbox"><span data-field="name"></span></label>
+    <p data-field="bounds"></p>
+  </div>
 </template>
 
 <template id="tmpl-settings-select-option">

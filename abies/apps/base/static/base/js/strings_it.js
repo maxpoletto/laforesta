@@ -753,6 +753,9 @@ export const CARTOGRAPHY_EMPTY_EDIT = 'Non ci sono più punti in questa modifica
 export const SATELLITE_SECRET_CONFIGURED = 'Segreto salvato';
 export const SATELLITE_REMOVE_CONFIRM = 'Eliminare le credenziali Copernicus salvate?';
 export const TERRAIN_REFRESH_NO_PARCELS = 'La compresa deve avere almeno una particella con confini pubblicati.';
+export const TERRAIN_AREA_EMPTY = 'Nessuna geometria pubblicata: perimetro non disponibile.';
+export const TERRAIN_AREA_CORNERS = (west, south, east, north) =>
+  `WGS84 · Sud-ovest (lat, lon): ${south}; ${west} · Nord-est (lat, lon): ${north}; ${east}`;
 export const CARTOGRAPHY_ROAD_NEEDS_LINE = 'Per salvare la strada, la geometria deve essere una sola linea.';
 export const CARTOGRAPHY_PROMOTE_GEOMETRY = 'Il disegno deve contenere una sola linea oppure solo poligoni.';
 export const CARTOGRAPHY_PROMOTE_MULTIPLE_LINES = 'Unisci i tratti o elimina quelli in più per creare una strada.';

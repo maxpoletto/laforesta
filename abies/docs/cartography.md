@@ -372,7 +372,7 @@ its endpoint.
   plus a margin and uses Copernicus GLO-30 contours.
 
 The worker checks published changes and newly imported maps hourly.
-**Aggiorna dati dei terreni** at the bottom of the sidebar queues an immediate
+**Aggiorna strati geografici** at the bottom of the sidebar queues an immediate
 refresh for the selected compresa and can retry a failed job. The published
 vector map remains usable during refresh. [Satellite refresh](satellite-refresh.md)
 

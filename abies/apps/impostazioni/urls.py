@@ -7,6 +7,7 @@ from apps.impostazioni import cartography, equation_imports, regions, satellite_
 from config.constants import DATA_ID_ECLASSES, DATA_ID_ROAD_TYPES, IPSO_REF_OBSERVATION_CATEGORIES
 
 urlpatterns = [
+    path('terrain/areas/', terrain.areas),
     path('cartography/', cartography.catalog),
     path('cartography/regions/', regions.save),
     path('cartography/regions/<int:region_id>/', regions.details),

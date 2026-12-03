@@ -13,6 +13,7 @@ import { mapTypeName, mapTypeToken } from '../../base/js/map-common.js';
 import { showRegionForm } from './region-form.js';
 import { CartographyMap } from './cartography-map.js';
 import { wireDrawingImportTabs } from './cartography-import.js';
+import { showTerrainData } from './terrain-data.js';
 import {
   addSketchPoint, addSketchRun, cancelSketch, changeGeometry, hasActiveDrawingPath,
   reduceActivePart, REDUCTION_STEP_M, undoEdit,
@@ -312,6 +313,7 @@ export class CartographyEditor {
     b.clear.disabled = locked || !this.state?.drawings.length;
     b['new-drawing'].disabled = b['open-import'].disabled = locked || !this.state;
     b['new-region'].disabled = locked;
+    b['terrain-data'].disabled = locked;
     this.updateTerrainButton();
     b['edit-region'].disabled = locked || !this.state;
     this.region.disabled = locked;
@@ -772,6 +774,9 @@ export class CartographyEditor {
         break;
       case 'refresh-terrain':
         this.refreshTerrainStatus(this.generation, true);
+        break;
+      case 'terrain-data':
+        showTerrainData(this.regionId);
         break;
       case 'select-item':
         this.select(target.kind, target.kind === 'parcel' ? target.id : Number(target.id), true);
