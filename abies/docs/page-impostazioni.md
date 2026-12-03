@@ -25,6 +25,10 @@ The question mark below the sidebar toggle opens a short guide to editing the
 map, with each tool shown beside its icon. **Chiudi** and Escape return to the
 current map or edit.
 
+While **Misura distanza** is active, clicks on parcels, roads, drawings and
+editing handles add measurement points. The selection and drawing geometry
+stay intact. Turning off the ruler restores the usual map interactions.
+
 The sidebar starts with **Compresa**, then shows **Particelle**, **Strade**,
 and **Disegni**. Only **Disegni** can be collapsed. Each list grows with its
 contents and scrolls after six rows. The eye icons control map visibility

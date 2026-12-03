@@ -246,11 +246,13 @@ const pmMeasure = newMap({
 });
 const measureHandle = pmMeasure._toolHandles[0];
 measureHandle.capturesClicks = () => true;
+check(pmMeasure.capturesClicks(), 'composed maps can check when a tool owns their feature clicks');
 lastMap.fire('click', { latlng: { lat: 1, lng: 1 } });
 lastParcelLayer.featureClicks[0].cb({ latlng: { lat: 2, lng: 2 } });
 check(mc.length === 0,
       'tool capturing clicks: empty-space + parcel clicks suppressed (no onMapClick)');
 measureHandle.capturesClicks = () => false;
+check(!pmMeasure.capturesClicks(), 'feature clicks return to the host when the tool is inactive');
 lastMap.fire('click', { latlng: { lat: 3, lng: 3 } });
 lastParcelLayer.featureClicks[0].cb({ latlng: { lat: 4, lng: 4 } });
 check(mc.length === 2 && mc[0].feature === null && mc[1].feature.properties.layer === 'A',

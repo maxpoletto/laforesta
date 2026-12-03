@@ -95,6 +95,11 @@ module for offline use. [Dependency locks and update process](dependencies.md)
    updates parcel outlines and registered semantic marker layers when the
    basemap changes. Owns `FIT_PADDING`.
 
+Composed maps use `ParcelMap.capturesClicks()` in listeners for additional
+features and editing handles. While a tool owns clicks, these listeners pass
+the geographic click to the map instead of selecting or editing the feature.
+Layers with disabled event bubbling forward the click explicitly once.
+
 ```
 map-common.js (shim) ─┐
 map-tools.js  (tools) ─┴─► parcel-map.js (ParcelMap) ─► GriglieMap   (subclass)
@@ -315,6 +320,7 @@ snapping tolerance is in screen pixels.
 
 `geo.distanceMeters()` returns the shortest ellipsoidal surface distance.
 The ruler adds the distances between successive clicked locations.
+Its points, lines and labels do not intercept later pointer events.
 Polygon areas follow geodesic edges, ignore ring winding, subtract holes,
 and sum MultiPolygon components. They are horizontal reference-ellipsoid
 measurements, not terrain slope lengths/areas. Cadastral areas and stored

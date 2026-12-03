@@ -91,16 +91,17 @@ export function attachMeasure(leaflet) {
     const color = mapColor('measure');
     L.circleMarker(latlng, {
       radius: 4, fillColor: color, color: mapColor('marker-background'), weight: 2,
-      opacity: 1, fillOpacity: 0.8,
+      opacity: 1, fillOpacity: 0.8, interactive: false,
     }).addTo(layer);
     if (points.length > 1) {
-    L.polyline(points, { color, weight: 2, opacity: 0.7 }).addTo(layer);
+      L.polyline(points, { color, weight: 2, opacity: 0.7, interactive: false }).addTo(layer);
       let total = 0;
       for (let i = 1; i < points.length; i++) {
         const previous = points[i - 1], current = points[i];
         total += distanceMeters(previous.lat, previous.lng, current.lat, current.lng);
       }
       L.marker(latlng, {
+        interactive: false, keyboard: false,
         icon: L.divIcon({
           className: 'mc-measure-label',
           html: `<div class="mc-measure-label-content">${formatDistance(total)}</div>`,

@@ -121,9 +121,9 @@ Run tests with the same interpreter used to install the development lock.
 make test PYTHON=.venv/bin/python
 ```
 
-Optional Chromium tests cover field walks, shared boundaries and DTM import,
-each run at desktop and phone widths. They require Playwright and Chromium,
-enabled by setting `ABIES_PLAYWRIGHT_MODULE`.
+Optional Chromium tests cover field walks, shared boundaries, map tools
+and DTM import, each at desktop and phone widths. They require Playwright and
+Chromium, enabled by setting `ABIES_PLAYWRIGHT_MODULE`.
 [Browser test instructions](docs/page-impostazioni.md#testing-the-road-workflow)
 
 To test Microsoft Entra OAuth, also set these in `compose/.env.local`:

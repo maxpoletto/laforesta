@@ -26,6 +26,8 @@ eq(formatDistance(1234.5), '1,23 km', 'kilometers: 2 decimals, comma separator')
 
 let controlClick, mapClick;
 const measuredLabels = [];
+const annotations = [];
+const annotation = (_points, options) => { annotations.push(options); return layer; };
 const node = { classList: { toggle() {} } };
 const layer = { addTo() { return this; } };
 globalThis.L = {
@@ -33,9 +35,9 @@ globalThis.L = {
   DomUtil: { create: () => node },
   DomEvent: { disableClickPropagation() {}, stopPropagation() {}, preventDefault() {},
     on(_node, _event, handler) { controlClick = handler; } },
-  layerGroup: () => layer, circleMarker: () => layer, polyline: () => layer,
+  layerGroup: () => layer, circleMarker: annotation, polyline: annotation,
   divIcon: options => options,
-  marker(_point, options) { measuredLabels.push(options.icon.html); return layer; },
+  marker(_point, options) { measuredLabels.push(options.icon.html); return annotation(_point, options); },
 };
 const map = {
   addControl(control) { control.onAdd(); },
@@ -51,6 +53,8 @@ mapClick({ latlng: { lat: 57.48, lng: -4.26 } });
 mapClick({ latlng: { lat: 57.525, lng: -4.26 } });
 eq(measuredLabels[0].includes('3,60 km'), true, 'ruler measures the east–west leg in Scotland');
 eq(measuredLabels[1].includes('8,61 km'), true, 'ruler sums the legs instead of measuring the diagonal');
+eq(annotations.every(options => options.interactive === false), true,
+   'measurement annotations do not intercept later map or vertex clicks');
 
 if (failures.length) {
   for (const f of failures) console.error(`FAIL ${f}`);

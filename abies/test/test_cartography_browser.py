@@ -1,4 +1,5 @@
 """Opt-in Chromium run of the field-to-office workflow against the test DB."""
+import json
 import os
 import sqlite3
 import subprocess
@@ -104,3 +105,35 @@ def test_trace_boundary_through_shared_junction(live_server, client, writer_user
     assert rings['Ovest'] == [moved, *outlines['Ovest'][1:-1], moved]
     assert rings['Sud'] == [moved, *outlines['Sud'][1:-1], moved]
     assert rings['Esterno'] == outlines['Esterno']
+
+
+@pytest.mark.skipif(not os.environ.get('ABIES_PLAYWRIGHT_MODULE'), reason='requires Playwright and Chromium')
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize('width', [1280, 390])
+def test_ruler_captures_feature_clicks(live_server, client, writer_user, parcels, settings, width):
+    from shapely.geometry import box, mapping
+    from apps.base.models import MapDrawing, MapFeature, RoadType
+
+    parcel = parcels[0]
+    outline = box(16, 38, 16.01, 38.01).difference(box(16.004, 38.004, 16.006, 38.006))
+    MapFeature.objects.create(parcel=parcel, geometry=mapping(outline), members={'type': 'Feature'})
+    road_type = RoadType.objects.create(name='Road type', sort_order=30)
+    MapFeature.objects.create(region=parcel.region, road_type=road_type, name='Road',
+                              geometry={'type': 'LineString', 'coordinates': [[16.001, 38.002], [16.003, 38.002]]},
+                              members={'type': 'Feature'})
+    parts = [
+        {'type': 'LineString', 'coordinates': [[16.006, 38.002], [16.008, 38.002]]},
+        {'type': 'Point', 'coordinates': [16.002, 38.007], 'fixes': [[2, 'GPS point']]},
+        mapping(box(16.006, 38.006, 16.008, 38.008)),
+        {'type': 'Point', 'coordinates': [16.009, 38.009]},
+    ]
+    drawing = MapDrawing.objects.create(region=parcel.region, name='Drawing', parts=parts)
+    client.force_login(writer_user)
+    result = subprocess.run(['node', str(Path(__file__).with_name('js') / 'cartography-measure.cjs')],
+                            env={**os.environ, 'TEST_URL': live_server.url, 'TEST_WIDTH': str(width),
+                                 'TEST_REGION': str(parcel.region_id),
+                                 'TEST_SESSION': client.cookies[settings.SESSION_COOKIE_NAME].value},
+                            capture_output=True, text=True, timeout=70)
+    assert result.returncode == 0, result.stdout + result.stderr
+    drawing.refresh_from_db()
+    assert json.loads(json.dumps(parts)) == drawing.parts

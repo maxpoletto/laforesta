@@ -92,7 +92,7 @@ export class ParcelMap {
     // Empty-space click → onMapClick(latlng, null).  Markers and parcel
     // polygons stop propagation, so this only fires off every feature.
     this.leaflet.on('click', (e) => {
-      if (this._toolCapturesClicks()) return;   // a tool owns clicks while active
+      if (this.capturesClicks()) return;   // a tool owns clicks while active
       if (this.onMapClick) this.onMapClick(e.latlng, null);
     });
 
@@ -139,7 +139,7 @@ export class ParcelMap {
   }
 
   /** True while any tool is capturing map clicks (so onMapClick is suppressed). */
-  _toolCapturesClicks() {
+  capturesClicks() {
     return this._toolHandles.some(h => h.capturesClicks?.());
   }
 
@@ -163,7 +163,7 @@ export class ParcelMap {
         lyr.on('click', (e) => {
           // Let a click-capturing tool (measure) take this: fall through to the
           // map without stopPropagation, rather than open the page's prompt.
-          if (this._toolCapturesClicks()) return;
+          if (this.capturesClicks()) return;
           if (!this.onMapClick) return;
           L.DomEvent.stopPropagation(e);
           this.onMapClick(e.latlng, feature);

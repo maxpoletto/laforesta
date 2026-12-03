@@ -59,6 +59,16 @@ export class CartographyMap {
     return !this.hiddenLayers.has(kind + id);
   }
 
+  featureClick(action) {
+    return event => {
+      if (this.parcels.capturesClicks()) {
+        // These layers do not bubble pointer events. Give the active map
+        // tool the click once instead of selecting or changing geometry.
+        this.map.fire('click', {latlng: event.latlng, originalEvent: event.originalEvent});
+      } else action(event);
+    };
+  }
+
   setVisible(kind, id, visible) {
     const key = kind + id;
     if (visible) this.hiddenLayers.delete(key);
@@ -85,7 +95,7 @@ export class CartographyMap {
         for (const part of parts) {
           const layer = this.partLayer(part, this.styles[kind]).addTo(group);
           if (part.type === 'Point' && part.fixes?.[0]) layer.bindTooltip(fixLabel(part.fixes[0]));
-          layer.on('click', () => this.onSelect(kind, row.id));
+          layer.on('click', this.featureClick(() => this.onSelect(kind, row.id)));
         }
         this.layers.set(kind + row.id, group);
       }
@@ -174,7 +184,8 @@ export class CartographyMap {
       for (const feature of draft.features) {
         if (!draft.neighbors.includes(feature.name)) continue;
         for (const part of feature.parts) {
-          this.partLayer(part, {...this.styles.selected, weight: 3, dashArray: '6 4'}).addTo(this.preview);
+          this.partLayer(part, {...this.styles.selected, weight: 3, dashArray: '6 4'}).addTo(this.preview)
+            .on('click', this.featureClick(() => {}));
         }
       }
     } else if (draft.id) {
@@ -187,10 +198,10 @@ export class CartographyMap {
         ...style, renderer: this.editRenderer, className: 'cartography-draft-part',
       }).addTo(this.preview);
       if (i === draft.active) this.activeLayer = layer;
-      layer.on('click', e => {
+      layer.on('click', this.featureClick(e => {
         if (draft.tool) callbacks.place(e.latlng);
         else if (!draft.join && !draft.following) callbacks.selectPart(i);
-      });
+      }));
     });
     if (draft.tool) {
       this.drawSketch(draft, callbacks);
@@ -204,11 +215,13 @@ export class CartographyMap {
   drawSketch(draft, callbacks) {
     const {tool, vertices} = draft;
     if (draft.completedSketch) {
-      this.partLayer(draft.completedSketch, this.styles.selected).addTo(this.preview);
+      this.partLayer(draft.completedSketch, this.styles.selected).addTo(this.preview)
+        .on('click', this.featureClick(() => {}));
       return;
     }
     const path = handPart('LineString', vertices);
-    if (path) this.partLayer(path, this.styles.selected).addTo(this.preview).on('click', e => callbacks.place(e.latlng));
+    if (path) this.partLayer(path, this.styles.selected).addTo(this.preview)
+      .on('click', this.featureClick(e => callbacks.place(e.latlng)));
     if (tool === 'Polygon') {
       this.watchHandles(() => {
         this.drawBoundaryTargets(draft, callbacks);
@@ -230,9 +243,10 @@ export class CartographyMap {
       button.setAttribute('aria-disabled', 'true');
       button.tabIndex = -1;
     }
+    const close = this.featureClick(() => { if (canClose) finish(); });
     button.addEventListener('click', event => {
       event.stopPropagation();
-      if (canClose) finish();
+      close({latlng: L.latLng(lat, lon), originalEvent: event});
     });
     const shared = this.referenceTargets.has(vertexKey(vertices[0])) ? ' cartography-shared-vertex' : '';
     const icon = L.divIcon({
@@ -377,12 +391,13 @@ export class CartographyMap {
     const handle = marker.getElement();
     handle.setAttribute('aria-label', label);
     if (selected !== null) handle.setAttribute('aria-pressed', String(selected));
-    marker.on('click', select);
+    const click = this.featureClick(select);
+    marker.on('click', click);
     handle.addEventListener('keydown', event => {
       if (event.key !== 'Enter' && event.key !== ' ') return;
       event.preventDefault();
       event.stopPropagation();
-      select();
+      click({latlng: marker.getLatLng(), originalEvent: event});
     });
   }
 
@@ -412,7 +427,7 @@ export class CartographyMap {
               if (visible.contains(mid)) {
                 const icon = L.divIcon({className: 'cartography-insert-vertex', iconSize: [10, 10]});
                 L.marker(mid, {icon, title: S.CARTOGRAPHY_INSERT_VERTEX, bubblingMouseEvents: false})
-                  .addTo(this.handles).on('click', () => callbacks.insert(r, i, [mid.lng, mid.lat]));
+                  .addTo(this.handles).on('click', this.featureClick(() => callbacks.insert(r, i, [mid.lng, mid.lat])));
               }
             }
             if (!visible.contains(ll) || (part.type === 'Polygon' && i === ring.length - 1)) return;
@@ -425,12 +440,16 @@ export class CartographyMap {
               icon: L.divIcon({className, iconSize: [15, 15]}),
             }) : L.circleMarker(ll, {radius: 4, color: this.styles.drawing.color, bubblingMouseEvents: false});
             marker.addTo(this.handles);
-            if (fix) marker.bindTooltip(fixLabel(fix)).on('click', () => marker.openTooltip());
+            if (fix) {
+              marker.bindTooltip(fixLabel(fix));
+              if (!callbacks) marker.on('click', this.featureClick(() => marker.openTooltip()));
+            }
             if (callbacks) {
               const handle = marker.getElement();
               const selected = callbacks.vertex?.ring === r && callbacks.vertex?.index === i;
               handle.classList.toggle('cartography-active-vertex', selected);
               const selectVertex = () => {
+                if (fix) marker.openTooltip();
                 if (draft?.following) return;
                 this.handles.eachLayer(layer => {
                   const element = layer.getElement();
