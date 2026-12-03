@@ -86,6 +86,7 @@ def test_corrupt_archive_and_expanded_limit_fail_cleanly(client, writer_user, mo
     client.post(f'{API}{key}/inspect/', {}, content_type='application/json')
     imports.process_pending()
     assert TerrainImport.objects.get(pk=key).state == 'failed'
+
     raw = BytesIO()
     with ZipFile(raw, 'w') as archive:
         archive.writestr('model.tif', dtm_bytes())
@@ -94,3 +95,53 @@ def test_corrupt_archive_and_expanded_limit_fail_cleanly(client, writer_user, mo
     client.post(f'{API}{key}/inspect/', {}, content_type='application/json')
     imports.process_pending()
     assert TerrainImport.objects.get(pk=key).state == 'failed'
+
+
+def test_acceptance_reuses_sources_and_queues_only_intersecting_forests(client, writer_user, parcels):
+    from shapely.geometry import box, mapping
+    from apps.base.models import MapFeature, TerrainDataset, TerrainRefresh, TerrainSource
+
+    MapFeature.objects.create(parcel=parcels[0], geometry=mapping(box(16, 37.999, 16.001, 38.001)))
+    for name in ['First DTM', 'Same DTM']:
+        key, _ = upload(client, writer_user, dtm_bytes())
+        client.post(f'{API}{key}/inspect/', {}, content_type='application/json')
+        imports.process_pending()
+        response = client.post(f'{API}{key}/accept/', {'name': name, 'provider': 'MASE', 'license': 'CC BY 4.0'},
+                               content_type='application/json')
+        assert response.status_code == 202
+        imports.process_pending()
+        accepted = TerrainImport.objects.get(pk=key)
+        assert accepted.state == 'accepted'
+        assert client.post(f'{API}{key}/accept/', {}, content_type='application/json').status_code == 200
+    assert TerrainSource.objects.count() == 1
+    assert TerrainDataset.objects.count() == 2
+    job = TerrainRefresh.objects.get()
+    assert job.region_id == parcels[0].region_id and job.terrain_only
+
+
+def test_overlapping_sources_require_an_explicit_choice(client, writer_user, parcels):
+    key, _ = upload(client, writer_user, dtm_bytes())
+    client.post(f'{API}{key}/inspect/', {}, content_type='application/json')
+    imports.process_pending()
+    row = TerrainImport.objects.get(pk=key)
+    row.result['rasters'][0]['overlaps'] = ['Other terrain']
+    row.save()
+    assert client.post(f'{API}{key}/accept/', {'name': 'New'}, content_type='application/json').status_code == 400
+    assert client.post(f'{API}{key}/accept/', {'name': 'New', 'preference': 'existing'},
+                       content_type='application/json').status_code == 202
+
+
+def test_terrain_only_job_never_starts_satellite_work(parcels, monkeypatch):
+    from django.utils import timezone
+    from shapely.geometry import box, mapping
+    from apps.base.models import MapFeature
+    from apps.bosco import satellite_refresh, terrain_builder, terrain_queue
+
+    MapFeature.objects.create(parcel=parcels[0], geometry=mapping(box(16, 38, 16.001, 38.001)))
+    terrain_queue.enqueue(parcels[0].region_id, terrain_only=True)
+    monkeypatch.setattr(terrain_builder, 'build', lambda *args: None)
+    monkeypatch.setattr(satellite_refresh, 'load_credentials', lambda: None)
+    def unexpected(*args):
+        pytest.fail('A DTM-only refresh must not start satellite work')
+    monkeypatch.setattr(satellite_refresh, 'build', unexpected)
+    satellite_refresh.refresh(terrain_queue.claim(), timezone.now())

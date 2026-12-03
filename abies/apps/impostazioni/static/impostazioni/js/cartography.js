@@ -344,6 +344,7 @@ export class CartographyEditor {
     this.terrain = data;
     this.setTerrainMessage(data.message);
     this.scheduleTerrainPoll(generation);
+    this.map?.parcels.wrapper.loadTerrain(this.regionId, mapTypeName(this.mt));
   }
 
   async refreshTerrainStatus(generation, enqueue = false) {

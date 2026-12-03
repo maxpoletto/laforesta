@@ -94,16 +94,26 @@ def store_source(stream):
         return TerrainSource.objects.get_or_create(checksum=key, defaults={'size': size})[0]
 
 
-def accept_dataset(name, rasters, metadata, user=None, *, dataset=None):
+def accept_dataset(name, rasters, metadata, user=None, *, dataset=None, metadata_files=(), revision_id=None, accepted=None):
     """Publish files first; acceptance and its history share one DB transaction."""
     for raster in rasters:
         source = TerrainSource.objects.get(pk=raster['source'])
         if source_path(source.pk).stat().st_size != source.size:
             raise OSError('Missing terrain source object')
-    revision = uuid4()
+    revision = revision_id or uuid4()
     with runtime_snapshot_lock(settings.RUNTIME_SNAPSHOT_LOCK_PATH), staging() as stage:
         write_json(stage / 'manifest.json', {'rasters': rasters, 'metadata': metadata})
-        promote(stage, dataset_path(revision))
+        for item in metadata_files:
+            path = stage / 'metadata' / item['checksum']
+            path.parent.mkdir(exist_ok=True)
+            with item['path'].open('rb') as source, path.open('wb') as output:
+                import shutil
+                shutil.copyfileobj(source, output)
+        if dataset_path(revision).exists():
+            if (dataset_path(revision) / 'manifest.json').read_bytes() != (stage / 'manifest.json').read_bytes():
+                raise ValueError('Terrain acceptance changed')
+        else:
+            promote(stage, dataset_path(revision))
         with transaction.atomic():
             if dataset:
                 TerrainDataset.objects.filter(pk=dataset.pk).update(version=F('version'))
@@ -112,10 +122,12 @@ def accept_dataset(name, rasters, metadata, user=None, *, dataset=None):
             else:
                 dataset = TerrainDataset(name=name)
                 dataset.save_without_historical_record()
-            accepted = TerrainDatasetRevision.objects.create(pk=revision, dataset=dataset,
-                                                              rasters=rasters, metadata=metadata)
-            dataset.name, dataset.current_revision = name, accepted
+            revision_record = TerrainDatasetRevision.objects.create(pk=revision, dataset=dataset,
+                                                                     rasters=rasters, metadata=metadata)
+            dataset.name, dataset.current_revision = name, revision_record
             dataset._history_user = user
             dataset.save()
+            if accepted:
+                accepted(dataset)
             mark_stale('audit')
     return dataset

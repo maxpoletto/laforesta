@@ -5,7 +5,7 @@ import logging
 import shutil
 import stat
 from pathlib import PurePosixPath
-from uuid import UUID
+from uuid import UUID, uuid5
 from zipfile import BadZipFile, ZipFile
 
 import rasterio
@@ -73,7 +73,9 @@ def inspect_upload(upload):
             files.append((entry['name'], path))
     if not files or len(files) > 1000:
         raise ValueError('No DTM rasters')
-    result = {'rasters': [], 'errors': [], 'metadata_files': []}
+    datasets = list(TerrainDataset.objects.filter(active=True).select_related('current_revision').order_by('pk'))
+    result = {'rasters': [], 'errors': [], 'metadata_files': [],
+              'dataset_revisions': [str(d.current_revision_id) for d in datasets]}
     for filename, path in metadata:
         with path.open('rb') as stream:
             checksum = hashlib.file_digest(stream, 'sha256').hexdigest()
@@ -87,7 +89,7 @@ def inspect_upload(upload):
                 checksum = hashlib.file_digest(stream, 'sha256').hexdigest()
             footprint = box(*descriptor['bounds'])
             overlaps = []
-            for dataset in TerrainDataset.objects.filter(active=True).select_related('current_revision'):
+            for dataset in datasets:
                 if dataset.current_revision and any(
                         max(1, round(other['resolution'])) == max(1, round(descriptor['resolution']))
                         and footprint.intersection(box(*other['bounds'])).area > 0
@@ -106,19 +108,58 @@ def inspect_upload(upload):
     return result
 
 
+def accept_upload(upload):
+    from apps.bosco import terrain_storage as storage
+    from apps.bosco.terrain_queue import enqueue
+
+    root = directory(upload.pk)
+    descriptors = []
+    for entry in upload.result['rasters']:
+        with (root / entry['path']).open('rb') as stream:
+            source = storage.store_source(stream)
+        if source.pk != entry['source']:
+            raise ValueError('Staged terrain changed after review')
+        descriptors.append({key: value for key, value in entry.items()
+                            if key not in ('path', 'regions', 'duplicate', 'overlaps')})
+    priorities = [0]
+    for dataset in TerrainDataset.objects.filter(active=True).select_related('current_revision'):
+        if dataset.current_revision:
+            priorities.append(dataset.current_revision.metadata.get('priority', 0))
+    metadata = {key: upload.options.get(key, '') for key in ('provider', 'license', 'acquired')}
+    metadata['priority'] = min(priorities) - 1 if upload.options.get('preference') == 'existing' else max(priorities) + 1
+    metadata['files'] = [{k: v for k, v in item.items() if k != 'path'} for item in upload.result['metadata_files']]
+    files = [{**item, 'path': root / item['path']} for item in upload.result['metadata_files']]
+    revision = uuid5(upload.pk, json.dumps([upload.options, metadata], sort_keys=True))
+
+    def accepted(dataset):
+        upload.state = 'accepted'
+        upload.result['dataset'] = dataset.pk
+        upload.save(update_fields=['state', 'result', 'modified_at'])
+        for area in area_catalog():
+            if area['bounds'] and any(box(*area['bounds']).intersects(box(*item['bounds'])) for item in descriptors):
+                enqueue(area['id'], requested_by=upload.user, terrain_only=True)
+
+    storage.accept_dataset(upload.options['name'], descriptors, metadata, upload.user,
+                           metadata_files=files, revision_id=revision, accepted=accepted)
+
+
 def process_pending():
     with transaction.atomic():
-        rows = TerrainImport.objects.filter(state='inspect')
+        rows = TerrainImport.objects.filter(state__in=['inspect', 'accept'])
         rows.update(state=F('state'))
         upload = rows.order_by('created_at').first()
         if upload:
-            upload.state = 'inspecting'
+            operation = upload.state
+            upload.state = 'inspecting' if operation == 'inspect' else 'accepting'
             upload.save(update_fields=['state', 'modified_at'])
     if not upload:
         return False
     try:
-        upload.result = inspect_upload(upload)
-        upload.state = 'review'
+        if operation == 'inspect':
+            upload.result = inspect_upload(upload)
+            upload.state = 'review'
+        else:
+            accept_upload(upload)
     except (OSError, ValueError, RuntimeError, BadZipFile) as exc:
         logger.warning('Terrain archive inspection failed for %s: %s', upload.pk, exc)
         upload.result, upload.state = {'failure': S.TERRAIN_IMPORT_FAILED}, 'failed'

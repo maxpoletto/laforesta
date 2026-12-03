@@ -754,6 +754,15 @@ export const TERRAIN_REFRESH_NO_PARCELS = 'La compresa deve avere almeno una par
 export const TERRAIN_AREA_EMPTY = 'Nessuna geometria pubblicata: perimetro non disponibile.';
 export const BASEMAP_HILLSHADE = (key, source) => `Rilievo ombreggiato (${key.replace('m', ' m')}) · ${source}`;
 export const BASEMAP_RESOLUTION = key => `${key.replace('m', '')}×${key.replace('m', '')}`;
+export const TERRAIN_IMPORT_PROGRESS = percent => `Caricamento: ${percent}%`;
+export const TERRAIN_IMPORT_STATES = {
+  uploading: 'Caricamento dei file da completare.', inspect: 'Verifica in attesa.',
+  inspecting: 'Verifica dei file in elaborazione.', review: 'Controlla la copertura e conferma l’importazione.',
+  accept: 'Importazione in attesa.', accepting: 'Importazione in elaborazione.',
+  accepted: 'DTM importati. Gli strati geografici saranno aggiornati dal servizio di elaborazione.',
+};
+export const TERRAIN_RASTER_DETAILS = (resolution, crs, coverage, regions, duplicate, overlaps) =>
+  `${resolution} m · ${crs} · Celle valide: ${coverage}% · ${regions || 'Nessuna compresa'}${duplicate ? ' · File già presente' : ''}${overlaps ? ` · Sovrapposizioni: ${overlaps}` : ''}`;
 export const TERRAIN_AREA_CORNERS = (west, south, east, north) =>
   `WGS84 · Sud-ovest (lat, lon): ${south}; ${west} · Nord-est (lat, lon): ${north}; ${east}`;
 export const CARTOGRAPHY_ROAD_NEEDS_LINE = 'Per salvare la strada, la geometria deve essere una sola linea.';

@@ -1,0 +1,40 @@
+const assert = require('node:assert/strict');
+const {chromium} = require(process.env.ABIES_PLAYWRIGHT_MODULE);
+
+(async () => {
+  const browser = await chromium.launch();
+  try {
+    const url = process.env.TEST_URL, region = process.env.TEST_REGION;
+    const context = await browser.newContext({viewport: {width: Number(process.env.TEST_WIDTH), height: 900}});
+    await context.addCookies([{name: 'sessionid', value: process.env.TEST_SESSION, url}]);
+    await context.route(/^https?:\/\//, route => new URL(route.request().url()).origin === url
+      ? route.continue() : route.abort());
+    const page = await context.newPage(), errors = [];
+    page.on('pageerror', error => { errors.push(error.message); console.error(error.stack); });
+    page.on('console', message => { if (message.type() === 'error') console.error(message.text()); });
+    page.setDefaultTimeout(15000);
+    await page.goto(`${url}/impostazioni?scheda=cartografia&c=${region}`);
+    await page.locator('[data-action=terrain-data]').click();
+    const modal = page.locator('.terrain-data');
+    await modal.locator('[data-role=areas] input:checked').waitFor();
+    const download = page.waitForEvent('download');
+    await modal.locator('[data-format=geojson]').click();
+    assert.equal((await download).suggestedFilename(), 'terrain-areas.geojson');
+    await modal.getByRole('button', {name: 'Importa DTM LiDAR', exact: true}).click();
+    await modal.locator('input[name=files]').setInputFiles(process.env.TEST_FILE);
+    await modal.locator('input[name=provider]').fill('MASE');
+    await modal.locator('input[name=license]').fill('CC BY 4.0');
+    await modal.locator('[data-role=inspect]').click();
+    await modal.locator('[data-role=import-results]').getByText('terrain.tif', {exact: true}).waitFor();
+    assert.equal(await modal.locator('[data-role=coverage-preview]').isVisible(), true);
+    await modal.locator('form[data-path=import] [type=submit]').click();
+    await modal.getByText('DTM importati.', {exact: false}).waitFor();
+    await page.keyboard.press('Escape');
+    await page.goto(`${url}/bosco?c=${region}&mt=h1m`);
+    await page.locator('.mc-basemap-item.mc-active[title*="1 m"]').waitFor();
+    await page.goto(`${url}/impostazioni?scheda=cartografia&c=${region}&mt=h1m`);
+    await page.locator('.mc-basemap-item.mc-active[title*="1 m"]').waitFor();
+    assert.deepEqual(errors, []);
+    console.log(`Terrain upload and tiled map selection passed at ${process.env.TEST_WIDTH}px`);
+  } finally { await browser.close(); }
+})().catch(error => { console.error(error); process.exitCode = 1; });

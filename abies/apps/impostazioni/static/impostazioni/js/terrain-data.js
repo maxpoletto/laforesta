@@ -3,7 +3,8 @@ import { downloadFromURL } from '../../base/js/csv-export.js';
 import { fmtCoord } from '../../base/js/format.js';
 import * as modals from '../../base/js/modals.js';
 import { cloneTemplate } from '../../base/js/templates.js';
-import { wireCancelButtons } from '../../base/js/ui-widgets.js';
+import { wireCancelButtons, wireTabbedModal } from '../../base/js/ui-widgets.js';
+import { wireTerrainImport } from './terrain-import.js';
 import * as S from '../../base/js/strings.js';
 
 const API = '/api/impostazioni/terrain/areas/';
@@ -13,7 +14,7 @@ export function showTerrainData(regionId) {
   const root = content.querySelector('.terrain-data');
   const margin = root.querySelector('[name=margin]');
   const areas = root.querySelector('[data-role=areas]');
-  const status = root.querySelector('[role=status]');
+  const status = root.querySelector('[data-path=export] [role=status]');
   const buttons = [...root.querySelectorAll('[data-format]')];
   const selected = new Set([Number(regionId)]);
   let generation = 0;
@@ -57,6 +58,11 @@ export function showTerrainData(regionId) {
     downloadFromURL(`${API}?${new URLSearchParams({margin: margin.value, regions: ids.join(','), format: button.dataset.format})}`);
   };
   wireCancelButtons(content, modals.dismiss);
+  const importer = wireTerrainImport(root.querySelector('form[data-path=import]'));
+  const tabs = wireTabbedModal(root, {initialTab: 'export', onSwitch: tab => {
+    if (tab === 'import') importer.open();
+  }});
   modals.show(content);
+  tabs.lockHeight();
   load();
 }

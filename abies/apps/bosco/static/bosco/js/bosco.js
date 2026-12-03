@@ -607,6 +607,7 @@ function wireControls() {
     const region = regionById.get(currentState?.regionId);
     try {
       showMetricPrint({ geojson: parcelsGeo, region, metricId: currentState.q,
+        terrainRevision: map?.wrapper.getTerrainRevision(),
         entries: mapEntries, planEntries: buildParcelEntries(parcelsData), data: futureData,
         context: characteristicContext(currentState.q), useCadastralArea: currentState.useCadastralArea });
     } catch (error) {
@@ -767,8 +768,7 @@ function applyParams(params) {
   updateEvolutionControls(state);
 
   const needsMapRebuild = !map
-    || mapRegionId !== state.regionId
-    || map.wrapper?.getBasemap() !== state.basemap;
+    || mapRegionId !== state.regionId;
   if (needsMapRebuild) renderMap(state);
   else {
     applyMapView(state);

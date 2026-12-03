@@ -131,6 +131,15 @@ a configurable margin in meters (500 m by default). Drawings do not enlarge
 the rectangle. Empty comprese have no exportable rectangle. Exporting does
 not send the forest coordinates to the linked MASE portal.
 
+**Importa DTM LiDAR** accepts multiple GeoTIFFs or ZIP archives. Uploads and
+inspection continue through the terrain worker. The review shows resolution,
+CRS, valid-cell coverage, affected comprese, duplicate files and overlaps,
+with a map of the raster footprints. An explicit EPSG code corrects missing
+georeferencing. **Verifica** repeats inspection without uploading completed
+files again. Source, license and an optional survey date accompany acceptance.
+Overlapping sources require choosing the existing or incoming data. Accepted
+files refresh the affected terrain layers independently of Sentinel imagery.
+
 **Aggiorna strati geografici** at the bottom of the sidebar lets writers and
 admins queue a refresh of the selected compresa. The compresa needs published
 parcel outlines. The sidebar shows progress and failure details, and

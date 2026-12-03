@@ -53,6 +53,7 @@ const MapCommon = (function() {
         let terrainLayers = [];
         let terrainGeneration = 0;
         let terrainRegion = null;
+        let terrainRevision = null;
         const config = {
             basemap: options.basemap || 'satellite',
             coordsElement: options.coordsElement || 'coords',
@@ -100,10 +101,10 @@ const MapCommon = (function() {
 
         function setBasemap(name) {
             if (!basemaps[name] || name === activeBasemapName) return;
+            activeBasemapName = name;
             leafletMap.removeLayer(currentBasemap);
             currentBasemap = createBasemapLayer(name);
             currentBasemap.addTo(leafletMap);
-            activeBasemapName = name;
             applyBasemapAppearance(name);
         }
 
@@ -211,10 +212,10 @@ const MapCommon = (function() {
             const name = basemaps[desired] ? desired : 'topo';
             if (name !== activeBasemapName || (name.startsWith('hillshade-')
                     && JSON.stringify(before) !== JSON.stringify(layers))) {
+                activeBasemapName = name;
                 leafletMap.removeLayer(currentBasemap);
                 currentBasemap = createBasemapLayer(name);
                 currentBasemap.addTo(leafletMap);
-                activeBasemapName = name;
                 applyBasemapAppearance(name);
             }
             leafletMap.removeControl(basemapControlInstance);
@@ -234,8 +235,10 @@ const MapCommon = (function() {
                 const response = await fetch(`/api/bosco/terrain/${regionId}/layers/`);
                 if (!response.ok) throw new Error(response.status);
                 const data = await response.json();
-                if (generation === terrainGeneration) setTerrainLayers(data.layers,
-                    initialBasemap === activeBasemapName ? desired : activeBasemapName);
+                if (generation === terrainGeneration) {
+                    terrainRevision = data.revision;
+                    setTerrainLayers(data.layers, initialBasemap === activeBasemapName ? desired : activeBasemapName);
+                }
             } catch {
                 // Tile sources are optional; the ordinary basemaps remain usable.
             } finally {
@@ -252,6 +255,7 @@ const MapCommon = (function() {
             syncBasemap,
             setTerrainLayers,
             loadTerrain,
+            getTerrainRevision() { return terrainRevision; },
         };
     }
 

@@ -62,7 +62,7 @@ def revision_dir(map_key, revision):
 
 
 @transaction.atomic
-def enqueue(region_id, *, requested_by=None):
+def enqueue(region_id, *, requested_by=None, terrain_only=False):
     # Establish the SQLite write lock before checking a concurrent request.
     if not Region.objects.filter(pk=region_id).update(name=F('name')):
         return None
@@ -70,9 +70,12 @@ def enqueue(region_id, *, requested_by=None):
         return None
     job = TerrainRefresh.objects.filter(region_id=region_id).first()
     if job and job.state in (State.QUEUED, State.RUNNING):
+        if not terrain_only and job.terrain_only:
+            TerrainRefresh.objects.filter(pk=region_id).update(terrain_only=False)
         return job
     job = job or TerrainRefresh(region_id=region_id)
     job.state, job.retry_at, job.failure = State.QUEUED, None, {}
+    job.terrain_only = terrain_only
     job.requested_by = requested_by
     if requested_by:
         job._history_user = requested_by

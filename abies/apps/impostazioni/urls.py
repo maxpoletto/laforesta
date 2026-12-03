@@ -11,6 +11,7 @@ urlpatterns = [
     path('terrain/imports/', terrain_imports.create),
     path('terrain/imports/<uuid:import_id>/', terrain_imports.details),
     path('terrain/imports/<uuid:import_id>/inspect/', terrain_imports.details, {'action': 'inspect'}),
+    path('terrain/imports/<uuid:import_id>/accept/', terrain_imports.details, {'action': 'accept'}),
     path('terrain/imports/<uuid:import_id>/files/<uuid:file_id>/', terrain_imports.chunk),
     path('cartography/', cartography.catalog),
     path('cartography/regions/', regions.save),

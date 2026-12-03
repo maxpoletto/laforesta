@@ -268,7 +268,11 @@ def refresh(job, now, progress=lambda: None):
             except MapContextError as exc:
                 terrain_failure = 'map_context'
                 logger.warning('Print map context refresh failed for compresa %s: %s', job.region_id, exc)
-        state, result = build(job, inputs, now, progress)
+        if job.terrain_only:
+            state = State.CURRENT if job.revision_id or load_credentials() else State.WAITING
+            result = {}
+        else:
+            state, result = build(job, inputs, now, progress)
     except CredentialsNeeded:
         state, result = State.WAITING, {}
     except satellite.SatelliteAuthError as exc:

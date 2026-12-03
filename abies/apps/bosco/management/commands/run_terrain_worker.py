@@ -30,6 +30,7 @@ class Command(BaseCommand):
         satellite_refresh.discard_interrupted_staging()
         terrain_products.recover()
         TerrainImport.objects.filter(state='inspecting').update(state='inspect')
+        TerrainImport.objects.filter(state='accepting').update(state='accept')
         TerrainRefresh.objects.filter(state=TerrainRefresh.State.RUNNING).update(
             state=TerrainRefresh.State.QUEUED,
         )

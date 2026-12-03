@@ -11,7 +11,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
 
 from apps.base.auth import require_writer
-from apps.base.models import TerrainImport
+from apps.base.models import TerrainDataset, TerrainImport
 from apps.base.responses import parse_json_body, validation_error
 from apps.bosco import terrain_imports as uploads
 from config import strings as S
@@ -70,6 +70,28 @@ def details(request, import_id, action=None):
     body, error = parse_json_body(request)
     if error:
         return error
+    if action == 'accept':
+        if upload.state == 'accepted':
+            return JsonResponse(status(upload))
+        if upload.state != 'review' or upload.result.get('errors') or not upload.result.get('rasters'):
+            return validation_error([S.TERRAIN_IMPORT_NOT_READY])
+        metadata = {key: body.get(key, '') for key in ('name', 'provider', 'license', 'acquired', 'preference')}
+        if any(not isinstance(value, str) or len(value) > 200 for value in metadata.values()) or not metadata['name'].strip():
+            return validation_error([S.TERRAIN_UPLOAD_INVALID])
+        if any(item['overlaps'] for item in upload.result['rasters']) and metadata['preference'] not in ('existing', 'new'):
+            return validation_error([S.TERRAIN_OVERLAP_REQUIRED])
+        with transaction.atomic():
+            rows = TerrainImport.objects.filter(pk=upload.pk, state='review')
+            if not rows.update(state='accept'):
+                return validation_error([S.TERRAIN_IMPORT_NOT_READY])
+            current = [str(pk) for pk in TerrainDataset.objects.filter(active=True).order_by('pk').values_list('current_revision_id', flat=True)]
+            if current != upload.result['dataset_revisions']:
+                transaction.set_rollback(True)
+                return validation_error([S.TERRAIN_REVIEW_STALE])
+            upload.state = 'accept'
+            upload.options.update(metadata)
+            upload.save(update_fields=['state', 'options', 'modified_at'])
+        return JsonResponse(status(upload), status=202)
     if action != 'inspect':
         return validation_error([S.TERRAIN_IMPORT_NOT_READY])
     with transaction.atomic():

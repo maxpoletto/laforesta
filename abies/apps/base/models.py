@@ -255,10 +255,11 @@ class TerrainRefresh(models.Model):
     finished_at = models.DateTimeField(null=True)
     revision = models.ForeignKey('SatelliteRevision', on_delete=models.SET_NULL, null=True)
     terrain_revision = models.ForeignKey('TerrainRevision', on_delete=models.SET_NULL, null=True)
+    terrain_only = models.BooleanField(default=False)
     failure = models.JSONField(default=dict, blank=True)
     requested_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True)
     history = HistoricalRecords(excluded_fields=[
-        'source', 'searched_through', 'retry_at', 'revision', 'terrain_revision', 'failure', 'requested_by',
+        'source', 'searched_through', 'retry_at', 'revision', 'terrain_revision', 'terrain_only', 'failure', 'requested_by',
     ])
 
 

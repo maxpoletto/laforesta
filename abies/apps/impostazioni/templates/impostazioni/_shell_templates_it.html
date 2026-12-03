@@ -334,7 +334,12 @@ S (string constants) provided by the shell's render context.
 <template id="tmpl-terrain-data">
   <div class="form-card terrain-data">
     <h2>{{ S.TERRAIN_DATA }}</h2>
-    <h3>Esporta perimetri</h3>
+    <div class="modal-tabs">
+      <button type="button" class="btn modal-tab" data-path="export">Esporta perimetri</button>
+      <button type="button" class="btn modal-tab" data-path="import">Importa DTM LiDAR</button>
+    </div>
+    <div class="modal-tab-bodies">
+    <div class="modal-tab-body" data-path="export">
     <div class="form-group narrow">
       <label for="terrain-margin">{{ S.TERRAIN_EXPORT_MARGIN }}</label>
       <input id="terrain-margin" name="margin" type="number" min="0" max="10000" value="500" required>
@@ -347,7 +352,50 @@ S (string constants) provided by the shell's render context.
       <button type="button" class="btn" data-format="geojson">GeoJSON</button>
       <button type="button" class="btn" data-format="text">Testo</button>
     </div>
+    </div>
+    <form class="modal-tab-body" data-path="import">
+      <div class="form-group">
+        <label for="terrain-files">File GeoTIFF o ZIP con DTM LiDAR</label>
+        <input id="terrain-files" type="file" name="files" accept=".tif,.tiff,.zip" multiple>
+      </div>
+      <p>Seleziona modelli del terreno con quote in metri. Abies non supporta modelli delle chiome.</p>
+      <div class="form-row">
+        <div class="form-group"><label for="terrain-name">{{ S.LABEL_NAME }}</label>
+          <input id="terrain-name" name="name" type="text" maxlength="200" required></div>
+        <div class="form-group narrow"><label for="terrain-epsg">Codice EPSG (se necessario)</label>
+          <input id="terrain-epsg" name="epsg" type="text" inputmode="numeric" pattern="[0-9]{1,6}"></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label for="terrain-provider">Fonte</label>
+          <input id="terrain-provider" name="provider" type="text" maxlength="200"></div>
+        <div class="form-group"><label for="terrain-license">Licenza</label>
+          <input id="terrain-license" name="license" type="text" maxlength="200"></div>
+      </div>
+      <div class="form-group narrow"><label for="terrain-acquired">Data del rilievo (se nota)</label>
+        <input id="terrain-acquired" name="acquired" type="date"></div>
+      <div data-role="import-status" role="status" aria-live="polite"></div>
+      <div data-role="import-results"></div>
+      <div class="terrain-preview" data-role="coverage-preview" hidden></div>
+      <div class="form-group" data-role="overlap-choice" hidden>
+        <label for="terrain-preference">Nelle aree sovrapposte usa</label>
+        <select id="terrain-preference" name="preference">
+          <option value="">Seleziona…</option>
+          <option value="existing">I dati già presenti</option>
+          <option value="new">I dati di questa importazione</option>
+        </select>
+      </div>
+      <div class="form-actions">
+        <button type="button" class="btn" data-action="cancel">{{ S.DISMISS }}</button>
+        <button type="button" class="btn" data-role="inspect">Verifica</button>
+        <button type="submit" class="btn btn-import" disabled>{{ S.IMPORT_LABEL }}</button>
+      </div>
+    </form>
+    </div>
   </div>
+</template>
+
+<template id="tmpl-terrain-import-row">
+  <div class="terrain-area"><strong data-field="name"></strong><p data-field="details"></p></div>
 </template>
 
 <template id="tmpl-terrain-area">
