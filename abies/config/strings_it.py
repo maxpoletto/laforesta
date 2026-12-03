@@ -28,7 +28,7 @@ TERRAIN_DATASET = 'Modello del terreno'
 TERRAIN_DATASET_REVISION = 'Revisione del modello del terreno'
 TERRAIN_UPLOAD_INVALID = 'Caricamento non valido o troppo grande. Seleziona file GeoTIFF o ZIP con DTM.'
 TERRAIN_UPLOAD_RETRY = 'Il file caricato non corrisponde al tentativo precedente. Selezionalo di nuovo.'
-TERRAIN_IMPORT_FAILED = 'Impossibile leggere i file DTM. Controlla il formato e il contenuto dell’archivio.'
+TERRAIN_IMPORT_FAILED = 'Impossibile completare l’importazione DTM. Controlla i file o riprova.'
 TERRAIN_RASTER_INVALID = 'Il file non è un DTM GeoTIFF valido con elevazioni utilizzabili.'
 TERRAIN_CRS_MISSING = 'Il sistema di coordinate non è disponibile. Specifica il codice EPSG e ripeti la verifica.'
 TERRAIN_IMPORT_NOT_READY = 'Attendi la verifica di tutti i file prima di confermare.'
@@ -64,7 +64,7 @@ TERRAIN_REFRESH_FAILURES = {
     'grid_size': 'L’area da aggiornare è troppo estesa. Verifica i confini e le strade della compresa.',
     'storage': 'Impossibile leggere o scrivere i file delle immagini sul server.',
     'processing': 'Impossibile elaborare le immagini satellitari.',
-    'hillshade': 'Impossibile aggiornare il rilievo ombreggiato da INGV TINITALY.',
+    'hillshade': 'Impossibile elaborare i modelli del terreno. Controlla i dati importati o riprova.',
     'map_context': 'Impossibile aggiornare strade, acque e curve di livello delle mappe stampabili.',
 }
 TERRAIN_REFRESH_QUOTA = 'Copernicus ha raggiunto il limite di richieste. Riprova più tardi.'

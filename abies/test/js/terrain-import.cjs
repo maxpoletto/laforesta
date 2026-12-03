@@ -11,8 +11,20 @@ const {chromium} = require(process.env.ABIES_PLAYWRIGHT_MODULE);
       ? route.continue() : route.abort());
     const page = await context.newPage(), errors = [];
     page.on('pageerror', error => { errors.push(error.message); console.error(error.stack); });
-    page.on('console', message => { if (message.type() === 'error') console.error(message.text()); });
+    page.on('console', message => {
+      if (message.type() === 'error' && !message.text().includes('net::ERR_FAILED')) console.error(message.text());
+    });
+    let catalogs = 0;
+    page.on('request', request => { if (/\/terrain\/\d+\/layers\/$/.test(request.url())) ++catalogs; });
     page.setDefaultTimeout(15000);
+    let interrupted = false;
+    await page.route(/\/terrain\/imports\/[\da-f-]+\/$/, route => {
+      if (route.request().method() === 'GET' && !interrupted) {
+        interrupted = true;
+        return route.fulfill({status: 503, json: {message: 'Temporaneamente non disponibile'}});
+      }
+      return route.continue();
+    });
     await page.goto(`${url}/impostazioni?scheda=cartografia&c=${region}`);
     await page.locator('[data-action=terrain-data]').click();
     const modal = page.locator('.terrain-data');
@@ -35,6 +47,8 @@ const {chromium} = require(process.env.ABIES_PLAYWRIGHT_MODULE);
     await page.goto(`${url}/impostazioni?scheda=cartografia&c=${region}&mt=h1m`);
     await page.locator('.mc-basemap-item.mc-active[title*="1 m"]').waitFor();
     assert.deepEqual(errors, []);
+    assert.ok(interrupted, 'Import polling recovers from a transient server failure');
+    assert.ok(catalogs <= 8, `Catalog requests must stay bounded: ${catalogs}`);
     console.log(`Terrain upload and tiled map selection passed at ${process.env.TEST_WIDTH}px`);
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

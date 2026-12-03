@@ -9,6 +9,7 @@ import * as S from '../../base/js/strings.js';
 const API = '/api/impostazioni/terrain/imports/';
 const CHUNK = 4 * 1024 * 1024;
 const pendingFiles = new Map();
+const userError = message => Object.assign(new Error(message), {userMessage: message});
 
 export function wireTerrainImport(form) {
   const files = form.elements.files;
@@ -19,6 +20,7 @@ export function wireTerrainImport(form) {
   const choice = form.querySelector('[data-role=overlap-choice]');
   const preview = form.querySelector('[data-role=coverage-preview]');
   let state = null, timer = null, busy = false, map = null, opened = false;
+  const transitions = new Map();
   const controller = new AbortController();
   const current = () => form.isConnected && !controller.signal.aborted;
   const url = action => `${API}${state.id}/${action}/`;
@@ -26,11 +28,14 @@ export function wireTerrainImport(form) {
   function sync() {
     const locked = busy || working();
     files.disabled = locked;
-    inspect.disabled = locked || !(files.files.length || state?.files?.every(file => file.offset === file.size));
+    inspect.disabled = locked || state?.state === 'accepted'
+      || !(files.files.length || pendingFiles.has(state?.id)
+        || state?.files?.every(file => file.offset === file.size));
     accept.disabled = locked || state?.state !== 'review' || !!state?.result?.errors?.length
       || (!choice.hidden && !form.elements.preference.value);
   }
   function render() {
+    if (state.state === 'accepted') pendingFiles.delete(state.id);
     status.textContent = state.result?.failure || S.TERRAIN_IMPORT_STATES[state.state] || '';
     results.replaceChildren();
     for (const item of state.result?.rasters || []) {
@@ -66,13 +71,22 @@ export function wireTerrainImport(form) {
   async function poll() {
     if (!current()) return;
     try {
-      state = (await fetchJSON(`${API}${state.id}/`)).data;
+      const response = await fetchJSON(`${API}${state.id}/`);
+      state = response.data;
       if (current()) render();
-    } catch { if (current()) status.textContent = S.ERROR_NETWORK; }
+    } catch (error) {
+      if (current()) {
+        status.textContent = error.userMessage || S.ERROR_NETWORK;
+        timer = setTimeout(poll, 5000);
+      }
+    }
   }
   async function send(action, body) {
-    const response = await postJSON(url(action), body);
-    if (response.status >= 400) throw new Error(response.data.message || S.ERROR_GENERIC);
+    const key = JSON.stringify([state.id, action, body]);
+    if (!transitions.has(key)) transitions.set(key, crypto.randomUUID());
+    const response = await postJSON(url(action), {...body, nonce: transitions.get(key)});
+    if (response.status >= 400) throw userError(response.data.message || S.ERROR_GENERIC);
+    transitions.delete(key);
     state = response.data;
   }
   files.onchange = () => {
@@ -88,22 +102,23 @@ export function wireTerrainImport(form) {
     if (inspect.disabled) return;
     busy = true;
     sync();
+    status.textContent = S.TERRAIN_IMPORT_PROGRESS(fmtInt(0));
     try {
       if (state.state === 'uploading') {
         const response = await postJSON(API, {id: state.id, files: state.files});
-        if (response.status >= 400) throw new Error(response.data.message);
+        if (response.status >= 400) throw userError(response.data.message || S.ERROR_GENERIC);
         state = response.data;
         const local = pendingFiles.get(state.id);
         for (const [index, entry] of state.files.entries()) {
           for (let offset = entry.offset; offset < entry.size; offset = entry.offset) {
             if (!current()) return;
-            if (!local?.[index]) throw new Error(S.ERROR_GENERIC);
+            if (!local?.[index]) throw userError(S.ERROR_GENERIC);
             const response = await fetch(`${API}${state.id}/files/${entry.id}/?offset=${offset}`, {
               method: 'PUT', headers: {'X-CSRFToken': document.body.dataset.csrf, 'Content-Type': 'application/octet-stream'},
               body: local[index].slice(offset, offset + CHUNK), signal: controller.signal,
             });
             const data = await response.json();
-            if (!response.ok) throw new Error(data.message || S.ERROR_GENERIC);
+            if (!response.ok) throw userError(data.message || S.ERROR_GENERIC);
             entry.offset = data.offset;
             const done = state.files.reduce((sum, item) => sum + item.offset, 0);
             const total = state.files.reduce((sum, item) => sum + item.size, 0);
@@ -113,7 +128,7 @@ export function wireTerrainImport(form) {
       }
       await send('inspect', {epsg: form.elements.epsg.value});
       if (current()) render();
-    } catch (error) { if (current()) status.textContent = error.message || S.ERROR_NETWORK; }
+    } catch (error) { if (current()) status.textContent = error.userMessage || S.ERROR_NETWORK; }
     finally { busy = false; if (current()) sync(); }
   };
   form.onsubmit = async event => {
@@ -124,7 +139,7 @@ export function wireTerrainImport(form) {
     try {
       await send('accept', Object.fromEntries(new FormData(form)));
       if (current()) render();
-    } catch (error) { if (current()) status.textContent = error.message || S.ERROR_NETWORK; }
+    } catch (error) { if (current()) status.textContent = error.userMessage || S.ERROR_NETWORK; }
     finally { busy = false; if (current()) sync(); }
   };
   form.elements.preference.onchange = sync;
@@ -137,7 +152,11 @@ export function wireTerrainImport(form) {
     opened = true;
     try {
       const response = await fetchJSON(API);
-      if (current() && !state && response.data.id) { state = response.data; render(); }
-    } catch { if (current()) status.textContent = S.ERROR_NETWORK; }
+      if (current() && !state && response.data.id) {
+        state = response.data;
+        form.elements.name.value = state.files[0]?.name.replace(/\.(zip|tiff?)$/i, '').slice(0, 200) || '';
+        render();
+      }
+    } catch (error) { if (current()) status.textContent = error.userMessage || S.ERROR_NETWORK; }
   }};
 }

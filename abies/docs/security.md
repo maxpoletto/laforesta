@@ -140,6 +140,10 @@ the ordinary mutation quota.
 
 DTM uploads require a writer and remain scoped to their owner during review.
 Binary requests contain at most 4 MiB; retries check already-written bytes.
+A resume starts at the offset committed in SQLite. An uncommitted file tail
+is overwritten, and a later offset is rejected. Inspection and acceptance
+requests use the authenticated nonce protocol; replaying a successful request
+returns its receipt without restarting the action.
 A session accepts at most 100 files, 2 GiB per file and 6 GiB in total.
 The terrain worker inspects rasters and extracts ZIPs outside web requests.
 Archives have entry and expanded-size limits; absolute paths, parent paths,

@@ -112,6 +112,7 @@ def test_acceptance_reuses_sources_and_queues_only_intersecting_forests(client, 
         imports.process_pending()
         accepted = TerrainImport.objects.get(pk=key)
         assert accepted.state == 'accepted'
+        assert not imports.directory(key).exists()
         assert client.post(f'{API}{key}/accept/', {}, content_type='application/json').status_code == 200
     assert TerrainSource.objects.count() == 1
     assert TerrainDataset.objects.count() == 2
@@ -145,3 +146,33 @@ def test_terrain_only_job_never_starts_satellite_work(parcels, monkeypatch):
         pytest.fail('A DTM-only refresh must not start satellite work')
     monkeypatch.setattr(satellite_refresh, 'build', unexpected)
     satellite_refresh.refresh(terrain_queue.claim(), timezone.now())
+
+
+def test_inspection_actions_honor_nonce_replays(client, writer_user):
+    from apps.base.models import UsedNonce
+
+    key, _ = upload(client, writer_user, dtm_bytes())
+    body = {'nonce': str(uuid4())}
+    url = f'{API}{key}/inspect/'
+    first = client.post(url, body, content_type='application/json')
+    assert first.status_code == 202
+    imports.process_pending()
+    replay = client.post(url, body, content_type='application/json')
+    assert replay.status_code == 200 and replay.json() == first.json()
+    assert TerrainImport.objects.get(pk=key).state == 'review'
+    assert UsedNonce.objects.filter(nonce=body['nonce']).exists()
+
+
+def test_chunk_resume_ignores_uncommitted_file_tail(client, writer_user):
+    raw = dtm_bytes()
+    key, url = upload(client, writer_user, raw)
+    row = TerrainImport.objects.get(pk=key)
+    committed = len(raw) // 2
+    row.files[0]['offset'] = committed
+    row.save()
+    assert client.put(url.replace('offset=0', f'offset={committed + 1}'), b'x',
+                      content_type='application/octet-stream').status_code == 400
+    assert client.put(url.replace('offset=0', f'offset={committed}'), raw[committed:committed + 5],
+                      content_type='application/octet-stream').json()['offset'] == committed + 5
+    file = imports.directory(key) / row.files[0]['id']
+    assert file.read_bytes() == raw[:committed + 5]

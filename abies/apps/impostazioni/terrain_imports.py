@@ -12,6 +12,7 @@ from django.views.decorators.http import require_http_methods
 
 from apps.base.auth import require_writer
 from apps.base.models import TerrainDataset, TerrainImport
+from apps.base.idempotency import begin_nonce_write, complete_nonce_write
 from apps.base.responses import parse_json_body, validation_error
 from apps.bosco import terrain_imports as uploads
 from config import strings as S
@@ -19,6 +20,12 @@ from config import strings as S
 
 def status(upload):
     return {'id': str(upload.pk), 'state': upload.state, 'files': upload.files, 'result': upload.result}
+
+
+def accepted_response(request, upload, code=200):
+    payload = status(upload)
+    complete_nonce_write(request, payload)
+    return JsonResponse(payload, status=code)
 
 
 @login_required
@@ -50,13 +57,14 @@ def create(request):
             raise ValueError
     except (ValueError, KeyError, TypeError, AttributeError):
         return validation_error([S.TERRAIN_UPLOAD_INVALID])
+    begin_nonce_write(request)
     upload, created = TerrainImport.objects.get_or_create(pk=key, defaults={'user': request.user, 'files': normalized})
     if upload.user_id != request.user.pk or any(
             {k: v for k, v in actual.items() if k != 'offset'} != {k: v for k, v in expected.items() if k != 'offset'}
             for actual, expected in zip(upload.files, normalized)) or len(upload.files) != len(normalized):
         return validation_error([S.TERRAIN_UPLOAD_RETRY])
     uploads.directory(upload.pk).mkdir(parents=True, exist_ok=True)
-    return JsonResponse(status(upload), status=201 if created else 200)
+    return accepted_response(request, upload, 201 if created else 200)
 
 
 @login_required
@@ -70,9 +78,10 @@ def details(request, import_id, action=None):
     body, error = parse_json_body(request)
     if error:
         return error
+    begin_nonce_write(request)
     if action == 'accept':
         if upload.state == 'accepted':
-            return JsonResponse(status(upload))
+            return accepted_response(request, upload)
         if upload.state != 'review' or upload.result.get('errors') or not upload.result.get('rasters'):
             return validation_error([S.TERRAIN_IMPORT_NOT_READY])
         metadata = {key: body.get(key, '') for key in ('name', 'provider', 'license', 'acquired', 'preference')}
@@ -91,7 +100,7 @@ def details(request, import_id, action=None):
             upload.state = 'accept'
             upload.options.update(metadata)
             upload.save(update_fields=['state', 'options', 'modified_at'])
-        return JsonResponse(status(upload), status=202)
+        return accepted_response(request, upload, 202)
     if action != 'inspect':
         return validation_error([S.TERRAIN_IMPORT_NOT_READY])
     with transaction.atomic():
@@ -107,7 +116,7 @@ def details(request, import_id, action=None):
         upload.options = {'crs': f'EPSG:{epsg}'} if epsg else {}
         upload.state = 'inspect'
         upload.save(update_fields=['options', 'state', 'modified_at'])
-    return JsonResponse(status(upload), status=202)
+    return accepted_response(request, upload, 202)
 
 
 @login_required
@@ -128,7 +137,7 @@ def chunk(request, import_id, file_id):
             rows.update(state=F('state'))
             upload.refresh_from_db()
             entry = next(item for item in upload.files if item['id'] == str(file_id))
-            if upload.state != 'uploading' or offset + len(raw) > entry['size']:
+            if upload.state != 'uploading' or offset > entry['offset'] or offset + len(raw) > entry['size']:
                 raise ValueError
             path = uploads.directory(upload.pk) / str(file_id)
             with path.open('r+b' if path.exists() else 'w+b') as stream:

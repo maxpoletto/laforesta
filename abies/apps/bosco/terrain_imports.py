@@ -141,6 +141,10 @@ def accept_upload(upload):
 
     storage.accept_dataset(upload.options['name'], descriptors, metadata, upload.user,
                            metadata_files=files, revision_id=revision, accepted=accepted)
+    try:
+        shutil.rmtree(root)
+    except OSError:
+        logger.warning('Could not remove accepted terrain upload %s', upload.pk)
 
 
 def process_pending():
