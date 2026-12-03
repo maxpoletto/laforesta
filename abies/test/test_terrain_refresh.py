@@ -215,7 +215,6 @@ def test_worker_rebuilds_print_context_after_a_parcel_edit_without_credentials(
     outline = MapFeature.objects.create(parcel=parcel, geometry=polygon())
     terrain_url = f'/api/impostazioni/cartography/{region.pk}/terrain/'
     context_url = f'/api/bosco/map-context/{region.pk}/'
-    target = settings.MAP_CONTEXT_DIR / str(region.map_key) / CONTEXT_FILE
     monkeypatch.setattr(satellite_refresh, 'load_credentials', lambda: None)
     client.force_login(writer_user)
 
@@ -225,6 +224,7 @@ def test_worker_rebuilds_print_context_after_a_parcel_edit_without_credentials(
     call_command('run_terrain_worker', once=True)
     response = client.get(context_url)
     first = b''.join(response.streaming_content)
+    target = terrain_storage.revision_path(region.map_key, TerrainRefresh.objects.get().terrain_revision_id) / 'print-context.json.gz'
     context = json.loads(gzip.decompress(first))
     assert {feature['properties']['layer'] for feature in context['features']} == {'roads', 'contours'}
     assert client.get(terrain_url).json()['state'] == 'credentials'
@@ -261,12 +261,14 @@ def test_worker_rebuilds_print_context_after_a_parcel_edit_without_credentials(
     assert len(print_map_sources) == 2
     assert client.get(terrain_url).json()['state'] == 'credentials'
 
+    target = terrain_storage.revision_path(region.map_key, TerrainRefresh.objects.get().terrain_revision_id) / 'print-context.json.gz'
     target.unlink()
     call_command('run_terrain_worker', once=True)
     assert client.get(context_url).status_code == 200
     assert len(print_map_sources) == 3
 
     # A production mirror can leave stale local files alongside current job state.
+    target = terrain_storage.revision_path(region.map_key, TerrainRefresh.objects.get().terrain_revision_id) / 'print-context.json.gz'
     target.write_bytes(first)
     call_command('run_terrain_worker', once=True)
     assert client.get(context_url)['Content-Encoding'] == 'gzip'

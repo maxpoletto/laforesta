@@ -18,12 +18,13 @@ def catalog(request, region_id):
     job = TerrainRefresh.objects.select_related('terrain_revision').filter(pk=region_id).first()
     row = job.terrain_revision if job else None
     layers = []
-    if products.ready(row, region.map_key):
+    available = products.ready(row, region.map_key)
+    if available:
         for descriptor in row.manifest['layers']:
             base = f'/api/bosco/terrain/{region.pk}/{row.pk}/'
             layers.append({**descriptor, 'url': base + 'hillshade/' + descriptor['key'] + '/{z}/{x}/{y}.png',
                            'thumbnail': base + 'thumbnail-' + descriptor['key'] + '.png'})
-    return JsonResponse({'revision': str(row.pk) if layers else None, 'layers': layers})
+    return JsonResponse({'revision': str(row.pk) if available else None, 'layers': layers})
 
 
 @login_required

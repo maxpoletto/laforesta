@@ -138,18 +138,12 @@ preserve the previous complete revision and enter the retry schedule.
 
 ## Printable-map context
 
-The same job checks the print context against the published parcel geometry
-and builds a snapshot if it is missing or outdated. A road-only or parcel
-metadata change can reuse the snapshot when the parcel shapes are unchanged.
-Matching snapshots from standalone builds can also be reused. The worker
-uses Overpass and public Copernicus GLO-30 elevation data, including while
-the satellite downloader waits for credentials.
-
-The worker replaces `MAP_CONTEXT_DIR/<map_key>/context.json.gz` only after
-building the complete snapshot. It keeps the previous file on failure and
-retries through the terrain queue. Bosco validates the snapshot against the
-current parcel geometry before serving it and offers the plain parcel map
-when matching context is unavailable. [Print context builder](ui-maps.md#local-vector-context)
+The same job publishes print context and hillshade as one terrain revision.
+Changes to accepted DTMs or published parcel/road geometry invalidate it.
+The worker reuses matching road and water vectors and generates contours
+from the finest accepted DTM resolution. File corruption or missing products
+also queues regeneration. Failed builds retain the previous complete revision.
+[Print context and revision pinning](ui-maps.md#local-vector-context)
 
 ## Publishing terrain data
 

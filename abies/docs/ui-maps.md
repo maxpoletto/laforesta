@@ -515,40 +515,39 @@ Metric adapters supply text without changing the geometry or PDF renderer.
 
 ### Local vector context
 
-The terrain worker builds print context from published parcel geometry.
-The standalone `build_map_context` command also accepts a GeoJSON file
-passed with `--geojson`. The builder expands each compresa's bounding box by 500 m
-at the edge midpoints using the WGS84 ellipsoid. It queries Overpass for roads,
-tracks, waterways and water multipolygons, including member geometries.
-Shapely joins water boundary segments into closed outlines, preserves islands
-as holes, and clips and simplifies vectors within the buffered extent.
-The build stops if Overpass reports a partial result, for example after a
-timeout, or if water boundary segments cannot be joined into closed outlines.
-Rasterio reads the required public Copernicus GLO-30 COG windows. The source
-longitude spacing varies with latitude. Rasterio merges the windows onto a WGS84
-grid with one arc-second spacing on both axes. The builder requires coverage
-across the output grid, including usable elevation in every cell. ContourPy
-interpolates 20 m isolines by default, using heights at pixel centers. In
-the Copernicus contours, `120 m` means 120 meters above EGM2008, a model
-of mean sea level. With `--dem`, contour labels use the supplied raster's
-elevation zero and assume its heights are in meters.
-[Copernicus DEM Product Handbook, §1.2.1](https://dataspace.copernicus.eu/sites/default/files/media/files/2024-06/geo1988-copernicusdem-spe-002_producthandbook_i5.0.pdf)
+The terrain worker prepares print context for the published parcels and
+roads, including the same 500 m download margin as hillshade. It queries
+Overpass for roads, tracks, waterways and water multipolygons, including
+member geometries. Shapely joins water boundary segments into closed
+outlines, preserves islands as holes, and clips and simplifies vectors.
+Incomplete Overpass responses or unclosed water rings fail the build.
+Matching road and water context is reused across DTM revisions.
 
-Each `MAP_CONTEXT_DIR/<map_key>/context.json.gz` is a complete, atomically
-published snapshot with source/build metadata and a parcel geometry hash.
-The worker reuses a snapshot if its parcel geometry matches, and rebuilds
-it after geometry edits or when the file is missing. Errors leave the last
-complete snapshot untouched and go through the terrain retry schedule. The
-standalone command accepts `--force` to refresh, plus `--dem` and `--osm-file`
-for local inputs. The API checks schema, region identity and current parcel
-geometry on the same file it streams with ETag/gzip. Unavailable or stale
-data is reported directly from local state.
-[Terrain worker and print context](satellite-refresh.md#printable-map-context)
+Contours use the finest accepted DTM resolution, with explicit source
+priority in overlapping areas. Processing uses bounded numerical windows;
+ContourPy interpolates 20 m isolines from heights at pixel centers. Missing
+elevations remain gaps. Reprojection changes horizontal coordinates while
+labels retain the elevation model's vertical reference and meter units.
+
+Hillshade and `print-context.json.gz` share an immutable terrain revision
+and one SQLite publication pointer. The API checks schema, region and current
+parcel geometry on the open file it streams with ETag/gzip. Missing or stale
+context yields a plain parcel map. Errors preserve the complete preceding
+revision and enter the terrain retry schedule.
+[Terrain publication](terrain-models.md#accepted-terrain-storage)
+
+The standalone `build_map_context` command accepts a GeoJSON file, `--dem`,
+`--osm-file` and `--force`. Its legacy snapshots live under
+`MAP_CONTEXT_DIR/<map_key>/context.json.gz`. Without a published terrain
+revision, the API can serve a matching standalone snapshot. Its public
+Copernicus GLO-30 fallback has one arc-second grid spacing and heights above
+EGM2008. [Copernicus DEM handbook](https://dataspace.copernicus.eu/sites/default/files/media/files/2024-06/geo1988-copernicusdem-spe-002_producthandbook_i5.0.pdf)
 
 `bosco-print-context.js` loads the local dataset through the shared conditional
 cache, provides consistent styles, and supplies projected vector paths and
 index elevation labels to both renderers. `bosco-print-ui.js` freezes that
-dataset once loaded. Switching checkboxes regenerates the same-scale layout;
+dataset once loaded. When the map has loaded a terrain revision, its print
+request pins that same revision. Switching checkboxes regenerates the same-scale layout;
 credits describe only selected sources. Background vectors do not influence
 the parcel extent or projection origin, but their source credits participate
 in footer height and paper sizing. Nearby context can fill spare map space.

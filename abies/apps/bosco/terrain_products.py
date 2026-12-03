@@ -14,6 +14,7 @@ from django.utils import timezone
 from shapely.geometry import box
 
 from apps.base.models import TerrainDataset, TerrainRefresh, TerrainRevision
+from apps.base.http import file_content_etag
 from apps.bosco import terrain_storage as storage
 
 RETENTION = timedelta(hours=24)
@@ -45,9 +46,14 @@ def ready(revision, map_key):
     if not revision:
         return False
     root = storage.revision_path(map_key, revision.pk)
-    return ((root / 'manifest.json').is_file() and (root / 'print-context.json.gz').is_file()
-            and all((root / f'thumbnail-{layer["key"]}.png').is_file()
-                    for layer in revision.manifest.get('layers', [])))
+    try:
+        present = ((root / 'manifest.json').is_file() and (root / 'print-context.json.gz').is_file()
+                   and all((root / f'thumbnail-{layer["key"]}.png').is_file()
+                           for layer in revision.manifest.get('layers', [])))
+        expected = revision.manifest.get('context_sha256')
+        return present and (not expected or file_content_etag(root / 'print-context.json.gz') == f'"{expected}"')
+    except OSError:
+        return False
 
 
 def validate(stage, manifest):
@@ -69,8 +75,11 @@ def validate(stage, manifest):
 
 def publish(region, stage, captured, manifest):
     revision = uuid4()
+    with (stage / 'print-context.json.gz').open('rb') as stream:
+        context_hash = hashlib.file_digest(stream, 'sha256').hexdigest()
     manifest = {**manifest, 'revision': str(revision), 'region': str(region.map_key),
-                'fingerprint': captured['fingerprint'], 'bounds': captured['bounds'], 'schema': 1}
+                'fingerprint': captured['fingerprint'], 'bounds': captured['bounds'], 'schema': 1,
+                'context_sha256': context_hash}
     validate(stage, manifest)
     storage.write_json(stage / 'manifest.json', manifest)
     storage.promote(stage, storage.revision_path(region.map_key, revision))

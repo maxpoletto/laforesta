@@ -98,7 +98,21 @@ def map_context_data(request, region_id):
             raise MapContextError('Stale print map context')
 
     try:
-        path = context_path(settings.MAP_CONTEXT_DIR, region.map_key)
+        from apps.base.models import TerrainRefresh, TerrainRevision
+        from apps.bosco.terrain_storage import revision_path
+        revision = request.GET.get('revision')
+        if revision:
+            from uuid import UUID
+            try:
+                revision = UUID(revision)
+            except ValueError:
+                raise Http404 from None
+            row = get_object_or_404(TerrainRevision, pk=revision, region=region)
+            path = revision_path(region.map_key, row.pk) / 'print-context.json.gz'
+        else:
+            job = TerrainRefresh.objects.filter(pk=region.pk).first()
+            path = (revision_path(region.map_key, job.terrain_revision_id) / 'print-context.json.gz'
+                    if job and job.terrain_revision_id else context_path(settings.MAP_CONTEXT_DIR, region.map_key))
         return conditional_file_response(request, path, content_type='application/geo+json',
                                          content_encoding='gzip', cache_control=CACHE_NO_CACHE,
                                          use_etag=True, validate=validate)

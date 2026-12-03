@@ -8,10 +8,10 @@ const measure = new PDFDocument();
 export const CONTEXT_LAYERS = ['roads', 'water', 'contours'];
 const COLORS = { road: [.45, .45, .45], water: [.2, .46, .66], contour: [.62, .47, .32] };
 
-export async function loadPrintContext(regionId) {
+export async function loadPrintContext(regionId, revision = null) {
   if (!regionId) return { available: false };
-  const key = `map_context_${regionId}`;
-  cache.register(key, `/api/bosco/map-context/${regionId}/`);
+  const key = `map_context_${regionId}${revision ? '_' + revision : ''}`;
+  cache.register(key, `/api/bosco/map-context/${regionId}/${revision ? '?revision=' + revision : ''}`);
   return cache.load(key);
 }
 
@@ -21,7 +21,7 @@ export function contextCredits(data, selected) {
   if (selected.includes('contours')) {
     if (data.build.dem_source === 'copernicus-glo-30') {
       credits.push(S.BOSCO_PRINT_DSM_DESCRIPTION, S.BOSCO_PRINT_DSM_CREDIT);
-    } else credits.push(S.BOSCO_PRINT_ELEVATION_CREDIT);
+    } else credits.push(data.build.dem_attribution || S.BOSCO_PRINT_ELEVATION_CREDIT);
   }
   return credits;
 }

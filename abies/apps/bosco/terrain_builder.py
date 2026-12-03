@@ -6,9 +6,8 @@ from io import BytesIO
 from django.conf import settings
 
 from apps.base.models import TerrainDataset
-from apps.bosco import hillshade, map_context, terrain_products as products, terrain_rasters as rasters
+from apps.bosco import hillshade, terrain_context, terrain_products as products, terrain_rasters as rasters
 from apps.bosco import terrain_storage as storage
-from apps.bosco.map_context_data import context_is_current, context_path, read_context
 
 
 INGV_METADATA = {'provider': 'INGV TINITALY 1.1', 'license': 'CC BY 4.0',
@@ -40,8 +39,7 @@ def build(region, progress=lambda: None):
     from apps.base.models import TerrainRefresh
     job = TerrainRefresh.objects.select_related('terrain_revision').filter(pk=region.pk).first()
     if (job and products.ready(job.terrain_revision, region.map_key)
-            and job.terrain_revision.fingerprint == captured['fingerprint']
-            and context_is_current(region, settings.MAP_CONTEXT_DIR)):
+            and job.terrain_revision.fingerprint == captured['fingerprint']):
         return job.terrain_revision
     with storage.staging() as stage:
         groups = defaultdict(list)
@@ -50,10 +48,7 @@ def build(region, progress=lambda: None):
             groups[f'{nominal}m'].append(item)
         layers = [rasters.build_layer(items, captured['bounds'], stage, key, progress)
                   for key, items in sorted(groups.items())]
-        # Existing vector generation remains reusable while its publication
-        # becomes part of the complete terrain revision.
-        map_context.ensure_context(region, settings.MAP_CONTEXT_DIR)
-        payload = read_context(context_path(settings.MAP_CONTEXT_DIR, region.map_key))
+        payload = terrain_context.build(region, captured, groups, progress)
         with gzip.open(stage / 'print-context.json.gz', 'wt') as stream:
             import json
             json.dump(payload, stream, ensure_ascii=False, allow_nan=False)

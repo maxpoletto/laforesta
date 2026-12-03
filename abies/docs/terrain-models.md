@@ -86,10 +86,16 @@ contains NDVI, NDMI and EVI independently of the basemap.
 
 ## Printed contours
 
-The terrain worker builds printable-map context from published parcel
-geometry. Contours use Copernicus GLO-30 elevation windows, with source and
-build parameters recorded in the context snapshot. The standalone context
-builder also accepts a local elevation raster with `--dem`.
+The terrain worker publishes print context with the hillshade revision.
+Contours use the finest accepted DTM resolution covering the compresa,
+respect source priority and leave missing elevations as gaps. Contour labels
+retain the source model's elevation zero; horizontal reprojection does not
+change its vertical reference. Heights are in meters. Source attribution and
+processing parameters travel with the published context.
+
+The standalone context builder accepts local `--dem` inputs and public
+Copernicus GLO-30 windows. Its snapshots can supply reusable road and water
+vectors during terrain preparation.
 [Print-map context](ui-maps.md#local-vector-context)
 
 ## MASE elevation data
