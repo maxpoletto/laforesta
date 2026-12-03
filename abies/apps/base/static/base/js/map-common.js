@@ -49,6 +49,10 @@ const MapCommon = (function() {
 
     // Create a map wrapper that abstracts the underlying map library.
     function create(elementId, options = {}) {
+        let basemaps = {...BASEMAPS};
+        let terrainLayers = [];
+        let terrainGeneration = 0;
+        let terrainRegion = null;
         const config = {
             basemap: options.basemap || 'satellite',
             coordsElement: options.coordsElement || 'coords',
@@ -58,7 +62,8 @@ const MapCommon = (function() {
         const leafletMap = L.map(elementId, config.leafletOptions);
 
         // Track current basemap layer + key.
-        let activeBasemapName = BASEMAPS[config.basemap] ? config.basemap : 'satellite';
+        let activeBasemapName = BASEMAPS[config.basemap] ? config.basemap
+            : config.basemap.startsWith('hillshade-') ? 'topo' : 'satellite';
         let currentBasemap = createBasemapLayer(activeBasemapName);
         currentBasemap.addTo(leafletMap);
         let basemapControlInstance = null;
@@ -66,18 +71,35 @@ const MapCommon = (function() {
         function applyBasemapAppearance(name, notify = true) {
             const container = leafletMap.getContainer();
             container?.classList?.toggle(SATELLITE_CLASS, name === 'satellite');
+            container?.classList?.toggle('mc-basemap-hillshade', name.startsWith('hillshade-'));
             if (notify) leafletMap.fire('basemapstylechange', { name });
         }
         applyBasemapAppearance(activeBasemapName, false);
 
         // --- Basemap functions ---
         function createBasemapLayer(name) {
-            const { url, attribution, maxZoom, maxNativeZoom } = BASEMAPS[name] || BASEMAPS.satellite;
-            return L.tileLayer(url, { attribution, maxZoom, maxNativeZoom });
+            const meta = basemaps[name] || BASEMAPS.satellite;
+            if (meta.terrain) {
+                const background = L.tileLayer(BASEMAPS.topo.url, {
+                    attribution: BASEMAPS.topo.attribution, maxNativeZoom: 17, maxZoom: 20,
+                });
+                const layer = meta.terrain;
+                const [west, south, east, north] = layer.bounds;
+                const relief = L.tileLayer(layer.url, {
+                    attribution: layer.attribution, maxNativeZoom: layer.nativeZoom, maxZoom: 20,
+                    bounds: [[south, west], [north, east]],
+                });
+                relief.on?.('tileerror', () => {
+                    if (terrainRegion) loadTerrain(terrainRegion, activeBasemapName);
+                });
+                return L.layerGroup([background, relief]);
+            }
+            const {url, attribution, maxZoom, maxNativeZoom} = meta;
+            return L.tileLayer(url, {attribution, maxZoom, maxNativeZoom});
         }
 
         function setBasemap(name) {
-            if (!BASEMAPS[name] || name === activeBasemapName) return;
+            if (!basemaps[name] || name === activeBasemapName) return;
             leafletMap.removeLayer(currentBasemap);
             currentBasemap = createBasemapLayer(name);
             currentBasemap.addTo(leafletMap);
@@ -90,7 +112,7 @@ const MapCommon = (function() {
         // mirror a basemap change from one map onto its siblings (or from a
         // URL/back-button sync) — firing here would loop.
         function syncBasemap(name) {
-            if (!BASEMAPS[name] || name === activeBasemapName) return;
+            if (!basemaps[name] || name === activeBasemapName) return;
             setBasemap(name);
             basemapControlInstance?.setActive(name);
         }
@@ -130,14 +152,15 @@ const MapCommon = (function() {
                     L.DomEvent.disableClickPropagation(c);
                     L.DomEvent.on(c, 'mouseenter', () => this._setExpanded(true));
                     L.DomEvent.on(c, 'mouseleave', () => this._setExpanded(false));
-                    for (const key of BASEMAP_ORDER) {
-                        const meta = BASEMAPS[key];
+                    for (const key of [...BASEMAP_ORDER, ...terrainLayers.map(layer => 'hillshade-' + layer.key)]) {
+                        const meta = basemaps[key];
                         const el = L.DomUtil.create('button', 'mc-basemap-item', c);
                         el.type = 'button';
                         el.title = meta.label;
+                        el.setAttribute('aria-label', meta.label);
                         el.style.backgroundImage = `url(${meta.icon})`;
                         const lbl = L.DomUtil.create('span', 'mc-basemap-label', el);
-                        lbl.textContent = meta.label;
+                        lbl.textContent = meta.badge || meta.label;
                         L.DomEvent.on(el, 'click', (e) => {
                             L.DomEvent.stop(e);
                             if (!this._expanded) { this._setExpanded(true); return; }
@@ -174,11 +197,61 @@ const MapCommon = (function() {
         setupZoom();
         setupBasemapControl();
 
+        function setTerrainLayers(layers, desired = activeBasemapName) {
+            const before = terrainLayers;
+            terrainLayers = layers;
+            basemaps = {...BASEMAPS};
+            for (const layer of layers) {
+                basemaps['hillshade-' + layer.key] = {
+                    terrain: layer, icon: layer.thumbnail,
+                    label: S.BASEMAP_HILLSHADE(layer.key, layer.source),
+                    badge: S.BASEMAP_RESOLUTION(layer.key),
+                };
+            }
+            const name = basemaps[desired] ? desired : 'topo';
+            if (name !== activeBasemapName || (name.startsWith('hillshade-')
+                    && JSON.stringify(before) !== JSON.stringify(layers))) {
+                leafletMap.removeLayer(currentBasemap);
+                currentBasemap = createBasemapLayer(name);
+                currentBasemap.addTo(leafletMap);
+                activeBasemapName = name;
+                applyBasemapAppearance(name);
+            }
+            leafletMap.removeControl(basemapControlInstance);
+            setupBasemapControl();
+        }
+
+        let terrainPending = false, terrainRetryAfter = 0;
+        async function loadTerrain(regionId, desired = activeBasemapName) {
+            if (terrainPending) return;
+            const isRetry = terrainRegion === regionId;
+            if (isRetry && Date.now() < terrainRetryAfter) return;
+            terrainRegion = regionId;
+            const generation = ++terrainGeneration;
+            const initialBasemap = activeBasemapName;
+            terrainPending = true;
+            try {
+                const response = await fetch(`/api/bosco/terrain/${regionId}/layers/`);
+                if (!response.ok) throw new Error(response.status);
+                const data = await response.json();
+                if (generation === terrainGeneration) setTerrainLayers(data.layers,
+                    initialBasemap === activeBasemapName ? desired : activeBasemapName);
+            } catch {
+                // Tile sources are optional; the ordinary basemaps remain usable.
+            } finally {
+                terrainPending = false;
+                terrainRetryAfter = Date.now() + 30000;
+            }
+        }
+        leafletMap.on('unload', () => { ++terrainGeneration; });
+
         return {
             getLeafletMap() { return leafletMap; },
             getBasemap() { return activeBasemapName; },
             setBasemap,
             syncBasemap,
+            setTerrainLayers,
+            loadTerrain,
         };
     }
 
@@ -197,9 +270,11 @@ export const MAP_TYPE_TOKENS = { o: 'osm', t: 'topo', s: 'satellite' };
 export const MAP_TYPE_BY_NAME = { osm: 'o', topo: 't', satellite: 's' };
 
 export function mapTypeName(token) {
+  if (/^h[0-9]+m$/.test(token || '')) return 'hillshade-' + token.slice(1);
   return MAP_TYPE_TOKENS[token] || MAP_TYPE_TOKENS.s;
 }
 
 export function mapTypeToken(name) {
+  if (/^hillshade-[0-9]+m$/.test(name || '')) return 'h' + name.slice('hillshade-'.length);
   return MAP_TYPE_BY_NAME[name] || 's';
 }

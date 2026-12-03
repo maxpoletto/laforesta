@@ -65,7 +65,7 @@ export function readBoscoParams(params, regionIds = []) {
   const mode = BOSCO_MODES.includes(modeRaw) ? modeRaw : DEFAULT_MODE;
 
   const mtRaw = String(paramValue(params, 'mt') || DEFAULT_MAP_TYPE_TOKEN);
-  const mt = MAP_TYPE_TOKENS[mtRaw] ? mtRaw : DEFAULT_MAP_TYPE_TOKEN;
+  const mt = MAP_TYPE_TOKENS[mtRaw] || /^h[0-9]+m$/.test(mtRaw) ? mtRaw : DEFAULT_MAP_TYPE_TOKEN;
 
   const zoom = intParam(params, 'mz');
   const center = parseCenter(paramValue(params, 'mc'));

@@ -61,26 +61,28 @@ Mercator, and Pillow encodes the shaded image with transparency for missing
 cells.
 
 The worker checks the requested CRS, cell spacing, dimensions and usable
-elevation coverage. A failed refresh preserves the published image and
+elevation coverage. A failed refresh preserves the published revision and
 enters the terrain retry schedule.
 [Terrain refresh](satellite-refresh.md#ingv-hillshade)
 
-## Map display and storage
+## Map display
 
-**Rilievo ombreggiato (10 m)** is available under **Bosco → Caratteristiche →
-Dati satellitari e LiDAR**. Parcel outlines and published roads appear above
-the shaded image.
+Bosco and Cartografia share the map's basemap selector. Alongside OSM, Topo
+and Satellite, it offers one hillshade choice per available resolution.
+Locally generated thumbnails carry resolution badges such as **10×10** or
+**1×1**. Tooltips identify the unit and source. No ready terrain layers means
+only the three ordinary basemaps appear.
 
-Each compresa's image is stored at
-`SATELLITE_DIR/<region_map_uuid>/hillshade.png`. The PNG contains its display
-bounds, requested source bounds and source attribution. The worker writes
-and syncs a complete candidate on the same filesystem, then replaces the
-published file atomically. Image pixels and placement metadata come from
-that single file.
+Each hillshade choice combines Topo with terrain tiles over the prepared
+rectangle, including its 500 m margin. NoData gaps and areas outside that
+rectangle show Topo. Resolutions remain separate choices. Topo enlarges its
+level-17 tiles at closer zooms, through display zoom 20; standalone Topo stops
+at 17. Parcel outlines, roads and drawings remain above both raster layers.
 
-The authenticated `/api/bosco/terrain/<region_id>/hillshade.png` endpoint
-serves the PNG with its Leaflet bounds in `X-Abies-Bounds`. The image is
-reused while its source extent covers the map.
+Authenticated catalogs and tile URLs identify an immutable terrain revision.
+The `mt` parameter restores a resolution choice, for example `mt=h1m`.
+Unavailable choices fall back to Topo. Bosco's **Dati satellitari** group
+contains NDVI, NDMI and EVI independently of the basemap.
 
 ## Printed contours
 

@@ -73,13 +73,8 @@ def test_writer_can_queue_only_published_parcels(client, reader_user, writer_use
 
 
 def test_nightly_schedule_checks_missed_windows_and_detects_map_edits(parcels, settings, print_map_sources):
-    from apps.bosco.hillshade import output_path
-
     settings.TIME_ZONE = 'UTC'
     outline = MapFeature.objects.create(parcel=parcels[0], geometry=polygon())
-    image = output_path(parcels[0].region.map_key)
-    image.parent.mkdir(parents=True)
-    image.touch()
     region_id = parcels[0].region_id
     map_context.ensure_context(parcels[0].region, settings.MAP_CONTEXT_DIR)
     captured = terrain_products.inputs(parcels[0].region)
@@ -215,8 +210,6 @@ def test_worker_publishes_hillshade_without_copernicus(
 
 def test_worker_rebuilds_print_context_after_a_parcel_edit_without_credentials(
         client, writer_user, parcels, settings, monkeypatch, print_map_sources):
-    from apps.bosco.hillshade import output_path
-
     parcel = parcels[0]
     region = parcel.region
     outline = MapFeature.objects.create(parcel=parcel, geometry=polygon())
@@ -227,9 +220,6 @@ def test_worker_rebuilds_print_context_after_a_parcel_edit_without_credentials(
     client.force_login(writer_user)
 
     # Upgrade an already-processed instance, including one waiting for a key.
-    image = output_path(region.map_key)
-    image.parent.mkdir(parents=True)
-    image.touch()
     TerrainRefresh.objects.create(region=region, state='credentials',
                                  source=terrain_queue.map_signatures()[region.pk])
     call_command('run_terrain_worker', once=True)

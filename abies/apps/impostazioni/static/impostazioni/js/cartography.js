@@ -146,6 +146,7 @@ export class CartographyEditor {
     this.map?.destroy();
     this.map = new CartographyMap(this.panel.querySelector('#cartography-map'), this.geo, region.name,
       (kind, id) => this.select(kind, id), mapTypeName(this.mt), ll => this.place(ll), this.mapControls, initialView);
+    this.map.parcels.wrapper.loadTerrain(region.id, mapTypeName(this.mt));
     this.map.map.on('basemapchange', e => this.navigate(region.id, mapTypeToken(e.name)));
   }
 

@@ -189,11 +189,10 @@ def build_layer(items, bounds, stage, key, progress=lambda: None):
                         inside = ((py[:, None] >= web_bounds[1]) & (py[:, None] <= web_bounds[3])
                                   & (px[None, :] >= web_bounds[0]) & (px[None, :] <= web_bounds[2]))
                         pixels[~inside] = 0
-                        if pixels.any():
-                            rgba = np.dstack((pixels, pixels, pixels, np.where(pixels > 0, 255, 0).astype('uint8')))
-                            path = stage / 'hillshade' / key / str(level) / str(x) / f'{y}.png'
-                            path.parent.mkdir(parents=True, exist_ok=True)
-                            Image.fromarray(rgba).save(path)
+                        rgba = np.dstack((pixels, pixels, pixels, np.where(pixels > 0, 255, 0).astype('uint8')))
+                        path = stage / 'hillshade' / key / str(level) / str(x) / f'{y}.png'
+                        path.parent.mkdir(parents=True, exist_ok=True)
+                        Image.fromarray(rgba).save(path)
                     progress()
         preview = shaded.read(1, out_shape=(64, 64), resampling=Resampling.bilinear)
         image = Image.fromarray(np.dstack((preview, preview, preview,

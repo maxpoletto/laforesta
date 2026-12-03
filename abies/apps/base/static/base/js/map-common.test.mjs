@@ -24,6 +24,7 @@ function element(className = '') {
       setProperty(name, value) { properties[name] = value; },
     },
     appendChild(child) { (this.children ||= []).push(child); },
+    setAttribute(name, value) { this[name] = value; },
   };
 }
 
@@ -42,10 +43,12 @@ global.L = {
       getContainer() { return this.container; },
       removeLayer(layer) { this.removedLayer = layer; },
       addControl(control) { control.onAdd?.(this); },
+      removeControl() {},
     };
     return leaflet;
   },
   tileLayer(url, options) { return { url, options, addTo(map) { map.basemap = this; return this; } }; },
+  layerGroup(layers) { return {layers, addTo(map) { map.basemap = this; return this; }}; },
   control: { zoom: () => ({ addTo() {} }) },
   Control: {
     extend(proto) {
@@ -97,6 +100,19 @@ check(leaflet.container.classList.contains('mc-basemap-satellite')
 wrapper.syncBasemap('osm');
 check(leaflet.basemap.options.maxZoom === 20 && leaflet.basemap.options.maxNativeZoom === 19,
       'OSM zoom 20 enlarges level-19 tiles');
+
+wrapper.setTerrainLayers([{key: '1m', url: '/terrain/{z}/{x}/{y}.png', nativeZoom: 20,
+                          thumbnail: '/thumbnail.png', resolution: 1, source: 'MASE',
+                          bounds: [16, 38, 17, 39], attribution: 'CC BY 4.0'}]);
+wrapper.syncBasemap('hillshade-1m');
+check(leaflet.basemap.layers.length === 2, 'hillshade and Topo form one composite basemap');
+check(leaflet.basemap.layers[0].options.maxNativeZoom === 17
+      && leaflet.basemap.layers[0].options.maxZoom === 20, 'Topo enlarges above its native limit');
+check(leaflet.basemap.layers[1].options.maxNativeZoom === 20, 'one-metre hillshade is native through zoom 20');
+wrapper.setTerrainLayers([]);
+check(wrapper.getBasemap() === 'topo', 'unavailable hillshade falls back to Topo');
+const {mapTypeName, mapTypeToken} = await import('./map-common.js');
+check(mapTypeName(mapTypeToken('hillshade-1m')) === 'hillshade-1m', 'terrain selection survives URL round trips');
 
 console.log('map-common.js');
 if (failures.length) {

@@ -8,7 +8,7 @@ import * as S from '../../base/js/strings.js';
 import { wirePlanSource, futureDataForPlan } from './bosco-plan-source.js';
 import { showMetricPrint } from './bosco-print-ui.js';
 import { printAvailability } from './bosco-metric-print.js';
-import { Q_CUTTING_CALENDAR, Q_HILLSHADE, usesPlanSource } from './bosco-metrics.js';
+import { Q_CUTTING_CALENDAR, usesPlanSource } from './bosco-metrics.js';
 import {
   calendarColorPosition, calendarDomain, calendarYearsByParcel, calendarYearsText,
 } from './bosco-calendar.js';
@@ -274,7 +274,6 @@ let satelliteData = null;
 let satelliteRegionId = null;
 let satelliteLoad = null;
 let satelliteRasterOverlay = null;
-let hillshade = null;
 let rasterTooltipContext = null;
 let rawRasterCache = new Map();
 let paiMarkerLayer = null;
@@ -942,6 +941,7 @@ function renderMap(state) {
     if (!state.center) map.leaflet.fitBounds(L.geoJSON(roads).getBounds(), {padding: FIT_PADDING, maxZoom: 19});
   }
   mapRegionId = state.regionId;
+  map.wrapper.loadTerrain(state.regionId, state.basemap);
   map.leaflet.on('basemapchange', (e) => onBasemapChange(e.name));
   setTimeout(() => { suppressViewSync = false; }, 0);
   buildMapParcelEntries(state);
@@ -1002,7 +1002,6 @@ function displayAreaHa(entry, state) {
 
 function destroyMap() {
   roadOverlay = null;
-  clearHillshade();
   if (map) {
     clearSatelliteRasterOverlay();
     clearPaiMarkers();
@@ -1031,11 +1030,6 @@ function applyMapView(state) {
 function refreshCharacteristicLayer() {
   const seq = ++characteristicRenderSeq;
   if (!map || !currentState) return;
-  if (currentState.mode === MODE_CHARACTERISTICS && currentState.q === Q_HILLSHADE) {
-    renderHillshade();
-    return;
-  }
-  clearHillshade();
   if (currentState.mode !== MODE_CHARACTERISTICS) {
     clearSatelliteRasterOverlay();
     resetParcelStyles();
@@ -1106,39 +1100,6 @@ function refreshCharacteristicLayer() {
     applyEntryStyle(entry, t == null ? NO_DATA_STYLE : continuousStyle(t), value);
   }
   renderContinuousLegend(domain, currentState.q);
-}
-
-async function renderHillshade() {
-  if (hillshade) return;
-  clearSatelliteRasterOverlay();
-  resetParcelStyles(parcelBoundaryStyle(currentState.basemap));
-  renderMessageLegend(S.BOSCO_LOADING_HILLSHADE);
-  const pane = 'bosco-hillshade';
-  const leaflet = map.leaflet;
-  if (!leaflet.getPane(pane)) leaflet.createPane(pane);
-  const controller = new AbortController();
-  const view = hillshade = { controller };
-  try {
-    const url = `/api/bosco/terrain/${currentState.regionId}/hillshade.png`;
-    const response = await fetch(url, {signal: controller.signal});
-    if (!response.ok) throw new Error(response.status);
-    const bounds = JSON.parse(response.headers.get('X-Abies-Bounds'));
-    const image = await response.blob();
-    if (hillshade !== view) return;
-    view.url = URL.createObjectURL(image);
-    view.layer = L.imageOverlay(view.url, bounds, {pane}).addTo(leaflet);
-    clearLegend();
-  } catch {
-    if (hillshade === view) renderMessageLegend(S.BOSCO_HILLSHADE_UNAVAILABLE);
-  }
-}
-
-function clearHillshade() {
-  if (!hillshade) return;
-  hillshade.controller.abort();
-  hillshade.layer?.remove();
-  if (hillshade.url) URL.revokeObjectURL(hillshade.url);
-  hillshade = null;
 }
 
 function characteristicContext(metricId) {

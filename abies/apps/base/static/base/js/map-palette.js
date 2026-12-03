@@ -22,7 +22,7 @@ export function mapColor(name) {
 }
 
 function parcelOutline(basemap) {
-  return mapColor(`parcel-${basemap}`);
+  return mapColor(`parcel-${basemap.startsWith('hillshade-') ? 'hillshade' : basemap}`);
 }
 
 export function parcelStyle(basemap) {

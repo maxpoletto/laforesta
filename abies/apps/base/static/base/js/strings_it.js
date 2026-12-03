@@ -354,8 +354,6 @@ export const BOSCO_REGION_SUMMARY = (region) => `${region} — riepilogo compres
 export const BOSCO_LOADING_HARVESTS = 'Caricamento prelievi...';
 export const BOSCO_HARVESTS_UNAVAILABLE = 'Prelievi non disponibili.';
 export const BOSCO_LOADING_SATELLITE = 'Caricamento dati satellitari...';
-export const BOSCO_LOADING_HILLSHADE = 'Caricamento del rilievo ombreggiato...';
-export const BOSCO_HILLSHADE_UNAVAILABLE = 'Rilievo ombreggiato non disponibile per questa compresa.';
 export const BOSCO_SATELLITE_UNAVAILABLE = 'Dati satellitari non disponibili.';
 export const BOSCO_NO_SATELLITE = 'Nessun dato satellitare disponibile.';
 export const BOSCO_LOADING_RASTER = 'Caricamento raster...';
@@ -754,6 +752,8 @@ export const SATELLITE_SECRET_CONFIGURED = 'Segreto salvato';
 export const SATELLITE_REMOVE_CONFIRM = 'Eliminare le credenziali Copernicus salvate?';
 export const TERRAIN_REFRESH_NO_PARCELS = 'La compresa deve avere almeno una particella con confini pubblicati.';
 export const TERRAIN_AREA_EMPTY = 'Nessuna geometria pubblicata: perimetro non disponibile.';
+export const BASEMAP_HILLSHADE = (key, source) => `Rilievo ombreggiato (${key.replace('m', ' m')}) · ${source}`;
+export const BASEMAP_RESOLUTION = key => `${key.replace('m', '')}×${key.replace('m', '')}`;
 export const TERRAIN_AREA_CORNERS = (west, south, east, north) =>
   `WGS84 · Sud-ovest (lat, lon): ${south}; ${west} · Nord-est (lat, lon): ${north}; ${east}`;
 export const CARTOGRAPHY_ROAD_NEEDS_LINE = 'Per salvare la strada, la geometria deve essere una sola linea.';

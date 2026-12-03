@@ -67,8 +67,10 @@ module for offline use. [Dependency locks and update process](dependencies.md)
    `getLeafletMap() / getBasemap() / setBasemap() / syncBasemap()`, firing
    `basemapchange` for user-initiated cross-map sync and
    `basemapstylechange` for every actual layer change; pages round-trip the
-   active basemap through the `mt=` URL param (`o`/`t`/`s`). It also holds
-   `BASEMAPS`. Nothing else: no measure, location, markers, or geometry.
+   active basemap through the `mt=` URL param (`o`/`t`/`s`, or `h1m`, `h10m`
+   for terrain resolutions). It also holds
+   `BASEMAPS`. Bosco and Cartografia opt into `loadTerrain(regionId)` to add
+   revision-pinned hillshade choices from the shared layer catalog. Nothing else: no measure, location, markers, or geometry.
 
 2. **`base/js/map-tools.js` — opt-in tools.**  `attachMeasure(leaflet)`,
    `attachLocation(leaflet)`, `attachSidebarToggle(leaflet, { sidebarId,

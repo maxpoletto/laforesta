@@ -823,23 +823,23 @@ async function walk(browser) {
   await checkFilterList('pai-species', true);
   await page.goto(url + `/bosco?c=${regionId}&m=4`);
   await checkFilterList('observation-categories');
-  await page.route(url + `/api/bosco/terrain/${regionId}/hillshade.png`, route => route.fulfill({
+  const reliefURL = `/api/bosco/terrain/${regionId}/test/hillshade/10m/{z}/{x}/{y}.png`;
+  await page.route(url + `/api/bosco/terrain/${regionId}/layers/`, route => route.fulfill({
+    json: {revision: 'test', layers: [{key: '10m', nativeZoom: 14, bounds: [15.99, 37.99, 16.01, 38.01],
+      source: 'INGV', resolution: 10, attribution: 'CC BY 4.0', url: reliefURL,
+      thumbnail: '/static/base/img/basemap-topo.png'}]},
+  }));
+  await page.route('**/test/hillshade/10m/**', route => route.fulfill({
     contentType: 'image/png',
-    headers: {'X-Abies-Bounds': '[[37.99, 15.99], [38.01, 16.01]]'},
     body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aB1sAAAAASUVORK5CYII=', 'base64'),
   }));
-  await page.goto(url + `/bosco?c=${regionId}&q=11`);
-  const characteristic = loc('#bosco-characteristic-select');
-  assert.equal(await characteristic.inputValue(), '11');
-  assert.equal(await characteristic.locator('optgroup:has(option[value="11"])').getAttribute('label'),
-    'Dati satellitari e LiDAR');
-  await page.waitForFunction(() => document.querySelector('.leaflet-bosco-hillshade-pane img')?.naturalWidth === 1);
-  assert.equal(await loc('[data-target="legend"]').textContent(), '');
-  await characteristic.evaluate(select => {
-    select.value = '0';
-    select.dispatchEvent(new Event('change'));
-  });
-  await loc('.leaflet-bosco-hillshade-pane img').waitFor({state: 'detached'});
+  await page.goto(url + `/bosco?c=${regionId}&mt=h10m`);
+  await loc('.mc-basemap-item.mc-active[title*="10 m"]').waitFor();
+  assert.equal(await loc('#bosco-characteristic-select option[value="11"]').count(), 0);
+  await page.waitForFunction(() => [...document.querySelectorAll('.leaflet-tile')]
+    .some(image => image.src.includes('/test/hillshade/10m/') && image.naturalWidth === 1));
+  await page.goto(url + `/impostazioni?scheda=cartografia&c=${regionId}&mt=h10m`);
+  await loc('.mc-basemap-item.mc-active[title*="10 m"]').waitFor();
   assert.deepEqual(errors, []);
 }
 

@@ -36,6 +36,7 @@
   --map-parcel-osm: #006400;
   --map-parcel-topo: #ff0000;
   --map-parcel-satellite: #ffff00;
+  --map-parcel-hillshade: #c52727;
   --map-road: #244c86;
   --map-drawing: #ad4c00;
   --map-selection: #db9500;
@@ -77,6 +78,9 @@
 .mc-basemap-switcher {
   display: flex;
   flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-width: min(336px, calc(100vw - 90px));
   gap: 4px;
   background: transparent;
   border: none;
