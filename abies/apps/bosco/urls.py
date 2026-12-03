@@ -2,9 +2,12 @@
 
 from django.urls import path
 
-from apps.bosco import plan_source, production, views
+from apps.bosco import plan_source, production, terrain_views, views
 
 urlpatterns = [
+    path('terrain/<int:region_id>/layers/', terrain_views.catalog),
+    path('terrain/<int:region_id>/<uuid:revision>/hillshade/<slug:layer>/<int:z>/<int:x>/<int:y>.png', terrain_views.tile),
+    path('terrain/<int:region_id>/<uuid:revision>/thumbnail-<slug:layer>.png', terrain_views.tile),
     path('plan-source/data/', plan_source.data_view, name='bosco-plan-source-data'),
     path('map-context/<int:region_id>/', views.map_context_data, name='bosco-map-context'),
     path('parcels/data/', views.parcels_data, name='bosco-parcels-data'),

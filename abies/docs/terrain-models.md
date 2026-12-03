@@ -1,5 +1,26 @@
 # Terrain models
 
+## Accepted terrain storage
+
+`ABIES_TERRAIN_DIR` selects the shared terrain directory, normally
+`data/terrain`. Original accepted GeoTIFFs are immutable checksum-addressed
+files in `sources/`. Immutable `datasets/<revision UUID>/manifest.json`
+files describe their interpretation and provider metadata; SQLite records
+the corresponding dataset revisions and current references.
+
+A regional publication lives in
+`regions/<compresa map UUID>/revisions/<terrain revision UUID>/`. It contains
+`manifest.json`, `hillshade/<layer>/<z>/<x>/<y>.png`, layer thumbnails and
+`print-context.json.gz`. Candidate products are built in `.staging` on the
+same filesystem, validated, flushed and renamed before a SQLite transaction
+advances the active pointer. A changed input fingerprint rejects a stale
+candidate. Readers can request only published revisions.
+
+Superseded regional products remain available for at least 24 hours after
+supersession. The current revision is never removed by age. Unreferenced
+regional output is collected after the same grace period. Satellite imagery
+has a separate publication pointer.
+
 Abies uses the INGV TINITALY terrain model for hillshade in Bosco. The terrain
 worker also prepares elevation contours for printable maps. Abies does not
 support canopy models.

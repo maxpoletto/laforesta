@@ -1,0 +1,83 @@
+"""Publication and readers retain a complete revision across edits and crashes."""
+import gzip
+import json
+from datetime import timedelta
+from uuid import uuid4
+
+import pytest
+from django.utils import timezone
+from PIL import Image
+from shapely.geometry import box, mapping
+
+from apps.base.models import MapFeature, TerrainRefresh, TerrainRevision
+from apps.bosco import terrain_products as products, terrain_storage as storage
+
+
+pytestmark = pytest.mark.django_db
+
+
+def candidate(stage):
+    tile = stage / 'hillshade' / '1m' / '20' / '1' / '1.png'
+    tile.parent.mkdir(parents=True)
+    Image.new('RGBA', (256, 256), (150, 150, 150, 255)).save(tile)
+    Image.new('RGBA', (64, 64), (150, 150, 150, 255)).save(stage / 'thumbnail-1m.png')
+    (stage / 'print-context.json.gz').write_bytes(gzip.compress(json.dumps({
+        'type': 'FeatureCollection', 'available': True, 'features': [],
+    }).encode()))
+    return {'layers': [{'key': '1m', 'resolution': 1, 'nativeZoom': 20,
+                        'bounds': [16, 38, 17, 39], 'source': 'MASE', 'coverage': 1}]}
+
+
+def test_stale_candidate_cannot_replace_active_revision(client, reader_user, parcels):
+    parcel = parcels[0]
+    feature = MapFeature.objects.create(parcel=parcel, geometry=mapping(box(16, 38, 16.001, 38.001)))
+    inputs = products.inputs(parcel.region)
+    with storage.staging() as stage:
+        manifest = candidate(stage)
+        first = products.publish(parcel.region, stage, inputs, manifest)
+    assert first
+    client.force_login(reader_user)
+    catalog = client.get(f'/api/bosco/terrain/{parcel.region_id}/layers/').json()
+    layer = catalog['layers'][0]
+    assert str(first.pk) in layer['url']
+    tile_url = layer['url'].replace('{z}', '20').replace('{x}', '1').replace('{y}', '1')
+    assert client.get(tile_url).status_code == 200
+    assert client.get(tile_url.replace(str(first.pk), str(uuid4()))).status_code == 404
+    with storage.staging() as stage:
+        manifest = candidate(stage)
+        feature.version += 1
+        feature.save()
+        assert products.publish(parcel.region, stage, inputs, manifest) is None
+    assert TerrainRefresh.objects.get().terrain_revision_id == first.pk
+    assert client.get(tile_url).status_code == 200
+
+
+def test_failed_publication_never_advances_pointer(parcels, monkeypatch):
+    region = parcels[0].region
+    MapFeature.objects.create(parcel=parcels[0], geometry=mapping(box(16, 38, 16.001, 38.001)))
+    inputs = products.inputs(region)
+    def fail(*args, **kwargs):
+        raise OSError('database unavailable')
+    with storage.staging() as stage:
+        manifest = candidate(stage)
+        monkeypatch.setattr(TerrainRevision.objects, 'create', fail)
+        with pytest.raises(OSError):
+            products.publish(region, stage, inputs, manifest)
+    assert not TerrainRevision.objects.exists()
+    assert not TerrainRefresh.objects.filter(terrain_revision__isnull=False).exists()
+
+
+def test_retention_starts_when_superseded(parcels):
+    region = parcels[0].region
+    MapFeature.objects.create(parcel=parcels[0], geometry=mapping(box(16, 38, 16.001, 38.001)))
+    inputs = products.inputs(region)
+    with storage.staging() as stage:
+        first = products.publish(region, stage, inputs, candidate(stage))
+    TerrainRevision.objects.filter(pk=first.pk).update(created_at=timezone.now() - timedelta(days=30))
+    with storage.staging() as stage:
+        second = products.publish(region, stage, inputs, candidate(stage))
+    products.prune(timezone.now())
+    assert TerrainRevision.objects.filter(pk=first.pk).exists()
+    products.prune(timezone.now() + timedelta(hours=25))
+    assert not TerrainRevision.objects.filter(pk=first.pk).exists()
+    assert TerrainRefresh.objects.get().terrain_revision_id == second.pk

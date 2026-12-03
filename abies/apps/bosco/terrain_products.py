@@ -1,0 +1,114 @@
+"""Atomic compresa publications, independent of satellite acquisition state."""
+import gzip
+import hashlib
+import json
+import re
+from datetime import timedelta
+from shutil import rmtree
+from uuid import uuid4
+
+from django.conf import settings
+from django.db import transaction
+from django.db.models import F
+from django.utils import timezone
+from shapely.geometry import box
+
+from apps.base.models import TerrainDataset, TerrainRefresh, TerrainRevision
+from apps.bosco import terrain_storage as storage
+
+RETENTION = timedelta(hours=24)
+
+
+def inputs(region):
+    from apps.bosco.terrain_extent import area_catalog
+    from apps.bosco.terrain_queue import map_signatures
+
+    bounds = next(row['bounds'] for row in area_catalog() if row['id'] == region.pk)
+    rasters, revisions = [], []
+    if bounds:
+        extent = box(*bounds)
+        for dataset in TerrainDataset.objects.filter(active=True).select_related('current_revision').order_by('pk'):
+            revision = dataset.current_revision
+            if not revision:
+                continue
+            matching = [r for r in revision.rasters if extent.intersects(box(*r['bounds']))]
+            if matching:
+                revisions.append(str(revision.pk))
+                rasters.extend({**r, 'dataset': dataset.pk, 'metadata': revision.metadata} for r in matching)
+    description = {'geometry': map_signatures(region.pk).get(region.pk), 'bounds': bounds,
+                   'datasets': revisions, 'pipeline': 1}
+    signature = hashlib.sha256(json.dumps(description, sort_keys=True).encode()).hexdigest()
+    return {**description, 'fingerprint': signature, 'rasters': rasters}
+
+
+def ready(revision, map_key):
+    if not revision:
+        return False
+    root = storage.revision_path(map_key, revision.pk)
+    return ((root / 'manifest.json').is_file() and (root / 'print-context.json.gz').is_file()
+            and all((root / f'thumbnail-{layer["key"]}.png').is_file()
+                    for layer in revision.manifest.get('layers', [])))
+
+
+def validate(stage, manifest):
+    with gzip.open(stage / 'print-context.json.gz', 'rt') as stream:
+        context = json.load(stream)
+    if context.get('type') != 'FeatureCollection' or not isinstance(context.get('features'), list):
+        raise ValueError('Invalid terrain print context')
+    keys = set()
+    for layer in manifest['layers']:
+        key = layer['key']
+        if not re.fullmatch('[a-z0-9-]+', key) or key in keys or not 0 <= layer['nativeZoom'] <= 20:
+            raise ValueError('Invalid terrain layer')
+        keys.add(key)
+        if not (stage / f'thumbnail-{key}.png').is_file() or not (stage / 'hillshade' / key).is_dir():
+            raise ValueError('Incomplete terrain layer')
+    if any(path.is_symlink() for path in stage.rglob('*')):
+        raise ValueError('Terrain publication contains symlinks')
+
+
+def publish(region, stage, captured, manifest):
+    revision = uuid4()
+    manifest = {**manifest, 'revision': str(revision), 'region': str(region.map_key),
+                'fingerprint': captured['fingerprint'], 'bounds': captured['bounds'], 'schema': 1}
+    validate(stage, manifest)
+    storage.write_json(stage / 'manifest.json', manifest)
+    storage.promote(stage, storage.revision_path(region.map_key, revision))
+    with transaction.atomic():
+        # Acquire SQLite's write lock before re-reading the accepted inputs.
+        TerrainRefresh.objects.get_or_create(region=region)
+        jobs = TerrainRefresh.objects.filter(pk=region.pk)
+        jobs.update(state=F('state'))
+        if inputs(region)['fingerprint'] != captured['fingerprint']:
+            jobs.update(state=TerrainRefresh.State.QUEUED)
+            return None
+        previous = jobs.get().terrain_revision_id
+        row = TerrainRevision.objects.create(pk=revision, region=region,
+                                              fingerprint=captured['fingerprint'], manifest=manifest)
+        if previous:
+            TerrainRevision.objects.filter(pk=previous).update(superseded_at=timezone.now())
+        jobs.update(terrain_revision=row)
+        return row
+
+
+def prune(now):
+    cutoff = now - RETENTION
+    for revision in TerrainRevision.objects.filter(superseded_at__lte=cutoff,
+                                                   terrainrefresh__isnull=True).select_related('region'):
+        path = storage.revision_path(revision.region.map_key, revision.pk)
+        if path.is_dir():
+            rmtree(path)
+        revision.delete()
+    known = {str(pk) for pk in TerrainRevision.objects.values_list('pk', flat=True)}
+    for path in settings.TERRAIN_DIR.glob('regions/*/revisions/*'):
+        if path.is_dir() and not path.is_symlink() and path.name not in known and path.stat().st_mtime < cutoff.timestamp():
+            rmtree(path)
+
+
+def recover():
+    """Called under the worker's exclusive process lock, never while building."""
+    root = settings.TERRAIN_DIR / '.staging'
+    if root.is_dir():
+        for path in root.iterdir():
+            if path.is_dir() and not path.is_symlink():
+                rmtree(path)
