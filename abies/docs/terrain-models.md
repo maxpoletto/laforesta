@@ -21,6 +21,20 @@ supersession. The current revision is never removed by age. Unreferenced
 regional output is collected after the same grace period. Satellite imagery
 has a separate publication pointer.
 
+## Numerical raster pipeline
+
+`terrain_rasters.py` prepares tiled, losslessly compressed numerical caches
+with overviews. Cache identities include the source checksum, CRS and NoData
+interpretation. Source samples and georeferencing remain intact.
+
+Mosaics use a local metric grid and process bounded windows with neighboring
+cells for slopes. Hillshade uses northwest illumination at 45° altitude.
+Adjacent sources share the slope grid, and missing elevations remain
+transparent. Each Web Mercator tile level is rendered on its own output
+grid. One-metre layers have native tiles through zoom 20; this magnifies
+the measured samples without adding elevation detail. Coarser layers choose
+their finest level from physical source spacing and latitude.
+
 Abies uses the INGV TINITALY terrain model for hillshade in Bosco. The terrain
 worker also prepares elevation contours for printable maps. Abies does not
 support canopy models.
