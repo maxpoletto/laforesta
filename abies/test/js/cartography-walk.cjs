@@ -98,7 +98,7 @@ async function walk(browser) {
   assert.deepEqual(await sidebar.locator(':scope > *').evaluateAll(sections => sections.map(section =>
     [section.tagName, section.querySelector('label, summary, h2, [data-action=refresh-terrain]').textContent.trim()])),
     [['SECTION', 'Compresa'], ['SECTION', 'Particelle'], ['SECTION', 'Strade'], ['DETAILS', 'Disegni'],
-      ['DIV', 'Aggiorna strati geografici']]);
+      ['DIV', 'Aggiorna strati']]);
   assert.equal(await loc('#settings-cartografia a[href*="flaticon.com"]').count(), 0);
   await drawingSummary.click();
   assert.ok(await action('open-import').isHidden());
@@ -173,6 +173,7 @@ async function walk(browser) {
     [...row.children].map(button => button.textContent.trim()))), [
     ['Proprietà', 'Nuova'], ['Proprietà', 'Confini'], ['Proprietà', 'Punti'],
     ['Nuovo', 'Importa…'], ['Modifica', 'Promuovi'],
+    ['Dati dei terreni', 'Aggiorna strati'],
   ]);
   const sidebarSizes = await sidebar.locator('.cartography-sidebar-actions button').evaluateAll(buttons =>
     buttons.map(button => [button.offsetWidth, button.offsetHeight].join('×')));

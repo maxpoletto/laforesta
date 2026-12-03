@@ -125,7 +125,9 @@ its outcome, warnings and red error messages. One centered **Chiudi** button
 or Escape closes it. Another attempt starts from a new file selection.
 The [cartography design](cartography.md) describes the supported geometries.
 
-**Dati dei terreni…** exports download rectangles for selected comprese as
+The bottom sidebar row contains **Dati dei terreni** and **Aggiorna strati**,
+with the same button sizes as the other sidebar actions.
+**Dati dei terreni** exports download rectangles for selected comprese as
 GeoJSON or UTF-8 text. WGS84 corners include published parcels and roads, with
 a configurable margin in meters (500 m by default). Drawings do not enlarge
 the rectangle. Empty comprese have no exportable rectangle. Exporting does
@@ -142,7 +144,7 @@ files refresh the affected terrain layers independently of Sentinel imagery.
 If accepted sources change while confirmation is queued, **Verifica** presents
 the updated overlaps before another confirmation is allowed.
 
-**Aggiorna strati geografici** at the bottom of the sidebar lets writers and
+**Aggiorna strati** at the bottom of the sidebar lets writers and
 admins queue a refresh of the selected compresa. The compresa needs published
 parcel outlines. The sidebar shows progress and failure details, and
 **Controllo** records the request and its outcome.

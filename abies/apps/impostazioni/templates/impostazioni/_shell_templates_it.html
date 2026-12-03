@@ -321,8 +321,10 @@ S (string constants) provided by the shell's render context.
             </div>
           </details>
           <div class="cartography-terrain">
-            <button type="button" class="btn" data-action="terrain-data">{{ S.TERRAIN_DATA }}</button>
-            <button type="button" class="btn btn-save" data-action="refresh-terrain" disabled>{{ S.TERRAIN_REFRESH }}</button>
+            <div class="cartography-sidebar-actions">
+              <button type="button" class="btn" data-action="terrain-data">{{ S.TERRAIN_DATA }}</button>
+              <button type="button" class="btn btn-save" data-action="refresh-terrain" disabled>{{ S.TERRAIN_REFRESH }}</button>
+            </div>
             <p class="cartography-empty" data-role="terrain-status" role="status"></p>
           </div>
         </aside>

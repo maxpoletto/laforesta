@@ -372,7 +372,7 @@ its endpoint.
   plus a margin and uses accepted DTM elevations for contours.
 
 The worker checks published changes and newly imported maps hourly.
-**Aggiorna strati geografici** at the bottom of the sidebar queues an immediate
+**Aggiorna strati** at the bottom of the sidebar queues an immediate
 refresh for the selected compresa and can retry a failed job. The published
 vector map remains usable during refresh. [Satellite refresh](satellite-refresh.md)
 
@@ -391,6 +391,6 @@ OpenStreetMap; the context records its source and contour interval.
 Hillshade choices appear in the shared basemap selector in Bosco and
 Cartografia. Each resolution has its own layer. Terrain covers the prepared
 rectangle with a 500 m margin; Topo appears outside it and through NoData gaps.
-**Dati dei terreni…** exports download rectangles and imports DTM GeoTIFFs or
+**Dati dei terreni** exports download rectangles and imports DTM GeoTIFFs or
 provider ZIP archives. A preview shows coverage, duplicates and overlaps
 before acceptance. [Terrain models and publication](terrain-models.md)

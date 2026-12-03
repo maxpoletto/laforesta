@@ -2,7 +2,7 @@
 
 The terrain worker prepares Sentinel-2 imagery and parcel statistics, DTM
 hillshade, and printable-map context for Bosco. Writers can trigger a refresh
-in Cartografia with **Aggiorna strati geografici**.
+in Cartografia with **Aggiorna strati**.
 
 ## Credentials
 
@@ -50,7 +50,7 @@ publishes its imagery.
 | Hourly check | The worker checks published geography, active dataset revisions, processing versions and missing terrain products. |
 | Cartografia geometry changes | Promoting, reshaping or deleting a parcel or road queues the affected compresa as part of the same save. |
 | DTM acceptance | Imported sources queue terrain products for the comprese they intersect, independently of Sentinel imagery. |
-| **Aggiorna strati geografici** | The button at the bottom of the Cartografia sidebar immediately queues a refresh of the selected compresa. It also retries work already due for that compresa. |
+| **Aggiorna strati** | The button at the bottom of the Cartografia sidebar immediately queues a refresh of the selected compresa. It also retries work already due for that compresa. |
 | March and August | The worker checks for new seasonal imagery overnight on or after 1 March and 1 August. |
 
 Writers and admins can request a refresh. The button is disabled when no

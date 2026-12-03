@@ -110,7 +110,7 @@ rasters under `data/satellite/<map_key>/` during the first refresh.
 
 The terrain worker builds roads, water and DTM contours for Bosco's
 printable maps and publishes them with hillshade. Published geography and
-accepted DTM changes queue regeneration. **Aggiorna strati geografici** in
+accepted DTM changes queue regeneration. **Aggiorna strati** in
 Cartografia requests a refresh immediately. Accepted terrain sources and
 provider metadata live in `data/terrain`; numerical caches, tiles and print
 context rebuild from those inputs. [Terrain layers](docs/terrain-models.md)

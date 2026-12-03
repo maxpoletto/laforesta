@@ -19,11 +19,10 @@ delivery.
 
 ### Cartografia controls
 
-**Dati dei terreni…** opens a modal with two tabs: **Esporta perimetri** and
-**Importa DTM LiDAR**. Writers and admins can use these controls. **Aggiorna
-strati geografici** is the new label for **Aggiorna dati dei terreni**; it
-queues a refresh of the selected compresa's satellite imagery, terrain products
-and print context.
+**Dati dei terreni** opens a modal with two tabs: **Esporta perimetri** and
+**Importa DTM LiDAR**. Writers and admins can use these controls. It shares
+the bottom sidebar row with **Aggiorna strati**, which queues a refresh of
+the selected compresa's satellite imagery, terrain products and print context.
 
 #### Esporta perimetri
 
