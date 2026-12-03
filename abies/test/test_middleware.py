@@ -195,6 +195,25 @@ def test_rate_limit_middleware_wraps_nonce_replay():
 
 
 class TestRateLimitMiddleware:
+    def test_terrain_tiles_and_binary_chunks_do_not_consume_domain_quotas(self, settings, writer_user):
+        settings.API_READ_RATE_LIMIT = settings.API_WRITE_RATE_LIMIT = 1
+        settings.API_TILE_RATE_LIMIT = settings.API_UPLOAD_RATE_LIMIT = 3
+        from django.test import RequestFactory
+        factory = RequestFactory()
+        middleware = RateLimitMiddleware(ok_response)
+        def request(path, method='get'):
+            value = getattr(factory, method)(path)
+            value.user = writer_user
+            return middleware(value).status_code
+        key = '00000000-0000-0000-0000-000000000001'
+        tile = f'/api/bosco/terrain/1/{key}/hillshade/1m/20/1/1.png'
+        chunk = f'/api/impostazioni/terrain/imports/{key}/files/{key}/'
+        for _ in range(3):
+            assert request(tile) == request(chunk, 'put') == 200
+        assert request(tile) == request(chunk, 'put') == 429
+        assert request('/api/bosco/parcels/data/') == 200
+        assert request('/api/impostazioni/terrain/imports/', 'post') == 200
+
     @pytest.fixture(autouse=True)
     def _rate_limit_settings(self, settings):
         settings.API_READ_RATE_LIMIT = 60

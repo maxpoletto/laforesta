@@ -61,6 +61,8 @@ API_READ_RATE_LIMIT = int(os.environ.get(
 API_WRITE_RATE_LIMIT = int(os.environ.get(
     'ABIES_API_WRITE_RATE_LIMIT', '60',
 ))
+API_TILE_RATE_LIMIT = int(os.environ.get('ABIES_API_TILE_RATE_LIMIT', '3000'))
+API_UPLOAD_RATE_LIMIT = int(os.environ.get('ABIES_API_UPLOAD_RATE_LIMIT', '600'))
 API_RATE_WINDOW_S = int(os.environ.get(
     'ABIES_API_RATE_WINDOW_S', '60',
 ))

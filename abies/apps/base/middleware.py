@@ -1,6 +1,7 @@
 """Request/response middleware: CSP, nonce dedup, rate limiting."""
 
 import json
+import re
 import time
 from collections import defaultdict
 
@@ -169,6 +170,8 @@ class InputValidationMiddleware:
 # ---------------------------------------------------------------------------
 
 SAFE_METHODS = frozenset({'GET', 'HEAD', 'OPTIONS'})
+TERRAIN_TILE_PATH = re.compile(r'/api/bosco/terrain/\d+/[0-9a-f-]{36}/(?:hillshade/[a-z0-9-]+/\d+/\d+/\d+\.png|thumbnail-[a-z0-9-]+\.png)')
+TERRAIN_CHUNK_PATH = re.compile(r'/api/impostazioni/terrain/imports/[0-9a-f-]{36}/files/[0-9a-f-]{36}/')
 
 
 class RateLimitMiddleware:
@@ -190,10 +193,12 @@ class RateLimitMiddleware:
             return self.get_response(request)
 
         bucket = 'read' if request.method in SAFE_METHODS else 'write'
-        limit = (
-            settings.API_READ_RATE_LIMIT if bucket == 'read'
-            else settings.API_WRITE_RATE_LIMIT
-        )
+        if bucket == 'read' and TERRAIN_TILE_PATH.fullmatch(request.path):
+            bucket = 'tile'
+        elif request.method == 'PUT' and TERRAIN_CHUNK_PATH.fullmatch(request.path):
+            bucket = 'upload'
+        limit = {'read': settings.API_READ_RATE_LIMIT, 'write': settings.API_WRITE_RATE_LIMIT,
+                 'tile': settings.API_TILE_RATE_LIMIT, 'upload': settings.API_UPLOAD_RATE_LIMIT}[bucket]
         key = (request.user.pk, bucket)
         now = time.monotonic()
         cutoff = now - settings.API_RATE_WINDOW_S

@@ -129,6 +129,12 @@ allows normal detail-page navigation without weakening protection for data
 entry. Configure the quotas with `ABIES_API_READ_RATE_LIMIT` and
 `ABIES_API_WRITE_RATE_LIMIT`, and their shared window with
 `ABIES_API_RATE_WINDOW_S`. Tracking is in memory and resets on process restart.
+Terrain tiles and bounded upload chunks use separate per-user buckets, so
+panning a detailed map or uploading a large archive cannot exhaust ordinary
+navigation or domain-edit quotas. Defaults are 3000 tile reads and 600 binary
+chunks per minute, configured by `ABIES_API_TILE_RATE_LIMIT` and
+`ABIES_API_UPLOAD_RATE_LIMIT`. Session creation and import confirmation retain
+the ordinary mutation quota.
 
 ## Content security
 
