@@ -28,6 +28,10 @@ CHUNK_BYTES = 4 * 1024 ** 2
 METADATA_EXTENSIONS = {'.xml', '.csv', '.shp', '.shx', '.dbf', '.prj', '.cst', '.cpg', '.txt', '.pdf'}
 
 
+class ReviewChanged(Exception):
+    """Accepted inputs changed while this reviewed import was queued."""
+
+
 def directory(key):
     return settings.TERRAIN_DIR / '.uploads' / str(UUID(str(key)))
 
@@ -132,6 +136,10 @@ def accept_upload(upload):
     revision = uuid5(upload.pk, json.dumps([upload.options, metadata], sort_keys=True))
 
     def accepted(dataset):
+        current = [str(pk) for pk in TerrainDataset.objects.filter(active=True).exclude(pk=dataset.pk)
+                   .order_by('pk').values_list('current_revision_id', flat=True)]
+        if current != upload.result['dataset_revisions']:
+            raise ReviewChanged
         upload.state = 'accepted'
         upload.result['dataset'] = dataset.pk
         upload.save(update_fields=['state', 'result', 'modified_at'])
@@ -164,6 +172,11 @@ def process_pending():
             upload.state = 'review'
         else:
             accept_upload(upload)
+    except ReviewChanged:
+        upload.result = {'failure': S.TERRAIN_REVIEW_STALE, 'errors': [
+            {'filename': upload.files[0]['name'], 'message': S.TERRAIN_REVIEW_STALE},
+        ]}
+        upload.state = 'review'
     except (OSError, ValueError, RuntimeError, BadZipFile) as exc:
         logger.warning('Terrain archive inspection failed for %s: %s', upload.pk, exc)
         upload.result, upload.state = {'failure': S.TERRAIN_IMPORT_FAILED}, 'failed'

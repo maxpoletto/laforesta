@@ -139,6 +139,8 @@ georeferencing. **Verifica** repeats inspection without uploading completed
 files again. Source, license and an optional survey date accompany acceptance.
 Overlapping sources require choosing the existing or incoming data. Accepted
 files refresh the affected terrain layers independently of Sentinel imagery.
+If accepted sources change while confirmation is queued, **Verifica** presents
+the updated overlaps before another confirmation is allowed.
 
 **Aggiorna strati geografici** at the bottom of the sidebar lets writers and
 admins queue a refresh of the selected compresa. The compresa needs published

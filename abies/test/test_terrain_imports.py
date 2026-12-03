@@ -176,3 +176,29 @@ def test_chunk_resume_ignores_uncommitted_file_tail(client, writer_user):
                       content_type='application/octet-stream').json()['offset'] == committed + 5
     file = imports.directory(key) / row.files[0]['id']
     assert file.read_bytes() == raw[:committed + 5]
+
+
+def test_queued_import_rechecks_sources_accepted_after_its_review(client, writer_user):
+    from apps.base.models import TerrainDataset
+
+    keys = []
+    for suffix in (b'', b'second source'):
+        key, _ = upload(client, writer_user, dtm_bytes() + suffix)
+        client.post(f'{API}{key}/inspect/', {}, content_type='application/json')
+        imports.process_pending()
+        keys.append(key)
+    for index, key in enumerate(keys):
+        response = client.post(f'{API}{key}/accept/', {'name': f'DTM {index}'}, content_type='application/json')
+        assert response.status_code == 202
+    imports.process_pending()
+    imports.process_pending()
+    assert TerrainDataset.objects.count() == 1
+    second = TerrainImport.objects.get(pk=keys[1])
+    assert second.state == 'review'
+    assert second.result['errors']
+    assert client.post(f'{API}{keys[1]}/accept/', {'name': 'DTM 1'},
+                       content_type='application/json').status_code == 400
+    client.post(f'{API}{keys[1]}/inspect/', {}, content_type='application/json')
+    imports.process_pending()
+    second.refresh_from_db()
+    assert second.result['rasters'][0]['overlaps'] == ['DTM 0']
