@@ -23,6 +23,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from apps.base.runtime_snapshot import runtime_snapshot_lock
+from apps.base import terrain_backup
 
 RECENT_RETENTION = timedelta(days=7)
 FOUR_WEEKLY_RETENTION = timedelta(days=183)
@@ -156,8 +157,11 @@ def create_backup(
                 source = data_dir / name
                 if source.exists():
                     snapshot_tree(source, tmp_root / name)
+            terrain_backup.copy_sources(db_snapshot, Path(os.environ.get('ABIES_TERRAIN_DIR', data_dir / 'terrain')),
+                                        tmp_root / 'terrain')
         db_snapshot.chmod(0o600)
         photo_manifest = verify_observation_photos(db_snapshot, tmp_root / 'observation-media')
+        terrain_manifest = terrain_backup.verify(db_snapshot, tmp_root / 'terrain')
 
         manifest = {
             'format': 2,
@@ -193,6 +197,9 @@ def create_backup(
                 'note': 'copied with media mutations paused alongside the database snapshot',
                 'references': photo_manifest,
             }
+        if terrain_manifest:
+            manifest['contents'].append('terrain')
+            manifest['terrain'] = {'source': 'data/terrain', 'references': terrain_manifest}
 
         manifest_path = tmp_root / 'manifest.json'
         manifest_path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + '\n', encoding='utf-8')
@@ -208,6 +215,8 @@ def create_backup(
                     observation_media, arcname='observation-media',
                     recursive=True, filter=tar_filter,
                 )
+            if terrain_manifest:
+                tar.add(tmp_root / 'terrain', arcname='terrain', recursive=True, filter=tar_filter)
 
         tmp_archive_path.chmod(0o600)
         # Publish a complete file without clobbering a concurrent same-name run.
@@ -322,6 +331,7 @@ def restore_backup(archive_path: Path, dest: Path) -> Path:
         json.loads(manifest_path.read_text(encoding='utf-8'))
         check_sqlite_database(db_path, context='Restored SQLite database')
         verify_observation_photos(db_path, work / 'observation-media')
+        terrain_backup.verify(db_path, work / 'terrain')
 
         if dest.exists():
             dest.rmdir()
@@ -339,9 +349,11 @@ def validate_restore_member(member: tarfile.TarInfo) -> None:
     if member.issym() or member.islnk():
         raise SystemExit(f'error: backup archive must not contain links: {member.name}')
     name = member.name
-    if name in {'manifest.json', 'db.sqlite3', 'ipso-inbox', 'observation-media'}:
+    if name in {'manifest.json', 'db.sqlite3', 'ipso-inbox', 'observation-media', 'terrain'}:
         return
     if name.startswith('ipso-inbox/') or name.startswith('observation-media/'):
+        return
+    if name.startswith('terrain/sources/') or name.startswith('terrain/datasets/') or name in {'terrain/sources', 'terrain/datasets'}:
         return
     raise SystemExit(f'error: unexpected backup member: {member.name}')
 

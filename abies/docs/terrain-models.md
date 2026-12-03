@@ -21,6 +21,12 @@ supersession. The current revision is never removed by age. Unreferenced
 regional output is collected after the same grace period. Satellite imagery
 has a separate publication pointer.
 
+Backups and runtime mirrors retain accepted source rasters and dataset
+metadata. They omit upload staging and derived caches/products. The worker
+rebuilds missing numerical caches, tiles and print context after restore.
+Source acceptance and snapshot capture share the runtime filesystem lock.
+[Backup verification](backups.md)
+
 ## Numerical raster pipeline
 
 The terrain worker retains numerical INGV downloads as accepted sources and

@@ -9,7 +9,10 @@ or canonical data bundle:
 - `data/observation-media`, the filesystem-backed photos attached to
   observations;
 - `data/ipso-inbox`, included by default as operational evidence for staged
-  mobile uploads.
+  mobile uploads;
+- accepted terrain source rasters and every retained dataset revision,
+  including original provider metadata, under `data/terrain/sources` and
+  `data/terrain/datasets` (or `ABIES_TERRAIN_DIR`).
 
 Canonical CSVs, generated digests, generated geodata, collected static files,
 and deployment branding are intentionally not backed up by this mechanism. They
@@ -31,6 +34,8 @@ manifest.json
  db.sqlite3
  observation-media/...
  ipso-inbox/...
+ terrain/sources/...
+ terrain/datasets/...
 ```
 
 `db.sqlite3` is the transactional consistency anchor. Backup takes an exclusive
@@ -49,6 +54,18 @@ in that captured backup. Referenced photos must exist and match the database's
 byte sizes and SHA-256 checksums, or the backup fails before publication/pruning.
 Format-2 manifests record the validated photo references. Older databases
 without the observation-photo table have no photo references to validate.
+
+Terrain acceptance participates in the same snapshot lock. The copied
+database determines which source checksums and immutable dataset manifests
+are included, covering historical as well as current dataset revisions.
+Backup and restore verify source sizes/checksums, provider metadata checksums
+and agreement between dataset manifests and SQLite. Missing or corrupted
+inputs prevent publication. Mirroring retains these inputs too.
+
+Terrain upload staging, prepared numerical caches and regional hillshade/
+print products are omitted. After restore or mirroring, the terrain worker
+rebuilds missing products from the retained numerical sources. Read endpoints
+advertise a revision only when its required files are ready.
 
 Completed archives are published atomically from unique temporary files. An
 existing final archive name is never overwritten, including same-second runs.

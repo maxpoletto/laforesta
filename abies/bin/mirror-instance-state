@@ -33,14 +33,16 @@ work="/app/data/.mirror-restore"
 new_db="/app/data/.mirror-db.sqlite3"
 new_inbox="/app/data/.mirror-ipso-inbox"
 new_observation_media="/app/data/.mirror-observation-media"
+terrain_root="${ABIES_TERRAIN_DIR:-/app/data/terrain}"
+new_terrain="$terrain_root.mirror"
 
 cleanup() {
   rm -f "$new_db"
-  rm -rf "$work" "$new_inbox" "$new_observation_media"
+  rm -rf "$work" "$new_inbox" "$new_observation_media" "$new_terrain"
 }
 trap cleanup EXIT
 
-rm -rf "$work" "$new_inbox" "$new_observation_media"
+rm -rf "$work" "$new_inbox" "$new_observation_media" "$new_terrain"
 rm -f "$new_db"
 
 bin/backup --restore "/app/backup/$archive" --dest "$work"
@@ -69,6 +71,16 @@ if [ -d "$new_observation_media" ]; then
   mv "$new_observation_media" /app/data/observation-media
 else
   mkdir -p /app/data/observation-media
+fi
+
+if [ -d "$work/terrain" ]; then
+  cp -a "$work/terrain" "$new_terrain"
+fi
+rm -rf "$terrain_root"
+if [ -d "$new_terrain" ]; then
+  mv "$new_terrain" "$terrain_root"
+else
+  mkdir -p "$terrain_root"
 fi
 
 rm -rf "$work"

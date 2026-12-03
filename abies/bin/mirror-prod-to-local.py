@@ -75,6 +75,7 @@ def prepare_database(snapshot, target_db, settings):
     settings.OBSERVATION_MEDIA_DIR = snapshot / 'observation-media'
     settings.IPSO_INBOX_DIR = snapshot / 'ipso-inbox'
     settings.MAP_CONTEXT_DIR = settings.SATELLITE_DIR = None
+    settings.TERRAIN_DIR = snapshot / 'terrain'
     os.environ['ABIES_LEGACY_GEO_DIR'] = str(settings.GEO_DIR)
     django.setup()
     try:
@@ -131,6 +132,7 @@ def main():
         'observation-media': settings.OBSERVATION_MEDIA_DIR,
         'observation-thumbnails': settings.OBSERVATION_THUMBNAIL_DIR,
         'digests': settings.DIGEST_DIR,
+        'terrain': getattr(settings, 'TERRAIN_DIR', data / 'terrain'),
     }
     if not args.yes:
         if not sys.stdin.isatty():
