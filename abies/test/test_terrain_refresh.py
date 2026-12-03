@@ -11,9 +11,11 @@ from django.utils import timezone
 from shapely.geometry import box, mapping
 
 from apps.base import digests
-from apps.base.models import MapFeature, SatelliteRevision, SatelliteSeason, TerrainRefresh
+from apps.base.models import MapFeature, SatelliteRevision, SatelliteSeason, TerrainRefresh, TerrainRevision
 from apps.bosco import map_context, satellite, satellite_grid, satellite_refresh, terrain_queue
 from apps.bosco.map_context_data import CONTEXT_FILE
+from apps.bosco import terrain_builder, terrain_products, terrain_storage
+from apps.bosco.terrain_builder import ensure_ingv as real_ensure_ingv
 from config import strings as S
 
 
@@ -38,6 +40,7 @@ def print_map_sources(monkeypatch):
         data = np.tile(np.arange(5) * 20, (5, 1))
         return data, rasterio.transform.from_bounds(*bounds, 5, 5)
 
+    monkeypatch.setattr(terrain_builder, 'ensure_ingv', lambda *args: None)
     monkeypatch.setattr(map_context, 'fetch_osm', fetch_osm)
     monkeypatch.setattr(map_context, 'elevation_grid', elevation_grid)
     return requests
@@ -79,10 +82,16 @@ def test_nightly_schedule_checks_missed_windows_and_detects_map_edits(parcels, s
     image.touch()
     region_id = parcels[0].region_id
     map_context.ensure_context(parcels[0].region, settings.MAP_CONTEXT_DIR)
+    captured = terrain_products.inputs(parcels[0].region)
+    revision = TerrainRevision.objects.create(region=parcels[0].region, fingerprint=captured['fingerprint'], manifest={'layers': []})
+    directory = terrain_storage.revision_path(parcels[0].region.map_key, revision.pk)
+    directory.mkdir(parents=True)
+    (directory / 'manifest.json').write_text('{}')
+    (directory / 'print-context.json.gz').write_text('{}')
     source = terrain_queue.map_signatures()[region_id]
     now = datetime(2026, 8, 2, 12, tzinfo=tz.utc)
     TerrainRefresh.objects.create(region_id=region_id, state='current',
-                                 source=source,
+                                 source=source, terrain_revision=revision,
                                  searched_through=date(2026, 1, 1))
     terrain_queue.schedule(now)
     assert terrain_queue.claim() is None
@@ -138,22 +147,19 @@ def test_catalog_http_error_keeps_the_response_status(monkeypatch):
 
 def test_worker_publishes_hillshade_without_copernicus(
         client, reader_user, writer_user, parcels, monkeypatch, print_map_sources):
-    from io import BytesIO
-
-    from PIL import Image
-
     from apps.bosco import hillshade
 
     parcel = parcels[0]
     outline = MapFeature.objects.create(parcel=parcel, geometry=polygon())
     region_id = parcel.region_id
-    url = f'/api/bosco/terrain/{region_id}/hillshade.png'
+    url = f'/api/bosco/terrain/{region_id}/layers/'
     refresh_url = f'/api/impostazioni/cartography/{region_id}/terrain/'
     calls = []
 
     def get(url, *, params, timeout):
         calls.append(params)
-        west, south, east, north = hillshade.native_bounds(satellite_refresh.map_inputs(region_id).bounds)
+        bounds = terrain_products.inputs(parcel.region)['bounds']
+        west, south, east, north = hillshade.native_bounds(bounds)
         width, height = round((east - west) / 10), round((north - south) / 10)
         rows, cols = np.indices((height, width), dtype=np.float32)
         with rasterio.io.MemoryFile() as file:
@@ -168,26 +174,19 @@ def test_worker_publishes_hillshade_without_copernicus(
             response._content = file.read()
             return response
 
+    monkeypatch.setattr(terrain_builder, 'ensure_ingv', real_ensure_ingv)
     monkeypatch.setattr(hillshade.requests, 'get', get)
     monkeypatch.setattr(satellite_refresh, 'load_credentials', lambda: None)
     assert client.get(url).status_code == 302
     client.force_login(writer_user)
-    assert client.get(url).status_code == 404
+    assert client.get(url).json()['layers'] == []
     assert client.post(refresh_url, {}, content_type='application/json').status_code == 202
     call_command('run_terrain_worker', once=True)
-
     client.force_login(reader_user)
-    response = client.get(url)
-    assert response.status_code == 200
-    assert response['Content-Type'] == 'image/png'
-    (south, west), (north, east) = json.loads(response['X-Abies-Bounds'])
-    assert south < 38 < 38.004 < north and west < 16 < 16.004 < east
-    first_image = b''.join(response.streaming_content)
-    with Image.open(BytesIO(first_image)) as image:
-        pixels = np.asarray(image)
-        assert image.mode == 'LA'
-        assert set(np.unique(pixels[..., 1])) == {0, 255}
-        assert len(np.unique(pixels[pixels[..., 1] == 255, 0])) > 1
+    first = client.get(url).json()
+    assert len(first['layers']) == 1
+    assert first['layers'][0]['key'] == '10m'
+    assert 0 < first['layers'][0]['coverage'] < 1
     assert len(calls) == 1
     assert calls[0]['coverageId'] == 'TINItaly_1_1__tinitaly_dem'
 
@@ -195,7 +194,7 @@ def test_worker_publishes_hillshade_without_copernicus(
     assert client.post(refresh_url, {}, content_type='application/json').status_code == 202
     call_command('run_terrain_worker', once=True)
     assert len(calls) == 1
-
+    assert client.get(url).json()['revision'] == first['revision']
     outline.geometry = polygon(15.999)
     outline.version += 1
     outline.save(update_fields=['geometry', 'version'])
@@ -207,12 +206,11 @@ def test_worker_publishes_hillshade_without_copernicus(
         outage.setattr(hillshade.requests, 'get', unavailable)
         call_command('run_terrain_worker', once=True)
         assert client.get(refresh_url).json()['message'] == S.TERRAIN_REFRESH_FAILURES['hillshade']
-        assert b''.join(client.get(url).streaming_content) == first_image
-
+        assert client.get(url).json()['revision'] == first['revision']
     assert client.post(refresh_url, {}, content_type='application/json').status_code == 202
     call_command('run_terrain_worker', once=True)
     assert len(calls) == 2
-    assert b''.join(client.get(url).streaming_content) != first_image
+    assert client.get(url).json()['revision'] != first['revision']
 
 
 def test_worker_rebuilds_print_context_after_a_parcel_edit_without_credentials(
@@ -225,7 +223,6 @@ def test_worker_rebuilds_print_context_after_a_parcel_edit_without_credentials(
     terrain_url = f'/api/impostazioni/cartography/{region.pk}/terrain/'
     context_url = f'/api/bosco/map-context/{region.pk}/'
     target = settings.MAP_CONTEXT_DIR / str(region.map_key) / CONTEXT_FILE
-    monkeypatch.setattr('apps.bosco.hillshade.refresh', lambda *args: None)
     monkeypatch.setattr(satellite_refresh, 'load_credentials', lambda: None)
     client.force_login(writer_user)
 
@@ -313,7 +310,6 @@ def test_expansion_downloads_only_uncovered_windows(tmp_path, monkeypatch):
 
 def test_worker_publishes_and_bosco_pins_revisions(
         client, writer_user, parcels, monkeypatch, settings, print_map_sources):
-    monkeypatch.setattr('apps.bosco.hillshade.refresh', lambda *args: None)
     parcel = parcels[0]
     region = parcel.region
     geometry = polygon()
@@ -392,7 +388,6 @@ def test_worker_publishes_and_bosco_pins_revisions(
 
 
 def test_existing_imagery_is_reused_without_cloud_credentials(parcels, settings, monkeypatch, print_map_sources):
-    monkeypatch.setattr('apps.bosco.hillshade.refresh', lambda *args: None)
     parcel = parcels[0]
     MapFeature.objects.create(parcel=parcel, geometry=polygon())
     root = settings.SATELLITE_DIR / str(parcel.region.map_key)

@@ -8,7 +8,7 @@ from django.db import close_old_connections
 from django.utils import timezone
 
 from apps.base.models import TerrainRefresh
-from apps.bosco import satellite_refresh, terrain_queue
+from apps.bosco import satellite_refresh, terrain_products, terrain_queue
 
 
 class Command(BaseCommand):
@@ -28,6 +28,7 @@ class Command(BaseCommand):
 
     def run(self, *, once):
         satellite_refresh.discard_interrupted_staging()
+        terrain_products.recover()
         TerrainRefresh.objects.filter(state=TerrainRefresh.State.RUNNING).update(
             state=TerrainRefresh.State.QUEUED,
         )

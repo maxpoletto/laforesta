@@ -24,7 +24,8 @@ from shapely.ops import unary_union
 from apps.base.digests import mark_stale
 from apps.base.geodesy import planar_polygon
 from apps.base.models import SatelliteRevision, SatelliteSeason, TerrainRefresh
-from apps.bosco import hillshade, map_context, satellite, satellite_grid as rasters, terrain_queue as queue
+from apps.bosco import hillshade, satellite, satellite_grid as rasters, terrain_queue as queue
+from apps.bosco import terrain_builder, terrain_products
 from apps.bosco.map_context_data import MapContextError
 from apps.bosco.satellite_credentials import load_credentials
 from apps.bosco.satellite_data import parcel_snapshot_key
@@ -260,14 +261,12 @@ def refresh(job, now, progress=lambda: None):
         inputs = map_inputs(job.region_id)
         if inputs.bounds:
             try:
-                hillshade.refresh(job.region.map_key, inputs.bounds)
+                terrain_builder.build(job.region, progress)
             except (hillshade.HillshadeError, OSError, ValueError, rasterio.errors.RasterioError) as exc:
                 terrain_failure = 'hillshade'
                 logger.warning('Hillshade refresh failed for compresa %s: %s', job.region_id, exc)
-            try:
-                map_context.ensure_context(job.region, settings.MAP_CONTEXT_DIR)
-            except (MapContextError, OSError, ValueError, LookupError, TypeError, AttributeError, ShapelyError) as exc:
-                terrain_failure = terrain_failure or 'map_context'
+            except MapContextError as exc:
+                terrain_failure = 'map_context'
                 logger.warning('Print map context refresh failed for compresa %s: %s', job.region_id, exc)
         state, result = build(job, inputs, now, progress)
     except CredentialsNeeded:
@@ -295,6 +294,7 @@ def refresh(job, now, progress=lambda: None):
 
 
 def prune(now):
+    terrain_products.prune(now)
     cutoff = now - RETENTION
     expired = SatelliteRevision.objects.filter(superseded_at__lte=cutoff, terrainrefresh__isnull=True)
     for row in expired.select_related('region'):

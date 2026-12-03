@@ -23,6 +23,11 @@ has a separate publication pointer.
 
 ## Numerical raster pipeline
 
+The terrain worker retains numerical INGV downloads as accepted sources and
+uses this pipeline for regional terrain revisions. A matching source window
+is reused; changed published geography invalidates the derived products.
+Hillshade preparation does not require Copernicus credentials.
+
 `terrain_rasters.py` prepares tiled, losslessly compressed numerical caches
 with overviews. Cache identities include the source checksum, CRS and NoData
 interpretation. Source samples and georeferencing remain intact.

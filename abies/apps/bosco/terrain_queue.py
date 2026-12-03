@@ -11,7 +11,7 @@ from django.utils import timezone
 
 from apps.base.digests import mark_stale
 from apps.base.models import MapFeature, Region, TerrainRefresh
-from apps.bosco.hillshade import output_path as hillshade_path
+from apps.bosco.terrain_products import inputs as terrain_inputs, ready as terrain_ready
 from apps.bosco.map_context_data import context_is_current
 
 
@@ -88,7 +88,7 @@ def schedule(now):
     completed = list(seasons(now))
     overnight = 2 <= timezone.localtime(now).hour < 6
     due_season = completed[-1][0] if overnight and completed else None
-    jobs = {job.region_id: job for job in TerrainRefresh.objects.select_related('region')
+    jobs = {job.region_id: job for job in TerrainRefresh.objects.select_related('region', 'terrain_revision')
             .filter(region_id__in=inputs)}
     for region_id, source in inputs.items():
         job = jobs.get(region_id)
@@ -98,7 +98,9 @@ def schedule(now):
         if job.state in (State.QUEUED, State.RUNNING):
             continue
         changed = job.source != source
-        missing_hillshade = job.state != State.FAILED and not hillshade_path(job.region.map_key).is_file()
+        missing_hillshade = job.state != State.FAILED and (
+            not terrain_ready(job.terrain_revision, job.region.map_key)
+            or job.terrain_revision.fingerprint != terrain_inputs(job.region)['fingerprint'])
         stale_context = (not changed and job.state != State.FAILED
                          and not context_is_current(job.region, settings.MAP_CONTEXT_DIR))
         if job.state == State.WAITING and not (changed or missing_hillshade or stale_context):

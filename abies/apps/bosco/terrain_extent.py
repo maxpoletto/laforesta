@@ -4,6 +4,7 @@ from collections import defaultdict
 from shapely.geometry import shape
 
 from apps.base.models import Region
+from apps.base.geodesy import planar_polygon
 from apps.bosco.map_context import buffered_bounds
 from apps.bosco.map_context_data import MapContextError
 from apps.bosco.terrain_queue import map_features
@@ -15,7 +16,8 @@ def area_catalog(margin=500):
     bounds = defaultdict(list)
     for parcel_region, road_region, geometry in map_features().values_list(
             'parcel__region_id', 'region_id', 'geometry'):
-        bounds[parcel_region or road_region].append(shape(geometry).bounds)
+        bounds[parcel_region or road_region].append(shape(
+            planar_polygon(geometry) if geometry['type'] in ('Polygon', 'MultiPolygon') else geometry).bounds)
     rows = []
     for region in Region.objects.order_by('name'):
         boxes = bounds[region.pk]
