@@ -39,7 +39,7 @@ def build(region, progress=lambda: None):
     captured = products.inputs(region)
     from apps.base.models import TerrainRefresh
     job = TerrainRefresh.objects.select_related('terrain_revision').filter(pk=region.pk).first()
-    if (job and products.ready(job.terrain_revision, region.map_key)
+    if (job and products.ready(job.terrain_revision, region.map_key, check_tiles=True)
             and job.terrain_revision.fingerprint == captured['fingerprint']):
         return job.terrain_revision
     with storage.staging() as stage:

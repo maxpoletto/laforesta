@@ -150,3 +150,17 @@ def test_recovery_keeps_recent_source_staging(settings):
     products.recover()
     assert not old.exists()
     assert active.is_dir()
+
+
+def test_missing_published_tile_queues_regeneration(parcels):
+    from apps.bosco import terrain_queue
+
+    region = parcels[0].region
+    MapFeature.objects.create(parcel=parcels[0], geometry=mapping(box(16, 38, 16.001, 38.001)))
+    with storage.staging() as stage:
+        revision = products.publish(region, stage, products.inputs(region), candidate(stage))
+    TerrainRefresh.objects.filter(pk=region.pk).update(state='current', source=terrain_queue.map_signatures()[region.pk])
+    (storage.revision_path(region.map_key, revision.pk) / 'hillshade' / '1m' / '0' / '0' / '0.png').unlink()
+    assert not products.ready(revision, region.map_key, check_tiles=True)
+    terrain_queue.schedule(timezone.now().replace(hour=12))
+    assert TerrainRefresh.objects.get(pk=region.pk).state == 'queued'

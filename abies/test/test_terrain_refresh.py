@@ -82,7 +82,9 @@ def test_nightly_schedule_checks_missed_windows_and_detects_map_edits(parcels, s
     directory = terrain_storage.revision_path(parcels[0].region.map_key, revision.pk)
     directory.mkdir(parents=True)
     (directory / 'manifest.json').write_text('{}')
-    (directory / 'print-context.json.gz').write_text('{}')
+    (directory / 'print-context.json.gz').write_bytes(gzip.compress(json.dumps({
+        'type': 'FeatureCollection', 'features': [],
+    }).encode()))
     source = terrain_queue.map_signatures()[region_id]
     now = datetime(2026, 8, 2, 12, tzinfo=tz.utc)
     TerrainRefresh.objects.create(region_id=region_id, state='current',

@@ -101,7 +101,7 @@ def schedule(now):
             continue
         changed = job.source != source
         missing_hillshade = job.state != State.FAILED and (
-            not terrain_ready(job.terrain_revision, job.region.map_key)
+            not terrain_ready(job.terrain_revision, job.region.map_key, check_tiles=True)
             or job.terrain_revision.fingerprint != terrain_inputs(job.region)['fingerprint'])
         if job.state == State.WAITING and not (changed or missing_hillshade):
             continue

@@ -44,7 +44,7 @@ def inputs(region):
     return {**description, 'fingerprint': signature, 'rasters': rasters}
 
 
-def ready(revision, map_key):
+def ready(revision, map_key, *, check_tiles=False):
     if not revision:
         return False
     root = storage.revision_path(map_key, revision.pk)
@@ -53,8 +53,11 @@ def ready(revision, map_key):
                    and all((root / f'thumbnail-{layer["key"]}.png').is_file()
                            for layer in revision.manifest.get('layers', [])))
         expected = revision.manifest.get('context_sha256')
-        return present and (not expected or file_content_etag(root / 'print-context.json.gz') == f'"{expected}"')
-    except OSError:
+        present = present and (not expected or file_content_etag(root / 'print-context.json.gz') == f'"{expected}"')
+        if present and check_tiles:
+            validate(root, revision.manifest)
+        return present
+    except (OSError, ValueError, EOFError):
         return False
 
 
