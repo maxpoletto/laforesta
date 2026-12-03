@@ -468,3 +468,92 @@ Completing these steps and the permanent documentation does not authorize
 removal of this plan. It remains available for review until the user
 explicitly approves its deletion; it is not part of the maintained user or
 system reference.
+
+## Implementation and verification record, 2026-12-03
+
+The implementation sequence is complete. Separate commits cover extent
+exports, immutable source storage, atomic publication, the shared numerical
+pipeline, INGV integration, the map selector, staged import and review,
+printed contours, backups and recovery. Migrations 0050–0052 introduce the
+terrain records and distinguish terrain-only work from Sentinel updates.
+
+Regression coverage includes geographic and projected rasters, point-grid
+georeferencing, source priorities, NoData gaps, native zoom limits, CRS cache
+invalidation and adjacent 1,000×1,000-pixel source files. The full-size fixture
+exposed an internal NoData seam caused by resampling independently aligned
+files. Sources now warp directly onto one shared grid, with bounded-window
+composition and slope calculation.
+
+Publication tests cover missing tiles, failed commits, stale inputs,
+retirement, pinned print requests and regeneration of damaged products.
+Import tests cover hostile archive paths, extraction limits, missing CRS,
+private access, repeated chunks, uncommitted file tails, nonce replay and
+overlap decisions that become stale while acceptance is queued. Backups and
+mirrors verify original sources and provider metadata independently of
+rebuildable products. The mirror subprocess fixture has its own terrain
+directory, including a sentinel checked in the saved previous runtime.
+
+### Supplied archives
+
+Worker-side inspection and acceptance processed all six supplied ZIPs and
+their 79 rasters in an isolated database. The source rasters and provider
+metadata were retained unchanged. Complete regional builds used the exported
+500 m download rectangles, represented by rectangular parcel fixtures.
+They generated both 1 m and 10 m choices, native zoom-20 tiles for the 1 m
+choice, and print context from the numerical DTM.
+
+All three numerical mosaics had complete valid-cell coverage inside their
+requested rectangles, without internal tile seams. Their published layer
+coverage was 100%.
+
+| Area | Source tiles | Generated XYZ tiles | Build seconds | Product bytes |
+| --- | ---: | ---: | ---: | ---: |
+| Capistrano | 24 | 25,614 | 315.01 | 511,423,564 |
+| Fabrizia | 25 | 27,045 | 339.71 | 553,982,880 |
+| Serra | 30 | 37,866 | 418.91 | 709,483,812 |
+
+These are development verification timings with concurrent test jobs, not
+production benchmarks. The numerical and tile builds ran on a temporary local
+filesystem after metadata operations on the VM's shared mount proved slow.
+The approximately 1.65 GiB total contains derived products for both resolutions.
+Generated revisions were retired after verification to bound temporary disk
+use. Accepted verification inputs remained available independently.
+
+The coarse verification grids were derived locally from the supplied data
+and explicitly labeled as verification sources. They were not INGV downloads.
+The INGV request and response contract is exercised with controlled WCS
+responses. Automatic approval review rejected live INGV/OSM requests because
+the explicit permission covered MASE. Verification therefore disabled all
+outbound requests and used an empty Overpass fixture. It does not establish
+live provider availability.
+
+The local report and sample images are in
+`data/terrain-verification/20261203-08m4ml81/`. `verification-final.json`
+records the final processing version, timings, coverage and product sizes;
+each area has a preview and a sample native zoom-20 tile. These generated
+artifacts are not checked in.
+
+### Automated checks
+
+The full `make test` target runs JavaScript checks and pytest with coverage.
+The six opt-in Chromium cases cover field-walk editing, shared boundaries
+and DTM import at desktop and portrait widths. The terrain flow exercises
+extent download, upload, review, worker publication, both map pages, bounded
+catalog requests and recovery from a temporary status-request failure.
+An explicit saved center and zoom-20 URL also has to load an actual native
+zoom-20 tile. Its regression test caught a premature clamp to Topo's level-17
+limit while the optional terrain catalog was loading. The temporary Topo
+background now allows the requested close view until the catalog resolves;
+an unavailable hillshade restores the standalone Topo limit.
+Schema consistency is checked against an isolated database configuration.
+
+Final checks passed:
+
+- `make test`: 2,511 passed, six optional browser cases skipped, 94% Python
+  coverage. JavaScript suites are included in this target.
+- All six Chromium cases passed when explicitly enabled. The strengthened
+  native zoom-20 restoration cases also passed at both viewport widths.
+- `make test-js` passed again after the zoom-restoration fix.
+- `makemigrations --check --dry-run` reported no model changes against an
+  isolated database configuration.
+- `git diff --check` passed.

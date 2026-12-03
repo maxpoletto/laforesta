@@ -51,12 +51,13 @@ module for offline use. [Dependency locks and update process](dependencies.md)
   it to fetch the geometry of roads and waterways.
   [Overpass API manual](https://dev.overpass-api.de/overpass-doc/en/)
 - **Copernicus Data Space** supplies Sentinel-2 imagery for Bosco's satellite
-  layers. **Copernicus GLO-30** supplies elevation for print contours in
+  layers. **Copernicus GLO-30** supplies fallback elevation for print contours in
   cloud-optimized GeoTIFFs (COGs). Its surface heights include vegetation
   and buildings. [Copernicus GLO-30 COGs](https://copernicus-dem-30m.s3.amazonaws.com/readme.html)
 - **INGV TINITALY** provides a 10 m bare-earth elevation model through a
-  Web Coverage Service (WCS). The terrain worker uses it for Bosco's
-  hillshade. [Terrain refresh and INGV hillshade](satellite-refresh.md#ingv-hillshade)
+  Web Coverage Service (WCS). Imported DTMs, including MASE GeoTIFFs, use
+  the same tile and contour pipeline.
+  [Terrain models and sources](terrain-models.md)
 
 ## Layers
 

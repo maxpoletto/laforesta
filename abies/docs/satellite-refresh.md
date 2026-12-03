@@ -1,6 +1,6 @@
 # Terrain data refresh
 
-The terrain worker prepares Sentinel-2 imagery and parcel statistics, INGV
+The terrain worker prepares Sentinel-2 imagery and parcel statistics, DTM
 hillshade, and printable-map context for Bosco. Writers can trigger a refresh
 in Cartografia with **Aggiorna strati geografici**.
 
@@ -47,8 +47,9 @@ publishes its imagery.
 
 | Trigger | Work |
 | --- | --- |
-| Hourly check | The worker checks for new maps, published changes, and missing terrain files. Regions with an existing terrain job also get a first check of their printable-map context after upgrading. |
+| Hourly check | The worker checks published geography, active dataset revisions, processing versions and missing terrain products. |
 | Cartografia geometry changes | Promoting, reshaping or deleting a parcel or road queues the affected compresa as part of the same save. |
+| DTM acceptance | Imported sources queue terrain products for the comprese they intersect, independently of Sentinel imagery. |
 | **Aggiorna strati geografici** | The button at the bottom of the Cartografia sidebar immediately queues a refresh of the selected compresa. It also retries work already due for that compresa. |
 | March and August | The worker checks for new seasonal imagery overnight on or after 1 March and 1 August. |
 
@@ -145,7 +146,7 @@ from the finest accepted DTM resolution. File corruption or missing products
 also queues regeneration. Failed builds retain the previous complete revision.
 [Print context and revision pinning](ui-maps.md#local-vector-context)
 
-## Publishing terrain data
+## Publishing satellite imagery
 
 Each compresa has a directory named for its immutable UUID (`map_key`).
 Under that directory, each published revision contains its own complete

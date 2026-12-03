@@ -82,18 +82,16 @@ parcels opens on its roads.
     - Prelievo storico
     - Prelievo previsto
     - Calendario di taglio
-  - Dati satellitari e LiDAR
+  - Dati satellitari
     - NDVI
     - NDMI
     - EVI
-    - Rilievo ombreggiato (10 m)
 
-  **Rilievo ombreggiato (10 m)** overlays hillshade from the INGV TINITALY
-  1.1 bare-earth elevation grid. Parcel outlines and published roads appear
-  above the image. **Impostazioni → Generali** credits the elevation source.
-  The terrain worker prepares the image after map changes or when a writer uses
-  **Aggiorna strati geografici** in Cartografia.
-  [Terrain refresh](satellite-refresh.md#ingv-hillshade)
+  The basemap selector offers ready hillshade layers alongside OSM, Topo and
+  Satellite, with a resolution badge for each choice. Bosco and Cartografia
+  use the same controls. Topo shows through terrain gaps and beyond the
+  prepared rectangle. One-metre terrain has native tiles through zoom 20.
+  [Terrain layers and coverage](terrain-models.md#map-display)
 
   Below the pullodown, a checkbox for "Aree catastali" (default unchecked, uses
   computed surface area from parcel geometries).
@@ -417,7 +415,8 @@ Sections render lazily on first expand.
 
 ### Map and page-level controls
 
-- `mt=o|t|s` — map type (OSM, Topo, Satellite).  Default: `s`.
+- `mt=o|t|s|h<resolution>` — OSM, Topo, Satellite or a terrain resolution,
+  such as `h1m` or `h10m`. Default: `s`.
 - `mc=NN.NNNNNN,NN.NNNNNN` — map center (lat,lng).  Absent → fits the
   active region's bounding box.
 - `mz=NN` — map zoom.  Absent → fits the active region.
@@ -481,8 +480,8 @@ Cross-mode summary:
 
 #### Caratteristiche (`m=1`)
 
-- `q=0`–`11` — metric id (`0` = boundaries only, `10` = cutting calendar,
-  `11` = hillshade), matching the entries in the Caratteristiche pulldown.
+- `q=0`–`10` — metric id (`0` = boundaries only, `10` = cutting calendar),
+  matching the entries in the Caratteristiche pulldown.
 - `fc=1` — "aree catastali" checked.
 - `fh=1` — "valori per ettaro" checked for harvest metrics (Caratteristiche) or `q=4` Prelievo (Evoluzione).
 - `fa=1` — "media per particella" checked for satellite metrics. Unchecked satellite metrics render raster pixels; checked metrics render parcel averages from `timeseries.json`.
@@ -681,10 +680,10 @@ mode-switch.
 - **`/api/geo/map.geojson`** serves versioned parcel boundaries from SQLite,
   including the current forest type of each linked parcel. The map revalidates
   with an ETag on navigation.
-- **`/api/bosco/terrain/<region_id>/hillshade.png`** serves the prepared hillshade
-  as a PNG. `X-Abies-Bounds` contains the corresponding Leaflet bounds as
-  `[[south, west], [north, east]]`. The image and bounds come from the same
-  atomic file. If the worker has yet to publish a hillshade, the response is 404.
+- **`/api/bosco/terrain/<region_id>/layers/`** describes ready hillshade
+  choices, their coverage, source, resolution and native zoom limit. Tile
+  and thumbnail URLs include a published terrain revision UUID. The `mt`
+  parameter uses `h1m`, `h10m`, and corresponding resolution keys.
 - **Satellite data** — per-compresa `manifest.json`, `timeseries.json`,
   raw index rasters, and `parcel-mask.tif`, served from `SATELLITE_DIR` via
   `/api/bosco/satellite/<region_id>/...`. The terrain worker uses the

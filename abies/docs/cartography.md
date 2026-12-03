@@ -369,7 +369,7 @@ its endpoint.
   once.
 - The terrain worker also refreshes print-map context when published parcel
   geometry changes. The print context covers the parcel bounding box
-  plus a margin and uses Copernicus GLO-30 contours.
+  plus a margin and uses accepted DTM elevations for contours.
 
 The worker checks published changes and newly imported maps hourly.
 **Aggiorna strati geografici** at the bottom of the sidebar queues an immediate
@@ -388,6 +388,9 @@ contours from the local print context. Roads, trails and water come from
 OpenStreetMap; the context records its source and contour interval.
 [Contour rendering and label placement](ui-maps.md#local-vector-context)
 
-The INGV hillshade is available in Bosco under **Caratteristiche → Dati
-satellitari e LiDAR**. Parcel outlines and published roads appear above it.
-[Terrain models](terrain-models.md)
+Hillshade choices appear in the shared basemap selector in Bosco and
+Cartografia. Each resolution has its own layer. Terrain covers the prepared
+rectangle with a 500 m margin; Topo appears outside it and through NoData gaps.
+**Dati dei terreni…** exports download rectangles and imports DTM GeoTIFFs or
+provider ZIP archives. A preview shows coverage, duplicates and overlaps
+before acceptance. [Terrain models and publication](terrain-models.md)

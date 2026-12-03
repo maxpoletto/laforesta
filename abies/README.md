@@ -108,13 +108,12 @@ enable live downloads for Bosco. The terrain worker can reuse compatible
 rasters under `data/satellite/<map_key>/` during the first refresh.
 [Terrain refresh and publication](docs/satellite-refresh.md)
 
-The terrain worker also builds the roads, water and contours for Bosco's
-printable maps. It refreshes them after published parcel boundaries change.
-**Aggiorna dati dei terreni** in Cartografia can queue a refresh immediately.
-Print-map context uses public OpenStreetMap and Copernicus GLO-30 data and
-requires no Copernicus credentials. Bosco offers the parcel-only map while
-matching context is unavailable. `ABIES_MAP_CONTEXT_DIR` configures the
-worker's output and Bosco's serving path.
+The terrain worker builds roads, water and DTM contours for Bosco's
+printable maps and publishes them with hillshade. Published geography and
+accepted DTM changes queue regeneration. **Aggiorna strati geografici** in
+Cartografia requests a refresh immediately. Accepted terrain sources and
+provider metadata live in `data/terrain`; numerical caches, tiles and print
+context rebuild from those inputs. [Terrain layers](docs/terrain-models.md)
 
 Run tests with the same interpreter used to install the development lock.
 
@@ -122,9 +121,10 @@ Run tests with the same interpreter used to install the development lock.
 make test PYTHON=.venv/bin/python
 ```
 
-The four default skips are two Cartografia browser tests, each run at desktop
-and phone widths. They require Playwright and Chromium and are enabled by
-setting `ABIES_PLAYWRIGHT_MODULE`. [Browser test instructions](docs/page-impostazioni.md#testing-the-road-workflow)
+Optional Chromium tests cover field walks, shared boundaries and DTM import,
+each run at desktop and phone widths. They require Playwright and Chromium,
+enabled by setting `ABIES_PLAYWRIGHT_MODULE`.
+[Browser test instructions](docs/page-impostazioni.md#testing-the-road-workflow)
 
 To test Microsoft Entra OAuth, also set these in `compose/.env.local`:
 ```sh

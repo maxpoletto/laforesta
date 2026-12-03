@@ -44,8 +44,8 @@ Mosaics use a local metric grid and process bounded windows with neighboring
 cells for slopes. Hillshade uses northwest illumination at 45° altitude.
 Adjacent sources are reprojected directly onto one aligned slope grid and
 combined in bounded windows according to their accepted priority. Missing
-elevations remain transparent. Each Web Mercator tile level is rendered on its own output
-grid. One-metre layers have native tiles through zoom 20; this magnifies
+elevations remain transparent. Each Web Mercator tile level is rendered on its
+own output grid. One-metre layers have native tiles through zoom 20; this magnifies
 the measured samples without adding elevation detail. Coarser layers choose
 their finest level from physical source spacing and latitude.
 

@@ -85,3 +85,17 @@ again in **Generali**.
 After the first sign-in and credential setup, the terrain worker checks
 published parcel outlines and starts the historical backfill.
 [Satellite refresh and historical coverage](docs/satellite-refresh.md)
+
+## Detailed terrain models
+
+The worker obtains the 10 m INGV model without credentials. For finer data,
+open **Impostazioni → Cartografia → Dati dei terreni…**. **Esporta perimetri**
+downloads request rectangles as GeoJSON or text for an external data portal.
+The default 500 m margin covers terrain just beyond published parcels and roads.
+
+Use **Importa DTM LiDAR** to upload GeoTIFFs or provider ZIP archives. Review
+resolution, CRS and coverage, supply an EPSG correction if needed, and choose
+which source takes precedence where data overlaps. After confirmation, the
+worker prepares hillshade tiles and printed contours. Ready hillshade choices
+appear in the basemap selector in both Cartografia and Bosco.
+[Sources, storage and backups](docs/terrain-models.md)
