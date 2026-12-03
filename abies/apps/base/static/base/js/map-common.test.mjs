@@ -103,12 +103,14 @@ check(leaflet.basemap.options.maxZoom === 20 && leaflet.basemap.options.maxNativ
 
 wrapper.setTerrainLayers([{key: '1m', url: '/terrain/{z}/{x}/{y}.png', nativeZoom: 20,
                           thumbnail: '/thumbnail.png', resolution: 1, source: 'MASE',
-                          bounds: [16, 38, 17, 39], attribution: 'CC BY 4.0'}]);
+                          bounds: [16, 38, 17, 39], attribution: '<img src=x onerror=alert(1)> & CC BY 4.0'}]);
 wrapper.syncBasemap('hillshade-1m');
 check(leaflet.basemap.layers.length === 2, 'hillshade and Topo form one composite basemap');
 check(leaflet.basemap.layers[0].options.maxNativeZoom === 17
       && leaflet.basemap.layers[0].options.maxZoom === 20, 'Topo enlarges above its native limit');
 check(leaflet.basemap.layers[1].options.maxNativeZoom === 20, 'one-metre hillshade is native through zoom 20');
+check(leaflet.basemap.layers[1].options.attribution.startsWith('&lt;img')
+      && !leaflet.basemap.layers[1].options.attribution.includes('<'), 'operator-supplied attribution remains plain text');
 wrapper.setTerrainLayers([]);
 check(wrapper.getBasemap() === 'topo', 'unavailable hillshade falls back to Topo');
 const {mapTypeName, mapTypeToken} = await import('./map-common.js');

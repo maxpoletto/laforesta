@@ -12,6 +12,8 @@ import * as S from './strings.js';
 import { fmtCoord } from './format.js';
 
 const $ = id => document.getElementById(id);
+const attributionText = value => String(value || '').replace(/[&<>"']/g,
+    character => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[character]));
 
 const MapCommon = (function() {
     'use strict';
@@ -87,7 +89,7 @@ const MapCommon = (function() {
                 const layer = meta.terrain;
                 const [west, south, east, north] = layer.bounds;
                 const relief = L.tileLayer(layer.url, {
-                    attribution: layer.attribution, maxNativeZoom: layer.nativeZoom, maxZoom: 20,
+                    attribution: attributionText(layer.attribution), maxNativeZoom: layer.nativeZoom, maxZoom: 20,
                     bounds: [[south, west], [north, east]],
                 });
                 relief.on?.('tileerror', () => {

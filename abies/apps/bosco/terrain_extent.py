@@ -5,12 +5,13 @@ from shapely.geometry import shape
 
 from apps.base.models import Region
 from apps.base.geodesy import planar_polygon
-from apps.bosco.map_context import buffered_bounds
 from apps.bosco.map_context_data import MapContextError
 from apps.bosco.terrain_queue import map_features
 
 
 def area_catalog(margin=500):
+    from apps.bosco.map_context import buffered_bounds
+
     if not 0 <= margin <= 10000:
         raise MapContextError('Invalid terrain margin')
     bounds = defaultdict(list)

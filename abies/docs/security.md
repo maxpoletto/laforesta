@@ -151,6 +151,8 @@ symlinks and encrypted entries are rejected. Only single-band GeoTIFF DTMs
 and bounded metadata files are processed. Numerical inputs need an explicit
 CRS, finite extent and usable elevation cells. A missing CRS can be supplied
 for another inspection without uploading the files again.
+Imported source attributions are escaped as plain text before being passed
+to Leaflet's HTML attribution control.
 
 Observation photo uploads use shared streaming byte/count limits and decoded
 pixel bounds on both the desktop and Ipso endpoints. Supported raster inputs
