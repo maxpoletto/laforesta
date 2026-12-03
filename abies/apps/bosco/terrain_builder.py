@@ -1,5 +1,6 @@
 """Run automatic and imported DTMs through one regional publication."""
 import gzip
+from shutil import rmtree
 from collections import defaultdict
 from io import BytesIO
 
@@ -46,9 +47,16 @@ def build(region, progress=lambda: None):
         for item in captured['rasters']:
             nominal = max(1, round(item['resolution']))
             groups[f'{nominal}m'].append(item)
-        layers = [rasters.build_layer(items, captured['bounds'], stage, key, progress)
-                  for key, items in sorted(groups.items())]
-        payload = terrain_context.build(region, captured, groups, progress)
+        layers, usable = [], {}
+        for key, items in sorted(groups.items()):
+            layer = rasters.build_layer(items, captured['bounds'], stage, key, progress)
+            if layer['coverage'] > 0:
+                layers.append(layer)
+                usable[key] = items
+            else:
+                rmtree(stage / 'hillshade' / key)
+                (stage / f'thumbnail-{key}.png').unlink()
+        payload = terrain_context.build(region, captured, usable, progress)
         with gzip.open(stage / 'print-context.json.gz', 'wt') as stream:
             import json
             json.dump(payload, stream, ensure_ascii=False, allow_nan=False)

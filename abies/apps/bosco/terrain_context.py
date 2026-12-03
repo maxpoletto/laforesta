@@ -13,7 +13,7 @@ from apps.bosco.map_context_data import MapContextError, context_path, published
 
 
 def contours(items, bounds, interval=20, progress=lambda: None):
-    path, _ = rasters.mosaic(items, bounds)
+    path, spacing = rasters.mosaic(items, bounds)
     result = []
     extent = box(*bounds)
     with rasterio.open(path) as source:
@@ -26,7 +26,8 @@ def contours(items, bounds, interval=20, progress=lambda: None):
                 data = np.ma.masked_invalid(source.read(1, window=window))
                 if data.count() < 4 or min(data.shape) < 2:
                     continue
-                for feature in map_context.contour_features(data, source.window_transform(window), source.window_bounds(core), interval):
+                for feature in map_context.contour_features(data, source.window_transform(window), source.window_bounds(core), interval,
+                                                            simplify_tolerance=min(spacing / 2, .5)):
                     points = feature['geometry']['coordinates']
                     lon, lat = transform(source.crs, 'EPSG:4326', [p[0] for p in points], [p[1] for p in points])
                     line = LineString(zip(lon, lat)).intersection(extent)

@@ -35,13 +35,16 @@ is reused; changed published geography invalidates the derived products.
 Hillshade preparation does not require Copernicus credentials.
 
 `terrain_rasters.py` prepares tiled, losslessly compressed numerical caches
-with overviews. Cache identities include the source checksum, CRS and NoData
-interpretation. Source samples and georeferencing remain intact.
+with overviews. Cache identities include the source checksum, CRS, NoData
+interpretation and processing version. Source samples and georeferencing
+remain intact. The same processing version participates in each regional
+input fingerprint, so changed processing regenerates its products.
 
 Mosaics use a local metric grid and process bounded windows with neighboring
 cells for slopes. Hillshade uses northwest illumination at 45° altitude.
-Adjacent sources share the slope grid, and missing elevations remain
-transparent. Each Web Mercator tile level is rendered on its own output
+Adjacent sources are reprojected directly onto one aligned slope grid and
+combined in bounded windows according to their accepted priority. Missing
+elevations remain transparent. Each Web Mercator tile level is rendered on its own output
 grid. One-metre layers have native tiles through zoom 20; this magnifies
 the measured samples without adding elevation detail. Coarser layers choose
 their finest level from physical source spacing and latitude.
@@ -98,6 +101,9 @@ respect source priority and leave missing elevations as gaps. Contour labels
 retain the source model's elevation zero; horizontal reprojection does not
 change its vertical reference. Heights are in meters. Source attribution and
 processing parameters travel with the published context.
+Contour polylines are simplified in the metric grid with a tolerance of half
+a grid cell, capped at 0.5 m, to limit the print payload without discarding
+the underlying elevation samples.
 
 The standalone context builder accepts local `--dem` inputs and public
 Copernicus GLO-30 windows. Its snapshots can supply reusable road and water

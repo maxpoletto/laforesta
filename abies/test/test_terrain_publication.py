@@ -1,6 +1,7 @@
 """Publication and readers retain a complete revision across edits and crashes."""
 import gzip
 import json
+import os
 from datetime import timedelta
 from uuid import uuid4
 
@@ -17,14 +18,14 @@ pytestmark = pytest.mark.django_db
 
 
 def candidate(stage):
-    tile = stage / 'hillshade' / '1m' / '20' / '1' / '1.png'
+    tile = stage / 'hillshade' / '1m' / '0' / '0' / '0.png'
     tile.parent.mkdir(parents=True)
     Image.new('RGBA', (256, 256), (150, 150, 150, 255)).save(tile)
     Image.new('RGBA', (64, 64), (150, 150, 150, 255)).save(stage / 'thumbnail-1m.png')
     (stage / 'print-context.json.gz').write_bytes(gzip.compress(json.dumps({
         'type': 'FeatureCollection', 'available': True, 'features': [],
     }).encode()))
-    return {'layers': [{'key': '1m', 'resolution': 1, 'nativeZoom': 20,
+    return {'layers': [{'key': '1m', 'resolution': 1, 'nativeZoom': 0,
                         'bounds': [16, 38, 17, 39], 'source': 'MASE', 'coverage': 1}]}
 
 
@@ -40,7 +41,7 @@ def test_stale_candidate_cannot_replace_active_revision(client, reader_user, par
     catalog = client.get(f'/api/bosco/terrain/{parcel.region_id}/layers/').json()
     layer = catalog['layers'][0]
     assert str(first.pk) in layer['url']
-    tile_url = layer['url'].replace('{z}', '20').replace('{x}', '1').replace('{y}', '1')
+    tile_url = layer['url'].replace('{z}', '0').replace('{x}', '0').replace('{y}', '0')
     assert client.get(tile_url).status_code == 200
     assert client.get(tile_url.replace(str(first.pk), str(uuid4()))).status_code == 404
     with storage.staging() as stage:
@@ -126,3 +127,26 @@ def test_print_requests_can_pin_the_previous_complete_revision(client, reader_us
     assert context(client.get(url))['label'] == 'second'
     assert context(client.get(url, {'revision': str(published[0].pk)}))['label'] == 'first'
     assert client.get(url, {'revision': 'invalid'}).status_code == 404
+
+
+def test_missing_tile_cannot_be_published(parcels):
+    region = parcels[0].region
+    MapFeature.objects.create(parcel=parcels[0], geometry=mapping(box(16, 38, 16.001, 38.001)))
+    with storage.staging() as stage:
+        manifest = candidate(stage)
+        (stage / 'hillshade' / '1m' / '0' / '0' / '0.png').unlink()
+        with pytest.raises(ValueError, match='Incomplete terrain tile pyramid'):
+            products.publish(region, stage, products.inputs(region), manifest)
+    assert not TerrainRevision.objects.exists()
+
+
+def test_recovery_keeps_recent_source_staging(settings):
+    root = settings.TERRAIN_DIR / '.staging'
+    old, active = root / 'abandoned', root / 'accepting-source'
+    old.mkdir(parents=True)
+    active.mkdir()
+    yesterday = (timezone.now() - timedelta(hours=25)).timestamp()
+    os.utime(old, (yesterday, yesterday))
+    products.recover()
+    assert not old.exists()
+    assert active.is_dir()

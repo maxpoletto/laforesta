@@ -8,24 +8,26 @@ import numpy as np
 import rasterio
 from PIL import Image
 from rasterio.enums import Resampling
-from rasterio.merge import merge
+from rasterio.features import geometry_mask
 from rasterio.shutil import copy as copy_raster
-from rasterio.transform import from_bounds
+from rasterio.transform import from_bounds, xy
 from rasterio.vrt import WarpedVRT
-from rasterio.warp import transform, transform_bounds
-from rasterio.windows import Window
+from rasterio.warp import transform, transform_bounds, transform_geom
+from rasterio.windows import Window, bounds as window_bounds
 
 from apps.base.geodesy import distance_m
 from apps.bosco import terrain_storage as storage
+from config.constants import TERRAIN_PIPELINE_VERSION
 
 WEB_HALF = math.pi * 6378137
-PIPELINE = 1
+PIPELINE = TERRAIN_PIPELINE_VERSION
 BLOCK = 512
 
 
 def describe(path, crs=None):
     with rasterio.open(path) as src:
-        if src.driver != 'GTiff' or src.count != 1 or min(src.shape) < 3 or src.width * src.height > 500_000_000:
+        if (src.driver != 'GTiff' or src.count != 1 or min(src.shape) < 3 or src.width * src.height > 500_000_000
+                or any(height * width > 16_000_000 for height, width in src.block_shapes)):
             raise ValueError('Expected a bounded single-band GeoTIFF DTM')
         system = crs or src.crs
         if not system:
@@ -35,17 +37,19 @@ def describe(path, crs=None):
                 and -85 < bounds[1] < bounds[3] < 85):
             raise ValueError('Invalid raster extent')
         col, row = src.width / 2, src.height / 2
-        xy = [src.transform * (col, row), src.transform * (col + 1, row), src.transform * (col, row + 1)]
-        lon, lat = transform(system, 'EPSG:4326', [p[0] for p in xy], [p[1] for p in xy])
+        x, y = xy(src.transform, [row, row, row + 1], [col, col + 1, col], offset='ul')
+        lon, lat = transform(system, 'EPSG:4326', x, y)
         spacing = [distance_m(lat[0], lon[0], lat[i], lon[i]) for i in (1, 2)]
         resolution = math.sqrt(spacing[0] * spacing[1])
         if not .05 <= resolution <= 1000:
             raise ValueError('Invalid DTM pixel spacing')
         valid = total = 0
-        for _, window in src.block_windows(1):
-            values = src.read(1, window=window, masked=True).astype('float32').filled(np.nan)
-            valid += int(np.isfinite(values).sum())
-            total += values.size
+        for row in range(0, src.height, BLOCK):
+            for col in range(0, src.width, BLOCK):
+                window = Window(col, row, min(BLOCK, src.width - col), min(BLOCK, src.height - row))
+                values = src.read(1, window=window, masked=True).astype('float32').filled(np.nan)
+                valid += int(np.isfinite(values).sum())
+                total += values.size
         if not valid:
             raise ValueError('DTM contains no valid elevations')
         return {'crs': str(system), 'bounds': list(bounds), 'spacing': spacing,
@@ -104,18 +108,38 @@ def mosaic(items, bounds):
               math.ceil((north + halo) / spacing) * spacing)
     if (extent[2] - extent[0]) * (extent[3] - extent[1]) / spacing ** 2 > 500_000_000:
         raise ValueError('Terrain processing area exceeds 500 million cells')
+    width = round((extent[2] - extent[0]) / spacing)
+    height = round((extent[3] - extent[1]) / spacing)
+    grid = from_bounds(*extent, width, height)
     with storage.staging() as stage, ExitStack() as stack:
         sources = []
         # Explicit source priority is captured by the immutable dataset metadata.
         ordered = sorted(items, key=lambda item: item.get('metadata', {}).get('priority', 0), reverse=True)
         for item in ordered:
             src = stack.enter_context(rasterio.open(prepare(item)))
-            sources.append(stack.enter_context(WarpedVRT(src, crs=crs, dtype='float32', nodata=float('nan'),
-                                                        resampling=Resampling.bilinear)))
+            # Warp directly onto the shared grid. Independently aligned source
+            # grids can leave a one-cell NoData seam when merged a second time.
+            warped = stack.enter_context(WarpedVRT(src, crs=crs, transform=grid, width=width, height=height,
+                                                   dtype='float32', nodata=float('nan'),
+                                                   resampling=Resampling.bilinear))
+            sources.append((warped, transform_bounds(src.crs, crs, *src.bounds)))
         destination = stage / 'mosaic.tif'
-        merge(sources, bounds=extent, res=spacing, nodata=float('nan'), dtype='float32',
-              mem_limit=64, resampling=Resampling.bilinear, dst_path=destination,
-              dst_kwds={'driver': 'GTiff', 'tiled': True, 'blockxsize': 256, 'blockysize': 256, 'compress': 'deflate'})
+        with rasterio.open(destination, 'w', driver='GTiff', width=width, height=height, count=1,
+                           crs=crs, transform=grid, nodata=float('nan'), dtype='float32',
+                           tiled=True, blockxsize=256, blockysize=256, compress='deflate') as output:
+            for row in range(0, height, BLOCK):
+                for col in range(0, width, BLOCK):
+                    window = Window(col, row, min(BLOCK, width - col), min(BLOCK, height - row))
+                    left, bottom, right, top = window_bounds(window, grid)
+                    values = np.full((int(window.height), int(window.width)), np.nan, dtype='float32')
+                    for warped, (west, south, east, north) in sources:
+                        if left >= east or right <= west or bottom >= north or top <= south:
+                            continue
+                        incoming = warped.read(1, window=window)
+                        np.copyto(values, incoming, where=~np.isfinite(values) & np.isfinite(incoming))
+                        if np.isfinite(values).all():
+                            break
+                    output.write(values, 1, window=window)
         storage.sync_tree(stage)
         destination.replace(path)
         storage.sync_parents(path.parent)
@@ -152,6 +176,10 @@ def build_layer(items, bounds, stage, key, progress=lambda: None):
     work = stage / f'.shade-{key}.tif'
     valid = total = 0
     with rasterio.open(mosaic_path) as source:
+        west, south, east, north = bounds
+        footprint = transform_geom('EPSG:4326', source.crs, {'type': 'Polygon', 'coordinates': [[
+            [west, south], [east, south], [east, north], [west, north], [west, south],
+        ]]})
         profile = {**source.profile, 'dtype': 'uint8', 'nodata': 0, 'count': 1}
         with rasterio.open(work, 'w', **profile) as output:
             for row in range(0, source.height, BLOCK):
@@ -160,9 +188,11 @@ def build_layer(items, bounds, stage, key, progress=lambda: None):
                     values = source.read(1, window=Window(col - 1, row - 1, width + 2, height + 2),
                                          boundless=True, fill_value=float('nan'))
                     pixels = shade(values, spacing)[1:-1, 1:-1]
-                    output.write(pixels, 1, window=Window(col, row, width, height))
-                    valid += int((pixels > 0).sum())
-                    total += pixels.size
+                    core = Window(col, row, width, height)
+                    output.write(pixels, 1, window=core)
+                    inside = geometry_mask([footprint], (height, width), source.window_transform(core), invert=True)
+                    valid += int((np.isfinite(values[1:-1, 1:-1]) & inside).sum())
+                    total += int(inside.sum())
                 progress()
     resolution = float(np.mean([item['resolution'] for item in items]))
     zoom = native_zoom(resolution, (bounds[1] + bounds[3]) / 2)
@@ -189,17 +219,19 @@ def build_layer(items, bounds, stage, key, progress=lambda: None):
                         inside = ((py[:, None] >= web_bounds[1]) & (py[:, None] <= web_bounds[3])
                                   & (px[None, :] >= web_bounds[0]) & (px[None, :] <= web_bounds[2]))
                         pixels[~inside] = 0
-                        rgba = np.dstack((pixels, pixels, pixels, np.where(pixels > 0, 255, 0).astype('uint8')))
+                        gray_alpha = np.dstack((pixels, np.where(pixels > 0, 255, 0).astype('uint8')))
                         path = stage / 'hillshade' / key / str(level) / str(x) / f'{y}.png'
                         path.parent.mkdir(parents=True, exist_ok=True)
-                        Image.fromarray(rgba).save(path)
+                        Image.fromarray(gray_alpha).save(path)
                     progress()
         preview = shaded.read(1, out_shape=(64, 64), resampling=Resampling.bilinear)
-        image = Image.fromarray(np.dstack((preview, preview, preview,
+        image = Image.fromarray(np.dstack((preview,
                                            np.where(preview > 0, 255, 0).astype('uint8'))))
         image.save(stage / f'thumbnail-{key}.png')
     work.unlink()
     return {'key': key, 'resolution': resolution, 'nativeZoom': zoom, 'bounds': bounds,
-            'coverage': valid / total, 'source': ', '.join(sorted({
+            'coverage': valid / total if total else 0, 'source': ', '.join(sorted({
                 item.get('metadata', {}).get('provider', '') for item in items})),
-            'attribution': ', '.join(sorted({item.get('metadata', {}).get('license', '') for item in items}))}
+            'attribution': ', '.join(sorted({' · '.join(filter(None, (
+                item.get('metadata', {}).get('provider'), item.get('metadata', {}).get('license'),
+                item.get('metadata', {}).get('reference')))) for item in items}))}

@@ -2,6 +2,7 @@
 import gzip
 import hashlib
 import json
+import os
 import re
 from datetime import timedelta
 from shutil import rmtree
@@ -16,6 +17,7 @@ from shapely.geometry import box
 from apps.base.models import TerrainDataset, TerrainRefresh, TerrainRevision
 from apps.base.http import file_content_etag
 from apps.bosco import terrain_storage as storage
+from config.constants import TERRAIN_PIPELINE_VERSION
 
 RETENTION = timedelta(hours=24)
 
@@ -37,7 +39,7 @@ def inputs(region):
                 revisions.append(str(revision.pk))
                 rasters.extend({**r, 'dataset': dataset.pk, 'metadata': revision.metadata} for r in matching)
     description = {'geometry': map_signatures(region.pk).get(region.pk), 'bounds': bounds,
-                   'datasets': revisions, 'pipeline': 1}
+                   'datasets': revisions, 'pipeline': TERRAIN_PIPELINE_VERSION}
     signature = hashlib.sha256(json.dumps(description, sort_keys=True).encode()).hexdigest()
     return {**description, 'fingerprint': signature, 'rasters': rasters}
 
@@ -57,6 +59,8 @@ def ready(revision, map_key):
 
 
 def validate(stage, manifest):
+    from apps.bosco.terrain_rasters import tile_range
+
     with gzip.open(stage / 'print-context.json.gz', 'rt') as stream:
         context = json.load(stream)
     if context.get('type') != 'FeatureCollection' or not isinstance(context.get('features'), list):
@@ -69,6 +73,17 @@ def validate(stage, manifest):
         keys.add(key)
         if not (stage / f'thumbnail-{key}.png').is_file() or not (stage / 'hillshade' / key).is_dir():
             raise ValueError('Incomplete terrain layer')
+        for zoom in range(layer['nativeZoom'] + 1):
+            xs, ys = tile_range(layer['bounds'], zoom)
+            for x in xs:
+                path = stage / 'hillshade' / key / str(zoom) / str(x)
+                try:
+                    with os.scandir(path) as entries:
+                        actual = {entry.name for entry in entries if entry.is_file(follow_symlinks=False)}
+                except FileNotFoundError as exc:
+                    raise ValueError('Incomplete terrain tile pyramid') from exc
+                if actual != {f'{y}.png' for y in ys}:
+                    raise ValueError('Incomplete terrain tile pyramid')
     if any(path.is_symlink() for path in stage.rglob('*')):
         raise ValueError('Terrain publication contains symlinks')
 
@@ -117,7 +132,8 @@ def prune(now):
 def recover():
     """Called under the worker's exclusive process lock, never while building."""
     root = settings.TERRAIN_DIR / '.staging'
+    cutoff = (timezone.now() - RETENTION).timestamp()
     if root.is_dir():
         for path in root.iterdir():
-            if path.is_dir() and not path.is_symlink():
+            if path.is_dir() and not path.is_symlink() and path.stat().st_mtime < cutoff:
                 rmtree(path)

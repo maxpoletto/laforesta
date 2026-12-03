@@ -182,7 +182,7 @@ def elevation_grid(bounds, dem=None):
         raise MapContextError(f'Elevation download/read failed: {exc}') from exc
 
 
-def contour_features(data, transform, bounds, interval):
+def contour_features(data, transform, bounds, interval, *, simplify_tolerance=.00001):
     if not math.isfinite(interval) or interval <= 0 or 100 % interval:
         raise MapContextError('Contour interval must be a positive divisor of 100 meters')
     ny, nx = data.shape
@@ -197,7 +197,7 @@ def contour_features(data, transform, bounds, interval):
     for level in range(low, high + 1):
         elevation = level * interval
         for points in generator.lines(elevation):
-            line = LineString(points).intersection(extent).simplify(.00001)
+            line = LineString(points).intersection(extent).simplify(simplify_tolerance)
             for part in _parts(line, 'LineString'):
                 features.append(_feature(part, {'layer': 'contours', 'elevation': elevation}))
     return features
