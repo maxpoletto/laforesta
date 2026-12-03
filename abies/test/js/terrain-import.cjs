@@ -42,8 +42,11 @@ const {chromium} = require(process.env.ABIES_PLAYWRIGHT_MODULE);
     await modal.locator('form[data-path=import] [type=submit]').click();
     await modal.getByText('DTM importati.', {exact: false}).waitFor();
     await page.keyboard.press('Escape');
-    await page.goto(`${url}/bosco?c=${region}&mt=h1m`);
+    const nativeTile = page.waitForResponse(response => response.status() === 200
+      && /\/hillshade\/1m\/20\/\d+\/\d+\.png$/.test(response.url()));
+    await page.goto(`${url}/bosco?c=${region}&mt=h1m&mc=37.99996,16.00004&mz=20`);
     await page.locator('.mc-basemap-item.mc-active[title*="1 m"]').waitFor();
+    await nativeTile;
     await page.goto(`${url}/impostazioni?scheda=cartografia&c=${region}&mt=h1m`);
     await page.locator('.mc-basemap-item.mc-active[title*="1 m"]').waitFor();
     assert.deepEqual(errors, []);

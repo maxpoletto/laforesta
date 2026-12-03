@@ -61,6 +61,7 @@ const MapCommon = (function() {
             coordsElement: options.coordsElement || 'coords',
             leafletOptions: options.leafletOptions || { preferCanvas: true, zoomControl: false },
         };
+        let pendingHillshade = config.basemap.startsWith('hillshade-');
 
         const leafletMap = L.map(elementId, config.leafletOptions);
 
@@ -98,7 +99,11 @@ const MapCommon = (function() {
                 return L.layerGroup([background, relief]);
             }
             const {url, attribution, maxZoom, maxNativeZoom} = meta;
-            return L.tileLayer(url, {attribution, maxZoom, maxNativeZoom});
+            // Preserve a restored close view until the optional catalog tells
+            // us whether its requested hillshade exists.
+            const waiting = pendingHillshade && name === 'topo';
+            return L.tileLayer(url, {attribution, maxZoom: waiting ? 20 : maxZoom,
+                                    maxNativeZoom: waiting ? 17 : maxNativeZoom});
         }
 
         function setBasemap(name) {
@@ -201,6 +206,8 @@ const MapCommon = (function() {
         setupBasemapControl();
 
         function setTerrainLayers(layers, desired = activeBasemapName) {
+            const wasPending = pendingHillshade;
+            pendingHillshade = false;
             const before = terrainLayers;
             terrainLayers = layers;
             basemaps = {...BASEMAPS};
@@ -212,7 +219,7 @@ const MapCommon = (function() {
                 };
             }
             const name = basemaps[desired] ? desired : 'topo';
-            if (name !== activeBasemapName || (name.startsWith('hillshade-')
+            if (wasPending || name !== activeBasemapName || (name.startsWith('hillshade-')
                     && JSON.stringify(before) !== JSON.stringify(layers))) {
                 activeBasemapName = name;
                 leafletMap.removeLayer(currentBasemap);
@@ -243,6 +250,9 @@ const MapCommon = (function() {
                 }
             } catch {
                 // Tile sources are optional; the ordinary basemaps remain usable.
+                if (generation === terrainGeneration && pendingHillshade) {
+                    setTerrainLayers([], initialBasemap === activeBasemapName ? desired : activeBasemapName);
+                }
             } finally {
                 terrainPending = false;
                 terrainRetryAfter = Date.now() + 30000;

@@ -116,6 +116,13 @@ check(wrapper.getBasemap() === 'topo', 'unavailable hillshade falls back to Topo
 const {mapTypeName, mapTypeToken} = await import('./map-common.js');
 check(mapTypeName(mapTypeToken('hillshade-1m')) === 'hillshade-1m', 'terrain selection survives URL round trips');
 
+const restored = MapCommon.create('restored', {basemap: 'hillshade-1m'});
+check(leaflet.basemap.options.maxZoom === 20 && leaflet.basemap.options.maxNativeZoom === 17,
+      'pending hillshade preserves zoom 20 while enlarging temporary Topo tiles');
+restored.setTerrainLayers([]);
+check(leaflet.basemap.options.maxZoom === 17,
+      'a completed catalog without hillshade restores the standalone Topo limit');
+
 console.log('map-common.js');
 if (failures.length) {
   for (const failure of failures) console.error(`FAIL ${failure}`);
