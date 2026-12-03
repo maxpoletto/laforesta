@@ -62,6 +62,8 @@ def test_mirror_restores_production_runtime_into_local_checkout(transactional_db
     (local / 'db.sqlite3').write_bytes(b'')
     (local / 'digests').mkdir()
     (local / 'digests' / 'stale.json.gz').write_bytes(b'stale local digest')
+    (local / 'terrain').mkdir()
+    (local / 'terrain' / 'local-source.tif').write_bytes(b'local terrain')
     (local / 'branding').mkdir()
     (local / 'branding' / 'keep').touch()
 
@@ -76,6 +78,7 @@ DIGEST_DIR = DATA_DIR / 'digests'
 IPSO_INBOX_DIR = DATA_DIR / 'ipso-inbox'
 OBSERVATION_MEDIA_DIR = DATA_DIR / 'observation-media'
 OBSERVATION_THUMBNAIL_DIR = DATA_DIR / 'observation-thumbnails'
+TERRAIN_DIR = DATA_DIR / 'terrain'
 RUNTIME_SNAPSHOT_LOCK_PATH = DATA_DIR / '.runtime-snapshot.lock'
 ABIES_INSTANCE = 'local'
 ''')
@@ -117,6 +120,8 @@ esac
     previous, = local.glob('.pre-sync-*')
     assert (previous / 'digests' / 'stale.json.gz').exists()
     assert (previous / 'db.sqlite3').exists()
+    assert (previous / 'terrain' / 'local-source.tif').read_bytes() == b'local terrain'
+    assert not (local / 'terrain' / 'local-source.tif').exists()
     assert not list(local.glob('.sync-prod-*'))
 
 
