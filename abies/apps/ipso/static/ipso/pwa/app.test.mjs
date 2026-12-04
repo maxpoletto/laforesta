@@ -31,7 +31,7 @@ const appSource = fs.readFileSync(path.join(here, 'app.js'), 'utf8') + `\n` +
   `shouldAutoHeight, populateSpeciesOptions, validateReference, validateParcelFeatures, ` +
   `validateHistoryItem, validateHistoryDetail, formatHistoryMapRecordText, ` +
   `showScreen, wireHistory, showHistoryScreen, loadHistoryDetail, ` +
-  `restoreCachedBootResources, refreshBootResources, fetchMapOverlays, refreshMapOverlaySnapshot, wireAppUpdateButton, ` +
+  `restoreCachedBootResources, refreshBootResources, fetchMapOverlays, refreshMapOverlaySnapshot, requestPersist, wireAppUpdateButton, ` +
   `registerServiceWorker, watchServiceWorkerUpdates, activatePendingAppUpdate, ` +
   `showResumeDiscardModal, confirmResumeDiscard, hideResumeDiscardModal, ` +
   `enterDataScreen, showDataTab, showHistoryTab, renderHistoryTreesTable, exitMapScreen, refreshParcelSelect, loadBearerToken, bearerHeaders };\n`;
@@ -275,7 +275,7 @@ function makeHarness({ storedToken = 'test-token', hash = '', serviceWorker = nu
     console,
     setTimeout: () => 0,
     clearTimeout: () => {},
-    URLSearchParams,
+    URL, URLSearchParams,
     APP_VERSION: 'test',
     IPSO_BEARER_STORAGE_KEY: 'ipso.bearer_token',
     IPSO_OPERATOR_STORAGE_KEY: 'ipso.operatore',
@@ -356,7 +356,8 @@ function makeHarness({ storedToken = 'test-token', hash = '', serviceWorker = nu
     window: {
       AbiesGeoReady: Promise.resolve(),
       location: {
-        hash, pathname: '/ipso/', search: '',
+        hash, pathname: '/ipso/', search: '', origin: 'https://abies.example.org',
+        href: 'https://abies.example.org/ipso/' + hash,
         reload() { events.push('reload'); },
       },
       history: { replaceState(_state, _title, url) { events.push(['replaceState', url]); } },
@@ -369,6 +370,7 @@ function makeHarness({ storedToken = 'test-token', hash = '', serviceWorker = nu
       setItem(key, value) { localValues.set(key, value); },
     },
     document: {
+      cookie: '',
       createElement(tag) {
         const el = new MockElement(tag);
         if (tag === 'button') buttons.push(el);
@@ -749,6 +751,91 @@ for (const plan of [undefined, null, { id: 2, name: 'Empty', items: [] }]) {
   await app.enterPreSession('observations');
   check(!elements.get('btn-start').disabled && !elements.get('field-compresa').hidden,
         'other modes can still start without a harvest plan');
+}
+
+for (const rejected of [false, true]) {
+  const {context, elements} = makeHarness();
+  context.navigator.storage = {persist: async () => {
+    if (rejected) throw new TypeError('Storage unavailable');
+    return false;
+  }};
+  let failure;
+  await context.__ipsoAppTest.requestPersist().catch(error => { failure = error; });
+  check(!failure, 'refused or unavailable persistence does not reject the startup request');
+  check(!elements.get('banner-storage').classList.contains('hidden'),
+        'refused or unavailable persistence displays the storage warning');
+}
+
+{
+  const {context, elements} = makeHarness();
+  context.navigator.storage = {persist: async () => true};
+  elements.get('banner-storage').classList.remove('hidden');
+  await context.__ipsoAppTest.requestPersist();
+  check(elements.get('banner-storage').classList.contains('hidden'),
+        'granted persistence clears a previous storage warning');
+}
+
+// iOS copies cookies into a new Home Screen app, but not localStorage.
+// Once recovered, the secret must survive cookie expiry without any renewal.
+{
+  const {context, localValues} = makeHarness({storedToken: ''});
+  context.document.cookie = 'unrelated=1; ipso.install_secret=phone%2Bsecret; another=2';
+  const app = context.__ipsoAppTest;
+  eq(app.loadBearerToken(), 'phone+secret', 'installed app recovers the cookie secret');
+  eq(localValues.get('ipso.bearer_token'), 'phone+secret', 'recovered secret is saved in localStorage');
+  context.document.cookie = '';
+  eq(app.loadBearerToken(), 'phone+secret', 'cookie expiry does not lose enrollment');
+  eq(context.document.cookie, '', 'loading the saved secret does not renew the cookie');
+}
+
+{
+  const {context} = makeHarness({storedToken: 'current-secret'});
+  context.document.cookie = 'ipso.install_secret=older-secret';
+  eq(context.__ipsoAppTest.loadBearerToken(), 'current-secret', 'saved credentials precede an old install cookie');
+}
+
+for (const cookie of ['', 'ipso.install_secret_old=wrong', 'ipso.install_secret=', 'ipso.install_secret=%ZZ']) {
+  const {context} = makeHarness({storedToken: ''});
+  context.document.cookie = cookie;
+  let error;
+  try { context.__ipsoAppTest.loadBearerToken(); } catch (e) { error = e; }
+  check(error?.message === 'token missing', 'missing or malformed cookies retain the missing-token error');
+}
+
+for (const protocol of ['https:', 'http:']) {
+  const secret = 'shared; +=/%';
+  const {context, localValues, events} = makeHarness({hash: '#secret=' + encodeURIComponent(secret)});
+  context.window.location.href = protocol + '//abies.example.org/ipso/index.html';
+  eq(context.__ipsoAppTest.loadBearerToken(), secret, 'provisioning URL retains its original secret');
+  eq(localValues.get('ipso.bearer_token'), secret, 'provisioning retains the localStorage copy');
+  const cookie = context.document.cookie;
+  check(cookie.startsWith('ipso.install_secret=' + encodeURIComponent(secret) + ';'),
+        'the install cookie safely encodes delimiters and whitespace');
+  check(cookie.includes('Path=/ipso/;') && cookie.includes('SameSite=Strict')
+        && cookie.includes('Max-Age=31536000'), 'cookie has a scoped path and explicit lifetime');
+  eq(cookie.includes('; Secure'), protocol === 'https:', 'HTTPS cookies are Secure, local HTTP stays usable');
+  check(!cookie.includes('Domain='), 'cookie stays on the instance host');
+  check(events.some(event => Array.isArray(event) && event[0] === 'replaceState'
+        && !event[1].includes('secret=')), 'the provisioning fragment is cleared');
+}
+
+for (const storedToken of ['', 'existing-secret']) {
+  const {context, localValues} = makeHarness({storedToken, hash: storedToken ? '' : '#secret=new-secret'});
+  Object.defineProperty(context.document, 'cookie', {
+    get() { throw new Error('Cookies blocked'); },
+    set() { throw new Error('Cookies blocked'); },
+  });
+  const expected = storedToken || 'new-secret';
+  eq(context.__ipsoAppTest.loadBearerToken(), expected, 'blocked cookies do not break existing provisioning');
+  eq(localValues.get('ipso.bearer_token'), expected, 'blocked cookies preserve the saved secret');
+}
+
+{
+  const {context, elements} = makeHarness({storedToken: ''});
+  context.Store.listResumableSessions = async () => [{...session, status: 'pending_upload'}];
+  await context.__ipsoAppTest.boot();
+  eq(context.__ipsoAppTest.State.currentScreen, 'screen-mode', 'missing credentials retain the landing page');
+  check(!elements.get('modal-resume').classList.contains('hidden'), 'missing credentials retain local recovery');
 }
 
 // A previously provisioned device keeps using the bearer secret stored before

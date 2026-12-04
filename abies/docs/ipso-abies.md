@@ -44,6 +44,32 @@ as:
 Authorization: Bearer <secret>
 ```
 
+Opening the provisioning link also writes an installation cookie,
+`ipso.install_secret`. It is host-only, scoped to `/ipso/`, uses
+`SameSite=Strict`, and is `Secure` on HTTPS. JavaScript reads it to recover the
+bearer; the server does not accept cookies as Ipso authentication.
+
+On iPhone, open the provisioning link in the browser, wait for the landing
+page, then use **Add to Home Screen** and open the installed app promptly.
+[iOS copies cookies when creating the app](https://webkit.org/blog/14787/webkit-features-in-safari-17-2/#login-cookies),
+including from other browsers, but gives the app separate localStorage and
+IndexedDB. Ipso recovers the cookie's secret into its own localStorage. The
+same recovery code runs on Android. A provisioning fragment takes precedence
+over localStorage; the cookie is used only when both are absent.
+
+The requested cookie lifetime is one year; WebKit may cap JavaScript-created
+cookies to seven days. The cookie is written only when opening a provisioning
+link and is not renewed during normal use. After the first successful local
+save, cookie expiry does not affect enrollment or offline operation. The copy
+occurs at installation, so opening the link in the browser does not reprovision
+an existing Home Screen app. Field records remain in their original storage
+context and are not transferred by the cookie.
+
+Ipso requests persistent storage at startup when the API is
+available. Refusal or an API error displays **Memoria non protetta** without
+interrupting the app. Enrollment and permission to retain storage are separate
+concerns.
+
 Existing installed clients keep using the stored `ipso.bearer_token`. To migrate
 from the previous two-token deployment, set `ABIES_IPSO_SECRET` to the old
 `ABIES_IPSO_UPLOAD_TOKEN` value if those devices should continue working.

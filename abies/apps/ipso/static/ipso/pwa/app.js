@@ -329,11 +329,17 @@ function loadBearerToken() {
   const hashSecret = secretFromHash();
   if (hashSecret) {
     storeBearerToken(hashSecret);
+    storeInstallSecret(hashSecret);
     clearSecretHash();
     return hashSecret;
   }
   const stored = storedBearerToken();
   if (stored) return stored;
+  const installed = installSecret();
+  if (installed) {
+    storeBearerToken(installed);
+    return installed;
+  }
   throw new Error(S.ERROR_TOKEN_MISSING);
 }
 
@@ -344,6 +350,26 @@ function storedBearerToken() {
 
 function storeBearerToken(token) {
   try { localStorage.setItem(IPSO_BEARER_STORAGE_KEY, token); } catch (_) {}
+}
+
+// iOS copies cookies, but not localStorage, when creating a Home Screen app.
+// This cookie bridges installation; the recovered localStorage copy outlives it.
+function storeInstallSecret(secret) {
+  try {
+    const base = new URL('./', window.location.href);
+    document.cookie = IPSO_INSTALL_COOKIE + '=' + encodeURIComponent(secret)
+      + '; Path=' + base.pathname + '; Max-Age=' + IPSO_INSTALL_COOKIE_MAX_AGE_S
+      + '; SameSite=Strict' + (base.protocol === 'https:' ? '; Secure' : '');
+  } catch (_) { /* Cookie restrictions must not break local enrollment. */ }
+}
+
+function installSecret() {
+  try {
+    const prefix = IPSO_INSTALL_COOKIE + '=';
+    const entry = document.cookie.split(';').map(part => part.trim())
+      .find(part => part.startsWith(prefix));
+    return entry ? decodeURIComponent(entry.slice(prefix.length)) : '';
+  } catch (_) { return ''; }
 }
 
 function secretFromHash() {
@@ -629,8 +655,13 @@ async function refreshMapOverlaySnapshot() {
 
 async function requestPersist() {
   if (!navigator.storage || !navigator.storage.persist) return;
-  const granted = await navigator.storage.persist();
-  if (!granted) showBanner(S.STORAGE_WARNING);
+  try {
+    const granted = await navigator.storage.persist();
+    if (!granted) showBanner(S.STORAGE_WARNING);
+    else document.getElementById('banner-storage').classList.add('hidden');
+  } catch (_) {
+    showBanner(S.STORAGE_WARNING);
+  }
 }
 
 // Check geolocation permission state at boot; surface a banner if it
