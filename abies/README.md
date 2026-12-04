@@ -121,10 +121,13 @@ Run tests with the same interpreter used to install the development lock.
 make test PYTHON=.venv/bin/python
 ```
 
-Optional Chromium tests cover field walks, shared boundaries, map tools
-and DTM import, each at desktop and phone widths. They require Playwright and
-Chromium, enabled by setting `ABIES_PLAYWRIGHT_MODULE`.
-[Browser test instructions](docs/page-impostazioni.md#testing-the-road-workflow)
+Optional Chromium tests cover Ipso installation, field walks, shared boundaries,
+map tools and DTM import, each at desktop and phone widths. They require
+Playwright and Chromium, enabled by setting `ABIES_PLAYWRIGHT_MODULE`.
+[Browser test instructions](docs/page-impostazioni.md#testing-the-road-workflow).
+The installation checks run with `python -m pytest -q test/test_ipso_browser.py`
+using the same environment. They model iOS's cookie copy between separate browser
+contexts; Home Screen installation also needs verification on an actual iPhone.
 
 To test Microsoft Entra OAuth, also set these in `compose/.env.local`:
 ```sh
@@ -138,6 +141,9 @@ in `compose/.env.local`. After starting the server, open
 `http://127.0.0.1:8000/ipso/#secret=<local-secret>` once to provision the
 browser. Use the same hostname and port on subsequent visits, since browsers
 store the credential and offline data separately for each origin.
+On iPhone, open that link before adding Ipso to the Home Screen, then launch
+the installed app promptly. Its copy of the provisioning cookie supplies the
+secret for the app's separate localStorage.
 
 Start the development server and terrain worker together with `make run-local`.
 

@@ -237,6 +237,11 @@ Adjust names and ports as needed.
     https://abies-dev.example.org/ipso/#secret=<DEV_ABIES_IPSO_SECRET>
     ```
 
+    On iPhone, wait for Ipso's landing page before choosing **Add to Home
+    Screen**, then open the installed app promptly. iOS copies the provisioning
+    cookie into the app; Ipso saves its secret in the app's own localStorage.
+    Cookie expiry after that first launch does not require reinstallation.
+
     The fragment is stored locally by the PWA and removed from the address
     bar. Keep the same `ABIES_IPSO_SECRET` across normal upgrades so already
     enrolled devices remain authorized. Rotate the instance's

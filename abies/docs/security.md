@@ -70,6 +70,13 @@ device reference downloads and staged uploads. Production deployments must
 set `ABIES_IPSO_SECRET`. See `docs/ipso-abies.md` for the data flows,
 trust model, rate limiting, and deployment notes.
 
+The provisioning link saves the bearer in localStorage and a host-only
+installation cookie scoped to `/ipso/`, with `SameSite=Strict` and `Secure`
+on HTTPS. iOS copies this cookie into the installed Home Screen app, which
+recovers the secret into its own localStorage. Both copies are readable by
+JavaScript. Device endpoints continue to require the Authorization header and
+do not accept the cookie as authentication. [Provisioning](ipso-abies.md#provisioning-and-secret)
+
 ### Whitelist social adapter
 
 `apps.base.auth.WhitelistSocialAdapter` overrides allauth's

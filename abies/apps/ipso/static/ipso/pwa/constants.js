@@ -116,6 +116,8 @@ const SESSION = 'session';
 const RECORDS = 'records';
 const IPSO_SECRET_HASH_PARAM = 'secret';
 const IPSO_BEARER_STORAGE_KEY = 'ipso.bearer_token';
+const IPSO_INSTALL_COOKIE = 'ipso.install_secret';
+const IPSO_INSTALL_COOKIE_MAX_AGE_S = 365 * 24 * 60 * 60;
 const IPSO_OPERATOR_STORAGE_KEY = 'ipso.operatore';
 const IPSO_SPECIES_STORAGE_KEY = 'ipso.specie';
 const IPSO_BASEMAP_STORAGE_KEY = 'ipso.basemap';
@@ -235,6 +237,8 @@ if (typeof module !== 'undefined') {
     RECORDS,
     IPSO_SECRET_HASH_PARAM,
     IPSO_BEARER_STORAGE_KEY,
+    IPSO_INSTALL_COOKIE,
+    IPSO_INSTALL_COOKIE_MAX_AGE_S,
     IPSO_OPERATOR_STORAGE_KEY,
     IPSO_SPECIES_STORAGE_KEY,
     IPSO_BASEMAP_STORAGE_KEY,
