@@ -229,6 +229,11 @@ input remains available. Red is advisory: valid measurements, a selected parcel
 and fresh GPS still permit saving. Import separately enforces the selected
 destination's parcel/region scope through the excluded-row CSV workflow.
 
+The parcel/sample-area picker stays unchanged while focused, so GPS updates
+do not reset a native phone picker's scroll or pending selection. Detection and
+recording context continue to update; the closed display is synchronized when
+the operator moves to another field. Unchanged GPS readings do not rewrite it.
+
 The landing page offers `Rilevamento alberi`, `Rilevamento punti`,
 `Martellata` and `Osservazione`. For trees, the first option in
 `Rilevamento` is `Rilevamento libero`. Selecting a named survey opens
