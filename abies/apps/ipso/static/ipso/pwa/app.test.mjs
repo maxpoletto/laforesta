@@ -1824,6 +1824,75 @@ for (const change of [
   check(rejected, 'invalid chart reference metadata cannot replace the last-good offline snapshot');
 }
 
+// Native phone pickers can redraw or reset scrolling when their options,
+// selection or classes are rewritten by GPS callbacks, even to the same value.
+for (const mode of ['martellate', 'free_survey', 'samples']) {
+  const {app, context, elements} = recordingHarness();
+  app.State.session.mode = mode;
+  app.State.session.survey_id = 3;
+  app.State.session.work_package_id = 'sampling_survey:3';
+  app.State.reference.sampling = {
+    surveys: [{survey_id: 3, sample_grid_id: 7}],
+    sample_areas: [{sample_area_id: 12, sample_grid_id: 7, compresa: 'Serra', particella: '1', number: 2,
+      lat: 38, lon: 16, r_m: 12}],
+  };
+  context.parcelIdentity = parcelIdentity;
+  app.State.override = createOverride();
+  let feature = {properties: {region_id: 1, parcel_id: 100, layer: 'Serra', name: 'Serra-1'}};
+  app.State.locator = {getCommitted: () => feature};
+  app.State.lastFix = {lat: 38, lon: 16, acc: 3};
+  app.wireRecording();
+  const picker = elements.get('in-particella-rec');
+  const automatic = context.document.createElement('option');
+  picker.querySelector = () => automatic;
+  app.refreshParcelSelect();
+  eq(mode === 'samples' ? app.State.sampleAreaId : app.State.parcelName, mode === 'samples' ? 12 : '1',
+     `${mode}: the initial GPS selection is valid`);
+  const writes = [];
+  for (const [object, key] of [[picker, 'value'], [automatic, 'textContent']]) {
+    let value = object[key];
+    Object.defineProperty(object, key, {
+      get: () => value,
+      set(next) { writes.push(key); value = next; },
+    });
+  }
+  const toggle = picker.classList.toggle;
+  picker.classList.toggle = (...args) => { writes.push('class'); return toggle(...args); };
+  for (let i = 0; i < 10; i++) app.refreshParcelSelect();
+  eq(writes, [], `${mode}: unchanged GPS does not rewrite the idle picker`);
+  context.document.activeElement = picker;
+  for (const listener of picker._listeners.focus) listener();
+  const openLabel = automatic.textContent;
+  const manualValue = mode === 'samples' ? '12' : '1';
+  picker.value = manualValue; // A native picker may expose an uncommitted highlight.
+  writes.length = 0;
+  feature = {properties: {region_id: 1, parcel_id: 101, layer: 'Serra', name: 'Serra-8'}};
+  app.State.lastFix = null;
+  for (let i = 0; i < 10; i++) app.refreshParcelSelect();
+  eq(writes, [], `${mode}: GPS changes do not mutate a focused picker`);
+  eq(picker.value, manualValue, `${mode}: GPS preserves the pending selection`);
+  eq(automatic.textContent, openLabel, `${mode}: the open automatic label stays stable`);
+  check(mode === 'samples' ? app.State.sampleAreaId === null : app.State.parcelName === '8',
+        `${mode}: GPS still updates the underlying automatic selection`);
+  context.document.activeElement = null;
+  for (const listener of picker._listeners.blur) listener();
+  eq(picker.value, '__auto__', `${mode}: dismissing the picker keeps automatic mode`);
+  eq(automatic.textContent, mode === 'samples' ? context.S.REC_SAMPLE_AREA_PLACEHOLDER : '8',
+     `${mode}: blur shows the latest automatic GPS context`);
+  context.document.activeElement = picker;
+  for (const listener of picker._listeners.focus) listener();
+  picker.value = manualValue;
+  app.refreshParcelSelect();
+  for (const listener of picker._listeners.change) listener();
+  eq(app.State.override.getManual(), manualValue, `${mode}: the manual choice is committed`);
+  context.document.activeElement = null;
+  for (const listener of picker._listeners.blur) listener();
+  eq(picker.value, manualValue, `${mode}: blur preserves the manual choice`);
+  writes.length = 0;
+  app.refreshParcelSelect();
+  eq(writes, [], `${mode}: repeated refresh after blur leaves the picker unchanged`);
+}
+
 // A red parcel is advisory. Fresh GPS and valid measurements may still save.
 {
   const { app, context, elements, events } = recordingHarness();

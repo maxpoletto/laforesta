@@ -1791,25 +1791,25 @@ function populateParcelOptions(features) {
   }
 }
 
+function renderParcelPicker(value, automaticLabel, mismatch) {
+  const sel = document.getElementById('in-particella-rec');
+  // Native phone pickers can redraw or reset scrolling on any DOM write.
+  // GPS/model updates continue; blur applies their latest display state.
+  if (!sel || document.activeElement === sel) return;
+  if (sel.value !== value) sel.value = value;
+  const sentinel = sel.querySelector('option[value="' + AUTO_SENTINEL + '"]');
+  if (sentinel && sentinel.textContent !== automaticLabel) sentinel.textContent = automaticLabel;
+  if (sel.classList.contains('error') !== mismatch) sel.classList.toggle('error', mismatch);
+}
+
 function refreshParcelSelect() {
   if (isSamplesMode()) {
     refreshSampleAreaSelect();
     return;
   }
-  const sel = document.getElementById('in-particella-rec');
   const ov = State.override;
   if (!ov) return;
   const autoParcelName = currentAutoParcelName();
-  const sentinel = sel.querySelector('option[value="' + AUTO_SENTINEL + '"]');
-  if (ov.getMode() === 'manual') {
-    sel.value = ov.getManual();
-    if (sentinel) sentinel.textContent = S.REC_PARTICELLA_AUTO;
-  } else {
-    sel.value = AUTO_SENTINEL;
-    if (sentinel) {
-      sentinel.textContent = autoParcelName || S.REC_PARTICELLA_PLACEHOLDER;
-    }
-  }
   const selectedParcelName = ov.resolve(autoParcelName);
   const changed = State.parcelName !== selectedParcelName;
   State.parcelName = selectedParcelName;
@@ -1820,7 +1820,9 @@ function refreshParcelSelect() {
     const inputParcel = parcels.find(p => p.particella === selectedParcelName);
     mismatch = !session.markParcelMatches(gpsParcel, inputParcel, State.session?.harvest_item);
   }
-  sel.classList.toggle('error', mismatch);
+  const manual = ov.getMode() === 'manual';
+  renderParcelPicker(manual ? ov.getManual() : AUTO_SENTINEL,
+    manual ? S.REC_PARTICELLA_AUTO : autoParcelName || S.REC_PARTICELLA_PLACEHOLDER, mismatch);
   if (usesParcelScopedNumberDefaults() && changed &&
       State.numpad && shouldReplaceNumberDefault()) {
     prefillNumber();
@@ -1828,29 +1830,19 @@ function refreshParcelSelect() {
 }
 
 function refreshSampleAreaSelect() {
-  const sel = document.getElementById('in-particella-rec');
   const ov = State.override;
-  if (!sel || !ov) return;
+  if (!ov) return;
   const autoArea = currentAutoSampleArea();
   const selectedArea = currentSampleArea();
-  const sentinel = sel.querySelector('option[value="' + AUTO_SENTINEL + '"]');
-  if (ov.getMode() === 'manual') {
-    sel.value = ov.getManual();
-    if (sentinel) sentinel.textContent = S.REC_SAMPLE_AREA_AUTO;
-  } else {
-    sel.value = AUTO_SENTINEL;
-    if (sentinel) {
-      sentinel.textContent = autoArea
-        ? sampleAreaLabel(autoArea)
-        : S.REC_SAMPLE_AREA_PLACEHOLDER;
-    }
-  }
   const nextId = selectedArea ? selectedArea[FIELD_SAMPLE_AREA_ID] : null;
   const autoId = autoArea ? autoArea[FIELD_SAMPLE_AREA_ID] : null;
   const manualMismatch = ov.getMode() === 'manual' && nextId !== autoId;
   const changed = State.sampleAreaId !== nextId;
   State.sampleAreaId = nextId;
-  sel.classList.toggle('error', !selectedArea || manualMismatch);
+  const manual = ov.getMode() === 'manual';
+  renderParcelPicker(manual ? ov.getManual() : AUTO_SENTINEL,
+    manual ? S.REC_SAMPLE_AREA_AUTO : autoArea ? sampleAreaLabel(autoArea) : S.REC_SAMPLE_AREA_PLACEHOLDER,
+    !selectedArea || manualMismatch);
   document.getElementById('rec-where').textContent = selectedArea
     ? sampleAreaLabel(selectedArea)
     : S.REC_SAMPLE_AREA_OUT_OF_BOUNDS;
