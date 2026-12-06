@@ -567,7 +567,7 @@ def _history_rows() -> list[dict]:
     mark_items = (
         HarvestPlanItem.objects
         .filter(tree_marks__isnull=False)
-        .select_related('harvest_plan', 'region', 'parcel__region')
+        .select_related('region', 'parcel__region')
         .annotate(tree_count=Count('tree_marks'))
     )
     for item in mark_items:
@@ -601,6 +601,13 @@ def _history_mark_row(item: HarvestPlanItem, tree_count: int) -> dict:
         scope = f'{item.parcel.region.name}/{item.parcel.name}'
     else:
         scope = item.region.name
+    flags = [label for enabled, label in (
+        (item.damaged, S.IPSO_HISTORY_FLAG_DAMAGED),
+        (item.unhealthy, S.IPSO_HISTORY_FLAG_UNHEALTHY),
+        (item.psr, S.IPSO_HISTORY_FLAG_PSR),
+    ) if enabled]
+    if flags:
+        scope += f' ({", ".join(flags)})'
     year = item.year_planned
     return {
         FIELD_KIND: IPSO_HISTORY_MARK,
@@ -608,7 +615,7 @@ def _history_mark_row(item: HarvestPlanItem, tree_count: int) -> dict:
         FIELD_YEAR: year,
         FIELD_TREE_COUNT: tree_count,
         FIELD_LABEL: S.IPSO_HISTORY_MARK_LABEL.format(
-            item.harvest_plan.name, scope, year,
+            scope, year,
             _history_tree_count_label(tree_count),
         ),
         FIELD_DETAIL_URL: f'/api/ipso/history/{IPSO_HISTORY_MARK}/{item.id}/',
@@ -657,7 +664,7 @@ def _history_mark_detail(history_id: int) -> dict:
     try:
         item = (
             HarvestPlanItem.objects
-            .select_related('harvest_plan', 'region', 'parcel__region')
+            .select_related('region', 'parcel__region')
             .get(pk=history_id)
         )
     except HarvestPlanItem.DoesNotExist as exc:

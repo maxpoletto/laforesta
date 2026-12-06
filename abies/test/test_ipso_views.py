@@ -667,14 +667,51 @@ def test_reference_history_is_lightweight_sorted_and_marks_win_year_ties(
         FIELD_ID: recent_item.id,
         FIELD_YEAR: 2026,
         FIELD_TREE_COUNT: 2,
-        FIELD_LABEL: 'Martellata: Piano storico Capistrano/1 2026 (2 alberi)',
+        FIELD_LABEL: 'Martellata: Capistrano/1 2026 (2 alberi)',
         FIELD_DETAIL_URL: f'/api/ipso/history/mark/{recent_item.id}/',
     }
     assert rows[1][FIELD_LABEL] == 'Rilevamento: Inventario 2026 (1 albero)'
     assert rows[3][FIELD_LABEL] == (
-        'Martellata: Piano storico Capistrano 2024 (1 albero)'
+        'Martellata: Capistrano 2024 (1 albero)'
     )
     assert all(FIELD_TREES not in row for row in rows)
+
+
+@override_settings(IPSO_SECRET='test-token')
+@pytest.mark.parametrize('region_wide', [False, True])
+@pytest.mark.parametrize(('flags', 'suffix'), [
+    ({}, ''),
+    ({'damaged': True}, ' (catastrofate)'),
+    ({'unhealthy': True}, ' (fitosanitario)'),
+    ({'psr': True}, ' (psr)'),
+    ({'damaged': True, 'unhealthy': True}, ' (catastrofate, fitosanitario)'),
+    ({'damaged': True, 'psr': True}, ' (catastrofate, psr)'),
+    ({'unhealthy': True, 'psr': True}, ' (fitosanitario, psr)'),
+    ({'damaged': True, 'unhealthy': True, 'psr': True},
+     ' (catastrofate, fitosanitario, psr)'),
+])
+def test_history_mark_labels_show_scope_and_flags_without_plan_name(
+        db, parcels, species, region_wide, flags, suffix):
+    plan = HarvestPlan.objects.create(
+        name='Piano da omettere', year_start=2026, year_end=2026,
+    )
+    item = HarvestPlanItem.objects.create(
+        harvest_plan=plan, year_planned=2026, **flags,
+        **({'region': parcels[0].region} if region_wide else {'parcel': parcels[0]}),
+    )
+    TreeMark.objects.create(
+        harvest_plan_item=item, tree=Tree.objects.create(species=species[0]),
+        parcel=parcels[0], number=1, date=date(2026, 6, 1),
+        d_cm=30, h_m=Decimal('18'), operator='Mario',
+    )
+    client = Client(HTTP_AUTHORIZATION='Bearer test-token')
+    reference = client.get('/ipso/reference.json').json()
+    row = reference[IPSO_REF_HISTORY][0]
+    scope = 'Capistrano' if region_wide else 'Capistrano/1'
+    expected = f'Martellata: {scope}{suffix} 2026 (1 albero)'
+    assert row[FIELD_LABEL] == expected
+    detail = client.get(row[FIELD_DETAIL_URL]).json()
+    assert detail[FIELD_LABEL] == expected
 
 
 @override_settings(IPSO_SECRET='test-token')

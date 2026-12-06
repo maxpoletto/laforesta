@@ -125,7 +125,7 @@ const S = {
 
   // Visualizza dati raccolti screen
   REC_LIST: 'Elenco',
-  DATA_LIST_TAB: 'Elenco alberi',
+  DATA_LIST_TAB: 'Elenco',
   DATA_SUMMARY_TAB: 'Riassunto',
   DATA_SUMMARY_LOADING: 'Calcolo del riassunto…',
   DATA_SUMMARY_ERROR: 'Impossibile calcolare il riassunto dendrometrico.',

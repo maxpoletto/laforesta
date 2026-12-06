@@ -406,11 +406,16 @@ A mark is the existing Abies aggregate of all `TreeMark` rows linked to one
 `HarvestPlanItem`. Its year is `HarvestPlanItem.year_planned`, and its label is:
 
 ```text
-Martellata: <harvest plan> <region>/<parcel> <year> (<count> alberi)
+Martellata: <region>/<parcel> (<flags>) <year> (<count> alberi)
 ```
 
 For a region-wide plan item, where no single parcel exists, the scope is the
-region name alone. A survey includes all `TreeSample` rows below all of its
+region name alone. The plan name is omitted. Applicable flags appear as
+**catastrofate**, **fitosanitario**, **psr**, comma-separated in that order;
+the flags and their parentheses are omitted when none apply. For example:
+**Martellata: Capistrano (catastrofate) 2026 (265 alberi)** or
+**Martellata: Serra/27 2027 (510 alberi)**.
+A survey includes all `TreeSample` rows below all of its
 `Sample` rows. Its sort year is the year of its latest sample date, and its label
 is:
 
@@ -437,7 +442,7 @@ For marks, **Gruppi** adds counts and stored volume by group, including
 cached mark details refresh online to obtain group data; offline, their group
 view explicitly reports unavailable groups.
 
-The detail view has three shared tabs: **Elenco alberi**, **Mappa** and **Riassunto**, with **Mappa** selected initially. The list is read-only and
+The detail view has three shared tabs: **Elenco**, **Mappa** and **Riassunto**, with **Mappa** selected initially. The list is read-only and
 scrolls within the remaining viewport, with sticky column headers. The summary
 reuses the session charts, species palette and diameter-class settings, but
 uses the volumes stored in Abies rather than evaluating today's equations.
