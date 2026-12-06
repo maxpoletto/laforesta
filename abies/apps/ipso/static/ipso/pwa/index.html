@@ -407,6 +407,26 @@
       </div>
     </div>
 
+    <div id="modal-edit-mark" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="edit-mark-title">
+      <form id="mark-edit-form" class="modal-card mark-edit-card">
+        <h2 id="edit-mark-title"></h2>
+        <div class="edit-mark-fields">
+          <label class="field"><span id="edit-number-label" class="lbl"></span><input id="edit-number" type="number" inputmode="numeric" min="1"></label>
+          <label class="field"><span id="edit-group-label" class="lbl"></span><select id="edit-group"></select></label>
+          <label class="field edit-mark-wide"><span id="edit-species-label" class="lbl"></span><select id="edit-species" required></select></label>
+          <label class="field edit-mark-wide"><span id="edit-parcel-label" class="lbl"></span><select id="edit-parcel" required></select></label>
+          <label class="field"><span id="edit-d-label" class="lbl"></span><input id="edit-d" type="number" inputmode="numeric" min="1" max="999" required></label>
+          <label class="field"><span id="edit-h-label" class="lbl"></span><input id="edit-h" type="number" inputmode="numeric" min="1" max="99" required></label>
+        </div>
+        <p id="edit-height-notice" class="hint" hidden></p>
+        <p id="edit-mark-error" class="edit-mark-error" role="alert"></p>
+        <div class="modal-actions">
+          <button id="edit-mark-cancel" class="btn-secondary" type="button"></button>
+          <button id="edit-mark-save" class="btn-primary" type="submit"></button>
+        </div>
+      </form>
+    </div>
+
     <div id="toast" class="toast hidden"></div>
 
   </main>
@@ -444,6 +464,7 @@
   <script src="/static/vendor/chartjs/chart.umd.js"></script>
   <script src="dendrometry.js"></script>
   <script src="groups.js"></script>
+  <script src="mark-editor.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

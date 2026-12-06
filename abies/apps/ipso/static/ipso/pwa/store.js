@@ -521,6 +521,44 @@ async function addTree(db, sessionId, rec) {
   });
 }
 
+// Edits share the write transaction and numbering lock used by appends.
+async function updateTree(db, sessionId, treeId, changes) {
+  return tx(db, [STORE_SESSIONS, STORE_TREES, STORE_META], 'readwrite', async t => {
+    const sess = await req(t.objectStore(STORE_SESSIONS).get(sessionId));
+    requireOpenSession(sess, sessionId);
+    if ((sess.mode || DEFAULT_NUMBER_MODE) !== IPSO_MODE_MARTELLATE) throw new Error(S.STORE_ERROR_MARK_EDIT_ONLY);
+    const trees = t.objectStore(STORE_TREES);
+    const original = await req(trees.get(treeId));
+    if (!original) throw new Error(S.STORE_ERROR_TREE_NOT_FOUND(treeId));
+    if (original.session_id !== sessionId) throw new Error(S.STORE_ERROR_TREE_SESSION_MISMATCH);
+    if ((original.revision || 0) !== (changes.revision || 0)) throw new Error(S.STORE_ERROR_EDIT_CONFLICT);
+    const row = {...original};
+    for (const field of ['numero','specie','species_id','particella','parcel_id','region_id',
+      'gruppo','d_cm','h_m','h_measured','hypso_param_set_id']) {
+      if (Object.hasOwn(changes, field)) row[field] = changes[field];
+    }
+    if (!Number.isInteger(row.d_cm) || row.d_cm < 1 || row.d_cm > 999 ||
+        !Number.isInteger(row.h_m) || row.h_m < 1 || row.h_m > 99 ||
+        (row.numero != null && (!Number.isInteger(row.numero) || row.numero <= 0)) ||
+        !row.specie || !row.particella) throw new Error(S.EDIT_INVALID);
+    if (typeof row.gruppo !== 'string' || !/^[A-Z]?$/.test(row.gruppo)) throw new Error(S.STORE_ERROR_GROUP_INVALID);
+    const existing = await req(trees.index('by_session').getAll(sessionId));
+    if (numberExists(existing.filter(tree => tree.id !== treeId), row, sess.mode || DEFAULT_NUMBER_MODE)) {
+      throw new Error(S.TOAST_DUPLICATE_NUMBER(row.numero));
+    }
+    row.revision = (original.revision || 0) + 1;
+    await req(trees.put(row));
+    const metaKey = numberMetaKey(sess.operatore, sess.mode || DEFAULT_NUMBER_MODE);
+    if (metaKey) {
+      const meta = t.objectStore(STORE_META);
+      const prior = await req(meta.get(metaKey));
+      const next = nextNumberAfterSave(prior?.value ?? null, row.numero);
+      if (next !== prior?.value) await req(meta.put({key:metaKey, value:next}));
+    }
+    return row;
+  });
+}
+
 // Returns the persisted "next tree number" for `operator`, or null if
 // nothing was ever recorded for that (normalized) name.
 async function getNextNumberForOperator(db, operator, mode) {
@@ -666,7 +704,7 @@ const Store = {
   startSession, getSession, saveSessionDraft, listResumableSessions, listRecoverableSessions,
   setSessionStatus, setSessionPendingUpload, freezePendingPayload,
   setSessionUploadStatus,
-  addTree, addObservation, addPosition, listTrees, deleteTree, lastTree, numberExists,
+  addTree, updateTree, addObservation, addPosition, listTrees, deleteTree, lastTree, numberExists,
   getNextNumberForOperator,
   uuid,
 };

@@ -71,6 +71,7 @@ const State = {
   dataSessionId: null,
   dataTrees: [],
   dataSummary: null,
+  editingMark: null,
 };
 
 // ---------------------------------------------------------------------------
@@ -1318,7 +1319,7 @@ async function renderGroupsView(root, trees, history = false) {
     table.className = 'data-table group-table';
     const head = document.createElement('thead');
     const header = document.createElement('tr');
-    for (const [i, label] of [S.DATA_COL_GRUPPO, S.GROUP_TREE_COUNT, S.HISTORY_COL_VOLUME].entries()) {
+    for (const [i, label] of [S.DATA_COL_GRUPPO, S.GROUP_TREE_COUNT, S.GROUP_VOLUME].entries()) {
       const cell = document.createElement('th');
       cell.textContent = label;
       if (i) cell.className = 'num';
@@ -1481,6 +1482,7 @@ function wireRecording() {
     updateSaveEnabled();
   });
 
+  wireMarkEditor();
   document.getElementById('btn-save').addEventListener('click', onSave);
   for (const [id, view] of [['btn-view-data','list'], ['btn-view-summary','summary'], ['btn-view-groups','groups']]) {
     document.getElementById(id).addEventListener('click', () => enterDataScreen(view));
@@ -2658,7 +2660,7 @@ async function onDeleteTree(treeId) {
 }
 
 function sessionActionBlocked() {
-  return !State.session || State.saveInProgress || State.closingSession ||
+  return !State.session || State.saveInProgress || !!State.editingMark || State.closingSession ||
     State.photoProcessingCount > 0 || !!State.pointRecorder?.editing;
 }
 
@@ -3271,7 +3273,7 @@ function observationDataCard(row) {
 
 function renderTreesTable(trees) {
   const tbl = document.getElementById('data-trees-table');
-  tbl.className = 'data-table tree-table';
+  tbl.className = 'data-table tree-table' + (activeMode().id === IpsoModes.MARTELLATE ? ' editable-mark-table' : '');
   tbl.replaceChildren();
   if (!trees.length) {
     const tr = document.createElement('tr');
@@ -3340,6 +3342,15 @@ function renderTreesTable(trees) {
     deleteBtn.setAttribute('aria-label', S.DATA_DELETE_TREE);
     deleteBtn.appendChild(trashIcon());
     deleteBtn.addEventListener('click', () => onDeleteTree(t.id));
+    if (showGroup) {
+      const editBtn = mkBtn('', 'tree-edit-btn', () => openMarkEditor(t));
+      editBtn.title = S.EDIT_MARK;
+      editBtn.setAttribute('aria-label', S.EDIT_MARK);
+      const icon = document.createElement('img');
+      icon.src = '/static/base/img/icons/pencil.webp'; icon.alt = '';
+      editBtn.appendChild(icon);
+      deleteTd.appendChild(editBtn);
+    }
     deleteTd.appendChild(deleteBtn);
     tr.appendChild(deleteTd);
     tbody.appendChild(tr);
@@ -3348,23 +3359,10 @@ function renderTreesTable(trees) {
 }
 
 function trashIcon() {
-  const ns = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(ns, 'svg');
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('aria-hidden', 'true');
-  svg.setAttribute('focusable', 'false');
-  for (const d of [
-    'M3 6h18',
-    'M8 6V4h8v2',
-    'M19 6l-1 14H6L5 6',
-    'M10 11v6',
-    'M14 11v6',
-  ]) {
-    const path = document.createElementNS(ns, 'path');
-    path.setAttribute('d', d);
-    svg.appendChild(path);
-  }
-  return svg;
+  const icon = document.createElement('img');
+  icon.src = '/static/base/img/icons/trash.webp';
+  icon.alt = '';
+  return icon;
 }
 
 async function downloadBackup(seq) {

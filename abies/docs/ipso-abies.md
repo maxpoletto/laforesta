@@ -338,6 +338,19 @@ uploaded. Chart.js, the shared calculation
 modules and chart CSS are part of the offline shell. Only the small equation,
 palette and diameter-class metadata are added to the reference bundle.
 
+The active mark list has a **Gruppo** column after **N.** and uses Abies'
+pencil/trash assets. The pencil opens a separate draft for number, species,
+parcel, group, diameter and height. GPS coordinates, accuracy, capture time
+and record identity are retained. Parcel warnings use the saved position.
+Estimated heights follow the existing equation/provenance rules when their
+inputs change; changing only the group leaves measurements untouched.
+
+Edits commit atomically in IndexedDB, check duplicate numbers and stale local
+revisions, and advance the operator's numbering counter without rolling it
+back. Frozen uploads cannot be edited. Canceling writes nothing; a failed
+storage write keeps the editor open. Editing does not reset the unfinished
+next entry. Lists, groups, charts, maps and CSVs use the edited saved rows.
+
 ### Species catch-all choices
 
 New-tree species pulldowns

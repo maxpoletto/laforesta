@@ -508,6 +508,7 @@ function makeHarness({ storedToken = 'test-token', hash = '', serviceWorker = nu
   vm.createContext(context);
   vm.runInContext(numpadSource, context, { filename: 'numpad.js' });
   vm.runInContext(mapLayersSource, context, { filename: 'map-layers.js' });
+  vm.runInContext(fs.readFileSync(path.join(here,'mark-editor.js'),'utf8'), context, {filename:'mark-editor.js'});
   vm.runInContext(appSource, context, { filename: 'app.js' });
   return { context, events, elements, buttons, localValues };
 }
@@ -1763,6 +1764,62 @@ function recordingHarness() {
   context.session.validateTree = () => [];
   context.session.shouldBackup = () => false;
   return { ...harness, app, values };
+}
+
+// Editing uses a separate draft and retains the unfinished recording entry.
+{
+  const {app,context,elements,values}=recordingHarness();
+  context.findContainingParcel=()=>null; context.parcelIdentity=parcelIdentity;
+  context.S.EDIT_ERROR=catalog.EDIT_ERROR;
+  app.wireRecording();
+  let tree={id:1,seq:1,numero:1,gruppo:'A',specie:'Abete',species_id:10,particella:'1',parcel_id:100,region_id:1,d_cm:30,h_m:20,h_measured:1,lat:38.6,lon:16.3,acc_m:3};
+  context.Store.listTrees=async()=>[tree];
+  let writes=0;
+  context.Store.updateTree=async(_db,_sess,_id,row)=>{writes++;tree=row;return row;};
+  await app.enterDataScreen();
+  context.openMarkEditor(tree);
+  elements.get('edit-group').value='B';
+  await context.saveMarkEdit({preventDefault(){}});
+  eq(tree.gruppo,'B','pencil saves selected group');
+  eq(values,{d:'42',h:'22',numero:'7'},'editing preserves the unfinished next entry');
+  check(app.State.editingMark===null && tree.lat===38.6 && tree.lon===16.3,'successful edit closes and retains GPS');
+  context.openMarkEditor(tree);
+  context.closeMarkEditor();
+  eq(writes,1,'cancel writes nothing');
+  context.openMarkEditor(tree);
+  context.Store.updateTree=async()=>{throw Error('disk full');};
+  await context.saveMarkEdit({preventDefault(){}});
+  check(app.State.editingMark!==null && elements.get('edit-mark-error').textContent.includes('disk full'),'failed save keeps editor open');
+  context.closeMarkEditor();
+}
+
+// Estimated heights retain their provenance until a calculation input changes.
+{
+  const {app, context, elements} = recordingHarness();
+  context.findContainingParcel = () => null;
+  context.parcelIdentity = parcelIdentity;
+  app.wireRecording();
+  let lookups = 0;
+  context.ipso.lookupReference = () => { lookups++; return {hypso_param_set_id:42}; };
+  context.ipso.computeH = () => 25;
+  const tree = {id:1, numero:7, specie:'Abete', species_id:10, particella:'1',
+    parcel_id:100, region_id:1, d_cm:30, h_m:20, h_measured:0, hypso_param_set_id:9};
+  context.openMarkEditor(tree);
+  eq(lookups, 0, 'opening an editor does not reestimate the saved height');
+  eq(app.State.editingMark.height.paramSetId, 9, 'opening retains the saved equation');
+  elements.get('edit-d').value = '35';
+  context.updateMarkEditHeight();
+  eq(elements.get('edit-h').value, 25, 'changing diameter recalculates estimated height');
+  eq(app.State.editingMark.height.paramSetId, 42, 'recalculated height records the new equation');
+  context.ipso.computeH = () => null;
+  context.updateMarkEditHeight();
+  check(elements.get('edit-h').value === '' && !elements.get('edit-height-notice').hidden,
+        'missing equation requires a measured height');
+  app.State.editingMark.height = {measured:true, paramSetId:null};
+  elements.get('edit-h').value = '23';
+  context.updateMarkEditHeight();
+  eq(elements.get('edit-h').value, '23', 'measured height survives calculation-input changes');
+  context.closeMarkEditor();
 }
 
 // Field destinations open directly and return to the unfinished entry.

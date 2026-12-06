@@ -161,6 +161,7 @@ test-js:
 	node apps/ipso/static/ipso/pwa/session.test.mjs
 	node apps/ipso/static/ipso/pwa/dendrometry.test.mjs
 	node apps/ipso/static/ipso/pwa/groups.test.mjs
+	node apps/ipso/static/ipso/pwa/mark-editor.test.mjs
 	node apps/ipso/static/ipso/pwa/modes.test.mjs
 	node apps/ipso/static/ipso/pwa/csv.test.mjs
 	node apps/ipso/static/ipso/pwa/gps.test.mjs

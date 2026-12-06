@@ -176,6 +176,7 @@ ASSET_FILES = {
     'app.js',
     'dendrometry.js',
     'groups.js',
+    'mark-editor.js',
     'constants.js',
     'csv.js',
     'download.js',
@@ -209,6 +210,8 @@ ASSET_FILES = {
 }
 
 SHARED_SHELL_FILES = (
+    'base/img/icons/pencil.webp',
+    'base/img/icons/trash.webp',
     'vendor/chartjs/chart.umd.js',
     'base/css/dendrometry.css',
     'base/js/constants.js',

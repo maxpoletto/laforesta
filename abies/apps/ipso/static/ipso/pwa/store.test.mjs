@@ -691,6 +691,36 @@ for (const method of ['addTree', 'addObservation']) {
   check(!!error && db.sessions.size === 0, 'pause rejects a missing session without creating one');
 }
 
+// Mark edits retain capture identity/GPS and commit number checks atomically.
+{
+  const original={id:1,session_id:'edit',seq:9,ts:'captured',numero:7,gruppo:'A',particella:'1',parcel_id:1,region_id:1,species_id:1,specie:'Abete',d_cm:30,h_m:20,h_measured:1,lat:38.6,lon:16.3,acc_m:3};
+  const db=makeStoreDb({sessions:[{id:'edit',status:'open',mode:'martellate',operatore:'Mario',tree_count:2,last_seq:10}],trees:[original,{...original,id:2,seq:10,numero:8}]});
+  const edited=await Store.updateTree(db,'edit',1,{...original,numero:12,gruppo:'B',lat:0,lon:0,acc_m:99,seq:99,ts:'changed'});
+  check(edited.gruppo==='B' && edited.numero===12,'mark edit saves mutable fields');
+  check(edited.seq===9 && edited.ts==='captured' && edited.lat===38.6 && edited.lon===16.3 && edited.acc_m===3,'mark edit preserves capture identity and GPS');
+  check(db.sessions.get('edit').tree_count===2 && db.sessions.get('edit').last_seq===10,'mark edit does not append or change counts');
+  let rejected=false;
+  try {await Store.updateTree(db,'edit',1,{...edited,numero:8});} catch {rejected=true;}
+  check(rejected && db.trees.get(1).numero===12,'duplicate edit rolls back');
+  rejected=false;
+  try {await Store.updateTree(db,'edit',1,{...original,gruppo:'C'});} catch {rejected=true;}
+  check(rejected && db.trees.get(1).gruppo==='B','a stale editor cannot overwrite a newer change');
+  check(await Store.getNextNumberForOperator(db,'Mario','martellate')===13,'edits advance the persisted number counter');
+  db.sessions.get('edit').status='pending_upload';
+  rejected=false;
+  try {await Store.updateTree(db,'edit',1,{...edited,gruppo:'C'});} catch {rejected=true;}
+  check(rejected && db.trees.get(1).gruppo==='B','frozen uploads cannot be edited');
+}
+
+{
+  const original={id:1,session_id:'edit',seq:1,numero:1,gruppo:'A',specie:'Abete',particella:'1',d_cm:30,h_m:20};
+  const db=makeStoreDb({sessions:[{id:'edit',mode:'martellate',status:'open',operatore:'Mario'}],trees:[original]},
+    {beforeRequest(store,method){if(store==='trees' && method==='put')throw Error('disk full');}});
+  let rejected=false;
+  try {await Store.updateTree(db,'edit',1,{...original,gruppo:'B'});} catch {rejected=true;}
+  check(rejected && db.trees.get(1).gruppo==='A','failed edit transaction retains original tree');
+}
+
 if (failures.length) {
   console.error(failures.join('\n'));
   process.exit(1);
