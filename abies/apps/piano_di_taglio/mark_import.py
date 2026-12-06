@@ -39,6 +39,7 @@ class MarkImportRow:
     acc_m: int | None
     operator: str
     fingerprint: str
+    group: str = ''
     legacy_fingerprints: tuple[str, ...] = ()
 
 
@@ -47,6 +48,17 @@ class MarkImportResult:
     imported: int
     skipped_duplicates: int
     errors: list[str]
+
+
+def normalize_mark_group(value):
+    if value is None:
+        return ''
+    if not isinstance(value, str):
+        raise ValueError(S.ERR_MARK_GROUP_INVALID)
+    value = value.strip().upper()
+    if value and (len(value) != 1 or not 'A' <= value <= 'Z'):
+        raise ValueError(S.ERR_MARK_GROUP_INVALID)
+    return value
 
 
 def mark_parcel_matches_item(item: HarvestPlanItem, parcel: Parcel) -> bool:
@@ -59,11 +71,12 @@ def mark_parcel_matches_item(item: HarvestPlanItem, parcel: Parcel) -> bool:
 def csv_mark_fingerprint(
         *, source_row: int, date: date_type, parcel_id: int, species_id: int,
         number: int | None, d_cm: int, h_m: Decimal | None, h_measured: bool,
-        lat: float | None, lon: float | None, acc_m: int | None, operator: str,
+        lat: float | None, lon: float | None, acc_m: int | None, operator: str, group: str = '',
 ) -> str:
     """Fingerprint every canonical CSV field plus its stable row position."""
     raw = json.dumps({
-        'version': 2,
+        'version': 3 if group else 2,
+        **({'group': group} if group else {}),
         'source': 'csv',
         'source_row': source_row,
         'date': date.isoformat(),
@@ -79,7 +92,7 @@ def csv_mark_fingerprint(
         'acc_m': acc_m,
         'operator': operator,
     }, sort_keys=True, separators=(',', ':'))
-    return f'v2:{hashlib.sha256(raw.encode()).hexdigest()}'
+    return f"v{3 if group else 2}:{hashlib.sha256(raw.encode()).hexdigest()}"
 
 
 def legacy_csv_mark_fingerprint(
@@ -94,6 +107,7 @@ def legacy_csv_mark_fingerprint(
 def ipso_mark_fingerprint(session_id: str, record: dict) -> str:
     raw = json.dumps({
         'source': 'ipso',
+        **({'group': record['group']} if record.get('group') else {}),
         'session_id': session_id,
         'client_record_id': record.get('client_record_id'),
         'date': record.get('date'),
@@ -126,7 +140,7 @@ def import_mark_rows(item: HarvestPlanItem, rows: list[MarkImportRow]) -> MarkIm
             tree = Tree.objects.create(species=row.species)
             TreeMark.objects.create(
                 harvest_plan_item=item, tree=tree, parcel=row.parcel,
-                number=row.number,
+                number=row.number, group=row.group,
                 date=row.date, d_cm=row.d_cm, h_m=row.h_m,
                 h_measured=row.h_measured,
                 volume_m3=volume_m3, mass_q=mass_q,
@@ -209,7 +223,7 @@ def render_mark_csv(item, *, row_ids=None):
     marks_buf, marks_w = csv_io.csv_buffer(delimiter)
     marks_w.writerow([
         S.CSV_COL_DATA, S.CSV_COL_REGION, S.CSV_COL_PARCEL,
-        S.CSV_COL_DAMAGED, S.CSV_COL_NUMBER, S.CSV_COL_SPECIES,
+        S.CSV_COL_DAMAGED, S.CSV_COL_NUMBER, S.COL_GROUP, S.CSV_COL_SPECIES,
         S.CSV_COL_D_CM, S.CSV_COL_H_M, S.CSV_COL_H_MEASURED,
         S.CSV_COL_LAT, S.CSV_COL_LON, S.CSV_COL_ACC_M, S.CSV_COL_OPERATOR,
     ])
@@ -229,7 +243,7 @@ def render_mark_csv(item, *, row_ids=None):
             parcel.region.name,
             parcel.name,
             '1' if item.damaged else '0',
-            tm.number,
+            tm.number, tm.group,
             tm.tree.species.common_name,
             tm.d_cm,
             csv_io.format_decimal(tm.h_m, decimal_sep),

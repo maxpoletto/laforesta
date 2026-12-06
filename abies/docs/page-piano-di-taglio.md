@@ -317,7 +317,10 @@ The modal displays:
    parcel stored on each individual mark. It is hidden for parcel-scoped items
    because every row necessarily has the item's parcel.
 
-   `Numero` is stored on `tree_mark.number`.
+   `Numero` is stored on `tree_mark.number`. Optional operational groups
+   (`tree_mark.group`, blank or A–Z) survive CSV and Ipso import/export. Old
+   files without `Gruppo` remain accepted; populated groups participate in
+   import fingerprints, while blank groups retain legacy deduplication.
 
    The standard **Filtra** input is the scope control for the whole marks
    display, as on Prelievi: after its 500 ms debounce, the same displayed-cell

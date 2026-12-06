@@ -64,7 +64,7 @@ from apps.piano_di_taglio import csv_plan
 from apps.piano_di_taglio.mark_import import (
     render_mark_csv,
     MARK_CSV_SPECIES_HEADERS, MarkImportRow,
-    csv_mark_fingerprint, import_mark_rows,
+    csv_mark_fingerprint, import_mark_rows, normalize_mark_group,
     legacy_csv_mark_fingerprint, mark_parcel_matches_item,
     mark_volume_and_mass,
     next_mark_number as _next_mark_number,
@@ -1253,6 +1253,7 @@ def mark_csv_import_view(request):
     }, optional={
         'damaged': [S.CSV_COL_DAMAGED],
         'number': [S.CSV_COL_NUMBER],
+        'group': [S.COL_GROUP],
         'h_measured': [S.CSV_COL_H_MEASURED],
         'acc_m': [S.CSV_COL_ACC_M],
         'operator': [S.CSV_COL_OPERATOR],
@@ -1279,6 +1280,11 @@ def mark_csv_import_view(request):
         acc_m = cells.integer('acc_m', required=False, minimum=0)
         h_measured = cells.boolean('h_measured')
         number = cells.integer('number', required=False, positive=True)
+        try:
+            group = normalize_mark_group(cells.raw('group'))
+        except ValueError as error:
+            errors.append(str(error))
+            continue
         if not cells.validate(errors):
             continue
         region_name = cells.raw('region_name')
@@ -1302,19 +1308,19 @@ def mark_csv_import_view(request):
 
         parsed.append(MarkImportRow(
             date=date, parcel=parcel, species=species,
-            number=number, d_cm=d_cm, h_m=h_m, h_measured=h_measured,
+            number=number, group=group, d_cm=d_cm, h_m=h_m, h_measured=h_measured,
             lat=lat, lon=lon, acc_m=acc_m, operator=operator,
             fingerprint=csv_mark_fingerprint(
                 source_row=i, date=date, parcel_id=parcel.id,
                 species_id=species.id, number=number, d_cm=d_cm, h_m=h_m,
                 h_measured=h_measured, lat=lat, lon=lon, acc_m=acc_m,
-                operator=operator,
+                operator=operator, group=group,
             ),
             legacy_fingerprints=(
                 (legacy_csv_mark_fingerprint(
                     date=date, species_name=species_name, d_cm=d_cm, h_m=h_m,
                     lat=lat, lon=lon, operator=operator,
-                ),) if h_m is not None else ()
+                ),) if h_m is not None and not group else ()
             ),
         ))
 

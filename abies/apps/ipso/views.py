@@ -79,7 +79,7 @@ from apps.ipso.importers import (
 )
 from apps.ipso.models import IpsoUpload, IpsoUploadMode, IpsoUploadPage, IpsoUploadState, IpsoUploadTargetType
 from apps.piano_di_taglio.mark_import import (
-    MarkImportRow, import_mark_rows, ipso_mark_fingerprint,
+    MarkImportRow, import_mark_rows, ipso_mark_fingerprint, normalize_mark_group,
     mark_number_duplicate_errors, mark_parcel_matches_item,
 )
 from config import strings as S
@@ -1830,6 +1830,7 @@ def _martellate_import_rows(
             lon=record.get(FIELD_LON),
             acc_m=record.get(FIELD_ACC_M),
             operator=operator,
+            group=record.get(FIELD_GROUP, ''),
             fingerprint=ipso_mark_fingerprint(upload.session_id, record),
         ))
     return rows, errors.messages
@@ -2370,6 +2371,12 @@ def _normalize_record(mode: str, index: int, row: object) -> dict:
         FIELD_ACC_M: _opt_int(row, FIELD_ACC_M),
     }
     if mode == IPSO_MODE_MARTELLATE:
+        # Omitted legacy fields stay omitted so staged checksums remain stable.
+        if FIELD_GROUP in row:
+            try:
+                normalized[FIELD_GROUP] = normalize_mark_group(row[FIELD_GROUP])
+            except ValueError as error:
+                raise UploadValidationError(str(error)) from error
         normalized[FIELD_OPERATOR] = _opt_str(row, FIELD_OPERATOR)
     if mode == IPSO_MODE_SAMPLES:
         pressler_coeff = _opt_decimal(row, FIELD_PRESSLER_COEFF) or PRESSLER_DEFAULT
