@@ -753,13 +753,13 @@ export const SATELLITE_REMOVE_CONFIRM = 'Eliminare le credenziali Copernicus sal
 export const TERRAIN_REFRESH_NO_PARCELS = 'La compresa deve avere almeno una particella con confini pubblicati.';
 export const TERRAIN_AREA_EMPTY = 'Nessuna geometria pubblicata: perimetro non disponibile.';
 export const BASEMAP_HILLSHADE = (key, source) => `Rilievo ombreggiato (${key.replace('m', ' m')}) · ${source}`;
-export const BASEMAP_RESOLUTION = key => `${key.replace('m', '')}×${key.replace('m', '')}`;
-export const TERRAIN_IMPORT_PROGRESS = percent => `Caricamento: ${percent}%`;
+export const BASEMAP_RESOLUTION = key => `LiDAR ${key.replace('m', '')}x${key.replace('m', '')}`;
+export const TERRAIN_IMPORT_PROGRESS = percent => `Caricamento in corso… ${percent}%`;
 export const TERRAIN_IMPORT_STATES = {
-  uploading: 'Caricamento dei file da completare.', inspect: 'Verifica in attesa.',
-  inspecting: 'Verifica dei file in elaborazione.', review: 'Controlla la copertura e conferma l’importazione.',
-  accept: 'Importazione in attesa.', accepting: 'Importazione in elaborazione.',
-  accepted: 'DTM importati. Gli strati geografici saranno aggiornati dal servizio di elaborazione.',
+  inspect: 'Verifica in corso…', inspecting: 'Verifica in corso…',
+  review: 'Per favore controlla la copertura e conferma l’importazione.',
+  accept: 'Importazione in corso…', accepting: 'Importazione in corso…',
+  accepted: 'DTM importati. Gli strati verranno elaborati in background.',
 };
 export const TERRAIN_RASTER_DETAILS = (resolution, crs, coverage, regions, duplicate, overlaps) =>
   `${resolution} m · ${crs} · Celle valide: ${coverage}% · ${regions || 'Nessuna compresa'}${duplicate ? ' · File già presente' : ''}${overlaps ? ` · Sovrapposizioni: ${overlaps}` : ''}`;

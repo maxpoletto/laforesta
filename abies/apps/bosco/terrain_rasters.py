@@ -13,7 +13,7 @@ from rasterio.shutil import copy as copy_raster
 from rasterio.transform import from_bounds, xy
 from rasterio.vrt import WarpedVRT
 from rasterio.warp import transform, transform_bounds, transform_geom
-from rasterio.windows import Window, bounds as window_bounds
+from rasterio.windows import Window, bounds as window_bounds, get_data_window, union
 
 from apps.base.geodesy import distance_m
 from apps.bosco import terrain_storage as storage
@@ -171,6 +171,18 @@ def tile_range(bounds, zoom):
             range(max(0, int((WEB_HALF - north) // unit)), min(2 ** zoom, math.ceil((WEB_HALF - south) / unit))))
 
 
+def write_thumbnail(source, destination):
+    extent = None
+    for _, window in source.block_windows(1):
+        valid = get_data_window(source.read(1, window=window, masked=True))
+        if valid.width and valid.height:
+            valid = Window(window.col_off + valid.col_off, window.row_off + valid.row_off,
+                           valid.width, valid.height)
+            extent = union(extent, valid) if extent is not None else valid
+    preview = source.read(1, window=extent, out_shape=(64, 64), resampling=Resampling.average)
+    Image.fromarray(np.dstack((preview, np.where(preview > 0, 255, 0).astype('uint8')))).save(destination)
+
+
 def build_layer(items, bounds, stage, key, progress=lambda: None):
     mosaic_path, spacing = mosaic(items, bounds)
     work = stage / f'.shade-{key}.tif'
@@ -224,14 +236,11 @@ def build_layer(items, bounds, stage, key, progress=lambda: None):
                         path.parent.mkdir(parents=True, exist_ok=True)
                         Image.fromarray(gray_alpha).save(path)
                     progress()
-        preview = shaded.read(1, out_shape=(64, 64), resampling=Resampling.bilinear)
-        image = Image.fromarray(np.dstack((preview,
-                                           np.where(preview > 0, 255, 0).astype('uint8'))))
-        image.save(stage / f'thumbnail-{key}.png')
+        write_thumbnail(shaded, stage / f'thumbnail-{key}.png')
     work.unlink()
     return {'key': key, 'resolution': resolution, 'nativeZoom': zoom, 'bounds': bounds,
             'coverage': valid / total if total else 0, 'source': ', '.join(sorted({
                 item.get('metadata', {}).get('provider', '') for item in items})),
             'attribution': ', '.join(sorted({' · '.join(filter(None, (
-                item.get('metadata', {}).get('provider'), item.get('metadata', {}).get('license'),
+                item.get('metadata', {}).get('provider'),
                 item.get('metadata', {}).get('reference')))) for item in items}))}

@@ -137,16 +137,27 @@ a configurable margin in meters (500 m by default). Drawings do not enlarge
 the rectangle. Empty comprese have no exportable rectangle. Exporting does
 not send the forest coordinates to the linked MASE portal.
 
-**Importa DTM LiDAR** accepts multiple GeoTIFFs or ZIP archives. Uploads and
-inspection continue through the terrain worker. The review shows resolution,
-CRS, valid-cell coverage, affected comprese, duplicate files and overlaps,
-with a map of the raster footprints. An explicit EPSG code corrects missing
-georeferencing. **Verifica** repeats inspection without uploading completed
-files again. Source, license and an optional survey date accompany acceptance.
-Overlapping sources require choosing the existing or incoming data. Accepted
-files refresh the affected terrain layers independently of Sentinel imagery.
-If accepted sources change while confirmation is queued, **Verifica** presents
-the updated overlaps before another confirmation is allowed.
+**Importa DTM LiDAR** accepts multiple GeoTIFFs or ZIP archives. The first
+dialog contains file selection, a name, optional EPSG and source fields, and
+an optional survey date. An explicit EPSG code corrects missing georeferencing.
+**Annulla** closes the dialog; **Verifica** opens a separate review dialog.
+
+The review reports upload progress, then inspection by the terrain worker.
+An error appears in red with a single **Chiudi** button. Otherwise, the user
+checks resolution, CRS, valid-cell coverage, affected comprese, duplicates
+and overlaps, alongside a map of the raster footprints. The preview keeps
+its position during review. Overlapping sources require
+choosing the existing or incoming data. **Annulla** closes the review;
+**Importa** immediately opens a third dialog showing import progress and a
+**Chiudi** button. The same dialog then reports completion or an error.
+Closing a dialog does not cancel work already queued to the worker.
+
+Accepted files refresh the affected terrain layers in the background,
+independently of Sentinel imagery. Source attribution and the optional survey
+date are retained with the dataset. Opening the import dialog starts with an
+empty file selection and metadata fields, including after a failed or cancelled
+attempt. Another attempt requires selecting the files again. If accepted
+sources change during review, another verification is required before confirmation.
 
 **Aggiorna strati** at the bottom of the sidebar lets writers and
 admins queue a refresh of the selected compresa. The compresa needs published

@@ -68,7 +68,6 @@ def build(region, captured, groups, progress=lambda: None):
         vectors.extend(contours(finest, bounds, progress=progress))
         providers = sorted({item.get('metadata', {}).get('provider', '') for item in finest})
         attribution = sorted({' · '.join(filter(None, (item.get('metadata', {}).get('provider'),
-                                                        item.get('metadata', {}).get('license'),
                                                         item.get('metadata', {}).get('reference')))) for item in finest})
         dem_source = ', '.join(providers)
     else:

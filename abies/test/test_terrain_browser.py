@@ -58,7 +58,8 @@ def test_terrain_upload_in_browser(live_server, client, writer_user, parcels, se
                                 capture_output=True, text=True, timeout=100)
         assert result.returncode == 0, result.stdout + result.stderr
         assert not errors
-        assert TerrainImport.objects.get().state == 'accepted'
+        assert TerrainImport.objects.filter(state='accepted').count() == 1
+        assert TerrainImport.objects.get(state='review', files__0__name='broken.tif').result['errors'][0]['filename'] == 'broken.tif'
         assert TerrainRefresh.objects.get().terrain_revision_id
     finally:
         stopped.set()

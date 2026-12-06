@@ -36,3 +36,17 @@ def test_metric_contour_simplification_keeps_its_error_bound():
     assert sum(len(f['geometry']['coordinates']) for f in reduced) < sum(len(f['geometry']['coordinates']) for f in raw)
     assert unary_union([shape(f['geometry']) for f in raw]).hausdorff_distance(
         unary_union([shape(f['geometry']) for f in reduced])) <= .5
+
+
+def test_print_context_retains_source_attribution_without_license_metadata(parcels, monkeypatch):
+    from shapely.geometry import box, mapping
+    from apps.base.models import MapFeature
+
+    item = source(np.tile(np.arange(32) * 5, (32, 1)), from_origin(650000, 4250000, 1, 1), 'EPSG:32633')
+    item['metadata'] = {'provider': 'MASE', 'reference': 'https://example.test/dtm', 'license': 'obsolete'}
+    parcel = parcels[0]
+    MapFeature.objects.create(parcel=parcel, geometry=mapping(box(*item['bounds'])))
+    monkeypatch.setattr(terrain_context.map_context, 'fetch_osm', lambda *args: {'elements': []})
+    context = terrain_context.build(parcel.region, {'bounds': item['bounds']}, {'1m': [item]})
+    assert context['build']['dem_source'] == 'MASE'
+    assert context['build']['dem_attribution'] == 'MASE · https://example.test/dtm'

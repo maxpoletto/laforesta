@@ -74,7 +74,7 @@ the terminal command is interrupted.
 [Process recovery](reliability.md)
 
 The web request writes a queue entry to SQLite immediately and returns the
-queued status. The worker polls SQLite every 30 seconds while idle. It also
+queued status. The worker polls SQLite every 2 seconds while idle. It also
 runs the hourly map-change check and the overnight seasonal check from the
 same loop. It handles one refresh at a time. During a long backfill it checks
 for due work between acquisition dates. A request made while it is busy

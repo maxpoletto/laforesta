@@ -11,7 +11,7 @@ from apps.bosco import hillshade, terrain_context, terrain_products as products,
 from apps.bosco import terrain_storage as storage
 
 
-INGV_METADATA = {'provider': 'INGV TINITALY 1.1', 'license': 'CC BY 4.0',
+INGV_METADATA = {'provider': 'INGV TINITALY 1.1',
                  'reference': 'https://doi.org/10.13127/tinitaly/1.1', 'priority': 0}
 
 

@@ -44,11 +44,12 @@ def test_chunk_retries_validate_bytes_and_uploads_are_private(client, writer_use
     assert client.put(url, raw, content_type='application/octet-stream').status_code == 403
 
 
-def test_worker_inspects_zip_and_deduplicates_geometry(client, writer_user):
+@pytest.mark.parametrize('suffix', ['.tif', '.TIFF'])
+def test_worker_inspects_zip_and_deduplicates_geometry(client, writer_user, suffix):
     raw = BytesIO()
     with ZipFile(raw, 'w') as archive:
-        archive.writestr('folder/model.tif', dtm_bytes())
         archive.writestr('folder/metadata.xml', '<metadata><title>DTM</title></metadata>')
+        archive.writestr('folder/model' + suffix, dtm_bytes())
     key, _ = upload(client, writer_user, raw.getvalue(), 'DTM.zip')
     assert client.post(f'{API}{key}/inspect/', {}, content_type='application/json').status_code == 202
     assert imports.process_pending()
@@ -57,6 +58,55 @@ def test_worker_inspects_zip_and_deduplicates_geometry(client, writer_user):
     assert len(state['result']['rasters']) == 1
     assert state['result']['rasters'][0]['crs'] == 'EPSG:4326'
     assert state['result']['metadata_files']
+
+
+@pytest.mark.parametrize('entries', [
+    [],
+    [('readme.txt', b'Not terrain'), ('metadata.xml', b'<metadata/>')],
+    [('folder.tif/', b''), ('nested/metadata.xml', b'<metadata/>')],
+    [('readme.txt', b'Not terrain'), ('application.php', b'Not a raster')],
+    [('metadata.xml', b'<metadata/>'), ('../model.tif', b'Not safe')],
+])
+def test_invalid_zip_is_rejected_before_opening_any_member(client, writer_user, monkeypatch, entries):
+    raw = BytesIO()
+    with ZipFile(raw, 'w') as archive:
+        for name, content in entries:
+            archive.writestr(name, content)
+    key, _ = upload(client, writer_user, raw.getvalue(), 'invalid.zip')
+    client.post(f'{API}{key}/inspect/', {}, content_type='application/json')
+
+    def unexpected(*args, **kwargs):
+        pytest.fail('ZIP members must not be decompressed before validating the file listing')
+
+    monkeypatch.setattr(ZipFile, 'open', unexpected)
+    assert imports.process_pending()
+    assert TerrainImport.objects.get(pk=key).state == 'failed'
+    assert not list((imports.directory(key) / 'inspection').iterdir())
+
+
+def test_idle_worker_processes_new_import_within_two_seconds(client, writer_user, monkeypatch):
+    from django.core.management import call_command
+    from apps.bosco.management.commands import run_terrain_worker as worker
+
+    key, _ = upload(client, writer_user, b'Not a ZIP', 'invalid.zip')
+    waits = []
+
+    class StopWorker(Exception):
+        pass
+
+    def idle(seconds):
+        if waits:
+            raise StopWorker
+        waits.append(seconds)
+        assert client.post(f'{API}{key}/inspect/', {}, content_type='application/json').status_code == 202
+
+    monkeypatch.setattr(worker.time, 'sleep', idle)
+    monkeypatch.setattr(worker.terrain_queue, 'schedule', lambda now: None)
+    monkeypatch.setattr(worker.satellite_refresh, 'prune', lambda now: None)
+    with pytest.raises(StopWorker):
+        call_command('run_terrain_worker')
+    assert TerrainImport.objects.get(pk=key).state == 'failed'
+    assert sum(waits) <= 2, 'An idle worker must pick up the queued inspection promptly'
 
 
 @pytest.mark.parametrize('name', ['../outside.tif', '/absolute.tif', 'a\\outside.tif'])
@@ -106,7 +156,7 @@ def test_acceptance_reuses_sources_and_queues_only_intersecting_forests(client, 
         key, _ = upload(client, writer_user, dtm_bytes())
         client.post(f'{API}{key}/inspect/', {}, content_type='application/json')
         imports.process_pending()
-        response = client.post(f'{API}{key}/accept/', {'name': name, 'provider': 'MASE', 'license': 'CC BY 4.0'},
+        response = client.post(f'{API}{key}/accept/', {'name': name, 'provider': 'MASE'},
                                content_type='application/json')
         assert response.status_code == 202
         imports.process_pending()
@@ -118,6 +168,31 @@ def test_acceptance_reuses_sources_and_queues_only_intersecting_forests(client, 
     assert TerrainDataset.objects.count() == 2
     job = TerrainRefresh.objects.get()
     assert job.region_id == parcels[0].region_id and job.terrain_only
+
+
+def test_review_retains_form_metadata_for_resuming_without_a_license_field(client, writer_user):
+    from apps.base.models import TerrainDataset
+
+    key, _ = upload(client, writer_user, dtm_bytes())
+    metadata = {'name': 'My DTM', 'provider': 'MASE', 'acquired': '2026-12-01', 'epsg': '4326'}
+    assert client.post(f'{API}{key}/inspect/', metadata, content_type='application/json').status_code == 202
+    imports.process_pending()
+    resumed = client.get(API).json()
+    assert resumed['options'] == {'name': 'My DTM', 'provider': 'MASE', 'acquired': '2026-12-01', 'crs': 'EPSG:4326'}
+    assert client.post(f'{API}{key}/accept/', {'license': 'obsolete field'},
+                       content_type='application/json').status_code == 202
+    imports.process_pending()
+    accepted = TerrainDataset.objects.get().current_revision.metadata
+    assert accepted['provider'] == 'MASE'
+    assert accepted['acquired'] == '2026-12-01'
+    assert 'license' not in accepted
+
+
+@pytest.mark.parametrize('field', ['name', 'provider', 'acquired'])
+def test_inspection_rejects_invalid_form_metadata(client, writer_user, field):
+    key, _ = upload(client, writer_user, dtm_bytes())
+    assert client.post(f'{API}{key}/inspect/', {field: ['invalid']},
+                       content_type='application/json').status_code == 400
 
 
 def test_overlapping_sources_require_an_explicit_choice(client, writer_user, parcels):

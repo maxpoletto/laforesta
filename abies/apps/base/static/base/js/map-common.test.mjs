@@ -73,6 +73,9 @@ global.L = {
 };
 
 const { default: MapCommon } = await import('./map-common.js');
+const S = await import('./strings.js');
+check(S.BASEMAP_RESOLUTION('1m') === 'LiDAR 1x1', 'one-metre badge names LiDAR');
+check(S.BASEMAP_RESOLUTION('10m') === 'LiDAR 10x10', 'ten-metre badge names LiDAR');
 const wrapper = MapCommon.create('map', { basemap: 'satellite' });
 check(leaflet.basemap.options.maxZoom === 20 && leaflet.basemap.options.maxNativeZoom === 19,
       'satellite zoom 20 enlarges level-19 imagery');

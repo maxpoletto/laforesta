@@ -358,40 +358,56 @@ S (string constants) provided by the shell's render context.
     <form class="modal-tab-body" data-path="import">
       <div class="form-group">
         <label for="terrain-files">File GeoTIFF o ZIP con DTM LiDAR</label>
-        <input id="terrain-files" type="file" name="files" accept=".tif,.tiff,.zip" multiple>
+        <input id="terrain-files" type="file" name="files" accept=".tif,.tiff,.zip" multiple required>
       </div>
-      <p>Seleziona modelli del terreno con quote in metri. Abies non supporta modelli delle chiome.</p>
+      <p>Seleziona modelli di terreno digitali (DTM) con quote in metri.</p>
+      <div class="form-group"><label for="terrain-name">{{ S.LABEL_NAME }}</label>
+        <input id="terrain-name" name="name" type="text" maxlength="200" required>
+      </div>
       <div class="form-row">
-        <div class="form-group"><label for="terrain-name">{{ S.LABEL_NAME }}</label>
-          <input id="terrain-name" name="name" type="text" maxlength="200" required></div>
-        <div class="form-group narrow"><label for="terrain-epsg">Codice EPSG per tutti i raster (facoltativo)</label>
+        <div class="form-group"><label for="terrain-epsg">Codice EPSG (facoltativo)</label>
           <input id="terrain-epsg" name="epsg" type="text" inputmode="numeric" pattern="[0-9]{1,6}"></div>
-      </div>
-      <div class="form-row">
-        <div class="form-group"><label for="terrain-provider">Fonte</label>
+        <div class="form-group"><label for="terrain-provider">Fonte dati (facoltativo)</label>
           <input id="terrain-provider" name="provider" type="text" maxlength="200"></div>
-        <div class="form-group"><label for="terrain-license">Licenza</label>
-          <input id="terrain-license" name="license" type="text" maxlength="200"></div>
       </div>
       <div class="form-group narrow"><label for="terrain-acquired">Data del rilievo (se nota)</label>
         <input id="terrain-acquired" name="acquired" type="date"></div>
-      <div data-role="import-status" role="status" aria-live="polite"></div>
-      <div data-role="import-results"></div>
-      <div class="terrain-preview" data-role="coverage-preview" hidden></div>
-      <div class="form-group" data-role="overlap-choice" hidden>
-        <label for="terrain-preference">Nelle aree sovrapposte usa</label>
-        <select id="terrain-preference" name="preference">
-          <option value="">Seleziona…</option>
-          <option value="existing">I dati già presenti</option>
-          <option value="new">I dati di questa importazione</option>
-        </select>
-      </div>
       <div class="form-actions">
-        <button type="button" class="btn" data-action="cancel">{{ S.DISMISS }}</button>
-        <button type="button" class="btn" data-role="inspect">Verifica</button>
-        <button type="submit" class="btn btn-import" disabled>{{ S.IMPORT_LABEL }}</button>
+        <button type="button" class="btn" data-action="cancel">{{ S.CANCEL }}</button>
+        <button type="submit" class="btn btn-save" data-role="inspect">Verifica</button>
       </div>
     </form>
+    </div>
+  </div>
+</template>
+
+<template id="tmpl-terrain-import-review">
+  <form class="form-card terrain-import-review">
+    <h2 tabindex="-1">Importa DTM LiDAR</h2>
+    <p data-role="import-status" role="status" aria-live="polite"></p>
+    <div data-role="import-results"></div>
+    <div class="terrain-preview" data-role="coverage-preview" hidden></div>
+    <div class="form-group" data-role="overlap-choice" hidden>
+      <label for="terrain-preference">Nelle aree sovrapposte usa</label>
+      <select id="terrain-preference" name="preference">
+        <option value="">Seleziona…</option>
+        <option value="existing">I dati già presenti</option>
+        <option value="new">I dati di questa importazione</option>
+      </select>
+    </div>
+    <div class="form-actions">
+      <button type="button" class="btn" data-action="cancel">{{ S.CANCEL }}</button>
+      <button type="submit" class="btn btn-import" hidden>{{ S.IMPORT_LABEL }}</button>
+    </div>
+  </form>
+</template>
+
+<template id="tmpl-terrain-import-result">
+  <div class="form-card terrain-import-result">
+    <h2>Importa DTM LiDAR</h2>
+    <p data-role="import-status" role="status" aria-live="polite"></p>
+    <div class="form-actions">
+      <button type="button" class="btn" data-action="cancel">{{ S.DISMISS }}</button>
     </div>
   </div>
 </template>

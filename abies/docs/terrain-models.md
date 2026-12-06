@@ -5,8 +5,8 @@
 `ABIES_TERRAIN_DIR` selects the shared terrain directory, normally
 `data/terrain`. Original accepted GeoTIFFs are immutable checksum-addressed
 files in `sources/`. Immutable `datasets/<revision UUID>/manifest.json`
-files describe their interpretation and provider metadata; SQLite records
-the corresponding dataset revisions and current references.
+files describe their interpretation, source attribution and optional survey
+date; SQLite records the corresponding dataset revisions and current references.
 
 A regional publication lives in
 `regions/<compresa map UUID>/revisions/<terrain revision UUID>/`. It contains
@@ -26,6 +26,12 @@ metadata. They omit upload staging and derived caches/products. The worker
 rebuilds missing numerical caches, tiles and print context after restore.
 Source acceptance and snapshot capture share the runtime filesystem lock.
 [Backup verification](backups.md)
+
+ZIP inspection validates the complete archive listing before decompressing
+any member. Each archive must contain at least one `.tif` or `.tiff` file;
+directory names do not count. Unsafe paths, unsupported entries and declared
+size limits are checked before extraction. Raster contents are then checked
+for usable elevations and georeferencing.
 
 ### Local reset for import testing
 
@@ -101,9 +107,11 @@ enters the terrain retry schedule.
 
 Bosco and Cartografia share the map's basemap selector. Alongside OSM, Topo
 and Satellite, it offers one hillshade choice per available resolution.
-Locally generated thumbnails carry resolution badges such as **10×10** or
-**1×1**. Tooltips identify the unit and source. No ready terrain layers means
-only the three ordinary basemaps appear.
+Locally generated thumbnails carry resolution badges such as **LiDAR 10x10**
+or **LiDAR 1x1**. Each thumbnail frames the available shaded cells rather than
+the surrounding NoData area, so partial coverage remains visible. Tooltips
+identify the unit and source. No ready terrain layers means only the three
+ordinary basemaps appear.
 
 Each hillshade choice combines Topo with terrain tiles over the prepared
 rectangle, including its 500 m margin. NoData gaps and areas outside that

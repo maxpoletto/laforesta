@@ -396,4 +396,4 @@ def parse_bool(value) -> bool | None:
 FIELD_SELECTED_PLAN = 'selected_plan'
 FIELD_CALENDAR = 'calendar'
 FIELD_YEARS = 'years'
-TERRAIN_PIPELINE_VERSION = 2
+TERRAIN_PIPELINE_VERSION = 3

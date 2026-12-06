@@ -17,9 +17,12 @@ from apps.base.responses import parse_json_body, validation_error
 from apps.bosco import terrain_imports as uploads
 from config import strings as S
 
+METADATA_FIELDS = ('name', 'provider', 'acquired')
+
 
 def status(upload):
-    return {'id': str(upload.pk), 'state': upload.state, 'files': upload.files, 'result': upload.result}
+    return {'id': str(upload.pk), 'state': upload.state, 'files': upload.files,
+            'result': upload.result, 'options': upload.options}
 
 
 def accepted_response(request, upload, code=200):
@@ -84,7 +87,7 @@ def details(request, import_id, action=None):
             return accepted_response(request, upload)
         if upload.state != 'review' or upload.result.get('errors') or not upload.result.get('rasters'):
             return validation_error([S.TERRAIN_IMPORT_NOT_READY])
-        metadata = {key: body.get(key, '') for key in ('name', 'provider', 'license', 'acquired', 'preference')}
+        metadata = {key: body.get(key, upload.options.get(key, '')) for key in (*METADATA_FIELDS, 'preference')}
         if any(not isinstance(value, str) or len(value) > 200 for value in metadata.values()) or not metadata['name'].strip():
             return validation_error([S.TERRAIN_UPLOAD_INVALID])
         if any(item['overlaps'] for item in upload.result['rasters']) and metadata['preference'] not in ('existing', 'new'):
@@ -113,7 +116,13 @@ def details(request, import_id, action=None):
         epsg = body.get('epsg', '')
         if epsg and (not isinstance(epsg, str) or not epsg.isdigit() or len(epsg) > 6):
             return validation_error([S.TERRAIN_CRS_MISSING])
-        upload.options = {'crs': f'EPSG:{epsg}'} if epsg else {}
+        metadata = {key: body[key] for key in METADATA_FIELDS if key in body}
+        if any(not isinstance(value, str) or len(value) > 200 for value in metadata.values()):
+            return validation_error([S.TERRAIN_UPLOAD_INVALID])
+        upload.options.update(metadata)
+        upload.options.pop('crs', None)
+        if epsg:
+            upload.options['crs'] = f'EPSG:{epsg}'
         upload.state = 'inspect'
         upload.save(update_fields=['options', 'state', 'modified_at'])
     return accepted_response(request, upload, 202)

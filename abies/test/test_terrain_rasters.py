@@ -52,10 +52,12 @@ def test_tiles_preserve_a_narrow_feature_and_transparent_gaps(tmp_path):
     data[:, 15:17] = 10
     data[:8, :] = -9999
     item = source(data, from_origin(650000, 4250000, 1, 1), 'EPSG:32633')
+    item['metadata'] = {'provider': 'MASE', 'reference': 'https://example.test/dtm', 'license': 'obsolete'}
     stage = tmp_path / 'products'
     stage.mkdir()
     layer = rasters.build_layer([item], item['bounds'], stage, '1m')
     assert layer['nativeZoom'] == 20
+    assert layer['attribution'] == 'MASE · https://example.test/dtm'
     assert 0 < layer['coverage'] < 1
     tiles = list((stage / 'hillshade' / '1m' / '20').glob('*/*.png'))
     assert tiles
@@ -68,6 +70,27 @@ def test_tiles_preserve_a_narrow_feature_and_transparent_gaps(tmp_path):
     complete = tmp_path / 'complete'
     complete.mkdir()
     assert rasters.build_layer([item], inner, complete, '1m')['coverage'] == 1
+
+
+@pytest.mark.parametrize('patches', [[(997, 1019)], [(4, 6), (997, 1019)]])
+def test_thumbnail_retains_sparse_coverage_across_raster_blocks(tmp_path, patches):
+    data = np.zeros((1536, 1536), dtype='uint8')
+    for row, col in patches:
+        data[row:row + 3, col:col + 3] = 180
+    path = tmp_path / 'thumbnail.png'
+    with MemoryFile() as file:
+        with file.open(driver='GTiff', width=1536, height=1536, count=1,
+                       dtype='uint8', nodata=0, tiled=True, blockxsize=512, blockysize=512,
+                       transform=from_origin(650000, 4250000, 1, 1)) as output:
+            output.write(data, 1)
+        with file.open() as source:
+            rasters.write_thumbnail(source, path)
+    image = np.asarray(Image.open(path).convert('RGBA'))
+    assert image.shape == (64, 64, 4)
+    assert image[:, :, 3].max() == 255
+    assert (image[:, :, 0][image[:, :, 3] > 0] == 180).all()
+    if len(patches) == 1:
+        assert image[:, :, 3].min() == 255, 'Use available terrain rather than an empty surrounding rectangle'
 
 
 def test_adjacent_sources_share_one_slope_grid(tmp_path):

@@ -58,10 +58,8 @@ export function showTerrainData(regionId) {
     downloadFromURL(`${API}?${new URLSearchParams({margin: margin.value, regions: ids.join(','), format: button.dataset.format})}`);
   };
   wireCancelButtons(content, modals.dismiss);
-  const importer = wireTerrainImport(root.querySelector('form[data-path=import]'));
-  const tabs = wireTabbedModal(root, {initialTab: 'export', onSwitch: tab => {
-    if (tab === 'import') importer.open();
-  }});
+  wireTerrainImport(root.querySelector('form[data-path=import]'));
+  const tabs = wireTabbedModal(root, {initialTab: 'export'});
   modals.show(content);
   tabs.lockHeight();
   load();

@@ -55,4 +55,4 @@ class Command(BaseCommand):
             if once:
                 return
             if not job and not imported:
-                time.sleep(30)
+                time.sleep(2)

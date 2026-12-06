@@ -325,6 +325,7 @@ body {
   color: #333;
 }
 .btn:not(:disabled):hover { background: var(--color-neutral-action-hover); }
+.btn[hidden] { display: none; }
 
 /* Affirmative — green (create a new thing / commit a form / import data). */
 .btn-create,

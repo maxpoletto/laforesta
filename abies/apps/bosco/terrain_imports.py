@@ -53,6 +53,7 @@ def inspect_upload(upload):
                 members = archive.infolist()
                 if len(members) > 2000:
                     raise ValueError('Too many ZIP entries')
+                validated = []
                 for member in members:
                     name = PurePosixPath(member.filename)
                     if (name.is_absolute() or '..' in name.parts or '\\' in member.filename
@@ -65,14 +66,19 @@ def inspect_upload(upload):
                     if expanded > MAX_EXTRACT_BYTES or member.file_size > MAX_FILE_BYTES:
                         raise ValueError('ZIP expanded size exceeded')
                     suffix = name.suffix.lower()
-                    if suffix not in {'.tif', '.tiff'} | METADATA_EXTENSIONS:
+                    is_raster = suffix in {'.tif', '.tiff'}
+                    if not is_raster and suffix not in METADATA_EXTENSIONS:
                         raise ValueError('Unsupported archive entry')
                     if suffix in METADATA_EXTENSIONS and member.file_size > 5 * 1024 ** 2:
                         raise ValueError('Oversized metadata')
+                    validated.append((member, str(name), is_raster))
+                if not any(is_raster for _, _, is_raster in validated):
+                    raise ValueError('No DTM rasters')
+                for member, name, is_raster in validated:
                     target = extracted / str(len(files) + len(metadata))
                     with archive.open(member) as source, target.open('wb') as output:
                         shutil.copyfileobj(source, output, length=1024 ** 2)
-                    (files if suffix in {'.tif', '.tiff'} else metadata).append((str(name), target))
+                    (files if is_raster else metadata).append((name, target))
         else:
             files.append((entry['name'], path))
     if not files or len(files) > 1000:
@@ -129,7 +135,7 @@ def accept_upload(upload):
     for dataset in TerrainDataset.objects.filter(active=True).select_related('current_revision'):
         if dataset.current_revision:
             priorities.append(dataset.current_revision.metadata.get('priority', 0))
-    metadata = {key: upload.options.get(key, '') for key in ('provider', 'license', 'acquired')}
+    metadata = {key: upload.options.get(key, '') for key in ('provider', 'acquired')}
     metadata['priority'] = min(priorities) - 1 if upload.options.get('preference') == 'existing' else max(priorities) + 1
     metadata['files'] = [{k: v for k, v in item.items() if k != 'path'} for item in upload.result['metadata_files']]
     files = [{**item, 'path': root / item['path']} for item in upload.result['metadata_files']]
