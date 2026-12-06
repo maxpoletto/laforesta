@@ -175,6 +175,7 @@ class ObservationImportRow:
 ASSET_FILES = {
     'app.js',
     'dendrometry.js',
+    'groups.js',
     'constants.js',
     'csv.js',
     'download.js',

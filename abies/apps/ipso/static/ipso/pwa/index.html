@@ -277,7 +277,9 @@
         <button id="history-tab-list" type="button" role="tab" aria-controls="history-panel-list" aria-selected="false" tabindex="-1"></button>
         <button id="history-tab-map" type="button" role="tab" aria-controls="map" aria-selected="true"></button>
         <button id="history-tab-summary" type="button" role="tab" aria-controls="history-panel-summary" aria-selected="false" tabindex="-1"></button>
+        <button id="history-tab-groups" type="button" role="tab" aria-controls="history-panel-groups" aria-selected="false" tabindex="-1"></button>
       </div>
+      <div id="history-panel-groups" class="data-summary-panel history-detail-panel" role="tabpanel" aria-labelledby="history-tab-groups" tabindex="0" hidden></div>
       <div id="history-panel-list" class="data-table-wrap history-detail-panel" role="tabpanel" aria-labelledby="history-tab-list" tabindex="0" hidden>
         <table id="history-trees-table" class="data-table history-tree-table"></table>
       </div>
@@ -449,6 +451,7 @@
   <script src="map-layers.js"></script>
   <script src="/static/vendor/chartjs/chart.umd.js"></script>
   <script src="dendrometry.js"></script>
+  <script src="groups.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

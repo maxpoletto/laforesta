@@ -309,7 +309,7 @@ Missing groups in old uploads remain valid without changing their checksums.
 ### Session tree list and dendrometric summary
 
 For active martellate, predefined surveys and free tree surveys, **Dati
-raccolti** has two tabs: **Elenco alberi** and **Riassunto dendrometrico**.
+raccolti** has two tabs: **Elenco alberi** and **Riassunto**.
 The list fills the remaining viewport below the header, tabs and group counts;
 its rows scroll with sticky column headers while **Mappa** and **Chiudi** stay
 visible. Observation and point data retain their existing list views.
@@ -410,8 +410,12 @@ canonical species ID, diameter, height, stored `volume_m3`, latitude and
 longitude. It also returns the current `diameter_class_mode`, total tree count
 and `mapped_tree_count`.
 
-The detail view has three tabs: **Elenco alberi**, **Mappa** and **Riassunto
-dendrometrico**, with **Mappa** selected initially. The list is read-only and
+For marks, **Gruppi** adds counts and stored volume by group, including
+**Senza gruppo** and a total. Survey history has no operational groups. Old
+cached mark details refresh online to obtain group data; offline, their group
+view explicitly reports unavailable groups.
+
+The detail view has three shared tabs: **Elenco alberi**, **Mappa** and **Riassunto**, with **Mappa** selected initially. The list is read-only and
 scrolls within the remaining viewport, with sticky column headers. The summary
 reuses the session charts, species palette and diameter-class settings, but
 uses the volumes stored in Abies rather than evaluating today's equations.

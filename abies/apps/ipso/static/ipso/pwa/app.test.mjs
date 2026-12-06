@@ -1135,7 +1135,7 @@ for (const storedToken of ['', 'existing-secret']) {
     ...mark, mapped_tree_count: 1,
     trees: [{
       species_id: 1, species: 'Abete', d_cm: 31, h_m: '18.25',
-      lat: 38.5, lon: 16.1,
+      lat: 38.5, lon: 16.1, group: '',
     }],
   };
   app.State.db = {};
@@ -1167,6 +1167,15 @@ for (const storedToken of ['', 'existing-secret']) {
     'history items cannot redirect the bearer to a mismatched API route',
   );
 
+  const legacy = structuredClone(detail);
+  delete legacy.trees[0].group;
+  context.Store.getCachedHistoryDetail = async () => legacy;
+  let refreshed = false;
+  context.fetch = async () => { refreshed = true; return {ok:true, json:async()=>detail}; };
+  eq(await app.loadHistoryDetail(mark), detail, 'old history is refreshed to obtain group data');
+  check(refreshed, 'legacy group-less cache triggers a download');
+  context.fetch = async () => {throw Error('offline');};
+  eq(await app.loadHistoryDetail(mark), legacy, 'fresh legacy history stays usable offline');
   const validTree = detail.trees[0];
   for (const [name, tree] of [
     ['missing species identity', { ...validTree, species_id: undefined }],
@@ -1174,6 +1183,7 @@ for (const storedToken of ['', 'existing-secret']) {
     ['nonpositive diameter', { ...validTree, d_cm: 0 }],
     ['nonnumeric canonical height', { ...validTree, h_m: 'not-a-number' }],
     ['half-present coordinates', { ...validTree, lon: null }],
+    ['invalid mark group', {...validTree, group:'AA'}],
     ['negative stored volume', {...validTree, volume_m3: -1}],
     ['noncanonical stored volume', {...validTree, volume_m3: '1.2345'}],
     ['nonfinite stored volume', {...validTree, volume_m3: Infinity}],
@@ -1195,14 +1205,16 @@ for (const storedToken of ['', 'existing-secret']) {
 {
   const {context, elements, events} = makeHarness(), app = context.__ipsoAppTest;
   const trees = [
-    {id: 1, number: 7, parcel: 'Serra/1', species_id: 1, species: '<unsafe>', d_cm: 30,
+    {id: 1, number: 7, group:'A', parcel: 'Serra/1', species_id: 1, species: '<unsafe>', d_cm: 30,
       h_m: '20.00', volume_m3: 1.2345, lat: 38.5, lon: 16.3},
-    {id: 2, number: null, parcel: 'Serra/2', species_id: 1, species: 'Abete', d_cm: 25,
+    {id: 2, number: null, group:'', parcel: 'Serra/2', species_id: 1, species: 'Abete', d_cm: 25,
       h_m: null, volume_m3: 0, lat: null, lon: null},
   ];
   const detail = {kind: 'mark', id: 7, year: 2026, label: 'History', tree_count: 2,
     mapped_tree_count: 1, detail_url: '/api/ipso/history/mark/7/', diameter_class_mode: 'shifted_up', trees};
   app.State.reference = referenceFixture();
+  context.summarizeMarkGroups = createRequire(import.meta.url)('./groups.js').summarizeMarkGroups;
+  context.historyDendrometryValues = rows => rows.map(t=>({volume:t.volume_m3}));
   app.State.historyDetail = detail;
   app.State.historyScrollTop = 137;
   app.State.mapHistory = app.State.mapStandalone = true;
@@ -1225,11 +1237,15 @@ for (const storedToken of ['', 'existing-secret']) {
         'list tab shows the read-only table');
   const body = elements.get('history-trees-table').children[1];
   eq(body.children.length, 2, 'the list includes trees without coordinates');
-  eq(body.children[0].children.map(cell => cell.textContent), ['7', '<unsafe>', 'Serra/1', '30', '20,00', '1,23'],
+  eq(body.children[0].children.map(cell => cell.textContent), ['7', 'A', '<unsafe>', 'Serra/1', '30', '20,00', '1,23'],
      'history list uses text cells and localized stored values');
   eq(body.children[1].children.at(-1).textContent, '0,00', 'zero volume remains visible');
   check(body.children.every(row => row.children.every(cell => cell.children.length === 0)),
         'history rows expose no edit or delete buttons');
+  await elements.get('history-tab-groups').click();
+  check(!elements.get('history-panel-groups').hidden && elements.get('history-panel-groups').children.length > 0, 'mark history exposes its group summary');
+  const groupTable = elements.get('history-panel-groups').children[1];
+  eq(groupTable.children[1].children.at(-1).children.map(c=>c.textContent), ['GROUP_TOTAL','2','1,23'], 'history group totals include unassigned trees and stored volume');
   await elements.get('history-tab-summary').click();
   eq(events.filter(event => Array.isArray(event) && event[0] === 'history-summary').at(-1),
      ['history-summary', trees, 'shifted_up'], 'the summary receives all trees and the history class setting');

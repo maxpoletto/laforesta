@@ -458,6 +458,7 @@ function validateHistoryDetail(value, item) {
         !Number.isInteger(tree[FIELD_SPECIES_ID]) || tree[FIELD_SPECIES_ID] <= 0 ||
         typeof tree[FIELD_SPECIES] !== 'string' || !tree[FIELD_SPECIES].trim() ||
         !Number.isInteger(tree[FIELD_D_CM]) || tree[FIELD_D_CM] <= 0) return false;
+    if (tree[FIELD_GROUP] != null && (typeof tree[FIELD_GROUP] !== 'string' || !/^[A-Z]?$/.test(tree[FIELD_GROUP]))) return false;
     if ((tree[FIELD_VOLUME_M3] != null && (!Number.isFinite(tree[FIELD_VOLUME_M3]) || tree[FIELD_VOLUME_M3] < 0)) ||
         (tree[FIELD_NUMBER] != null && !Number.isInteger(tree[FIELD_NUMBER])) ||
         (tree[FIELD_PARCEL] != null && typeof tree[FIELD_PARCEL] !== 'string')) return false;
@@ -1106,16 +1107,16 @@ function wireHistory() {
   search.placeholder = S.HISTORY_SEARCH;
   search.setAttribute('aria-label', S.HISTORY_SEARCH);
   search.addEventListener('input', filterHistory);
-  for (const [tab, text] of [['list', S.DATA_LIST_TAB], ['map', S.MODE_MAP], ['summary', S.DATA_SUMMARY_TAB]]) {
+  for (const [tab, text] of [['list', S.DATA_LIST_TAB], ['map', S.MODE_MAP], ['summary', S.DATA_SUMMARY_TAB], ['groups', S.DATA_GROUPS]]) {
     const button = document.getElementById('history-tab-' + tab);
     button.textContent = text;
     button.addEventListener('click', () => showHistoryTab(tab));
     button.addEventListener('keydown', event => {
       if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
       event.preventDefault();
-      const tabs = ['list', 'map', 'summary'];
-      const index = event.key === 'Home' ? 0 : event.key === 'End' ? 2 :
-        (tabs.indexOf(tab) + (event.key === 'ArrowRight' ? 1 : 2)) % 3;
+      const tabs = ['list', 'map', 'summary', ...(State.historyDetail?.kind === IPSO_HISTORY_MARK ? ['groups'] : [])];
+      const index = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 :
+        (tabs.indexOf(tab) + (event.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length;
       document.getElementById('history-tab-' + tabs[index]).focus();
       showHistoryTab(tabs[index]);
     });
@@ -1192,34 +1193,44 @@ async function loadHistoryDetail(item) {
     cached = await Store.getCachedHistoryDetail(
       State.db, item[FIELD_KIND], item[FIELD_ID], HISTORY_CACHE_TTL_MS
     );
-    if (cached) return validateHistoryDetail(cached, item);
+    if (cached) {
+      cached = validateHistoryDetail(cached, item);
+      if (item.kind !== IPSO_HISTORY_MARK || cached.trees.every(tree => typeof tree.group === 'string')) return cached;
+    }
   } catch (_) {
     // A missing/corrupt cache row should not prevent an online refresh.
+    cached = null;
   }
-  const response = await fetch(item[FIELD_DETAIL_URL], {
-    cache: 'no-store',
-    headers: bearerHeaders(),
-  });
-  if (!response.ok) throw new Error(S.ERROR_HTTP_STATUS(response.status));
-  const detail = validateHistoryDetail(await response.json(), item);
   try {
-    await Store.cacheHistoryDetail(
-      State.db, item[FIELD_KIND], item[FIELD_ID], detail
-    );
-  } catch (e) {
-    showToast(S.TOAST_BOOT_CACHE_ERROR(e.message));
+    const response = await fetch(item[FIELD_DETAIL_URL], {
+      cache: 'no-store',
+      headers: bearerHeaders(),
+    });
+    if (!response.ok) throw new Error(S.ERROR_HTTP_STATUS(response.status));
+    const detail = validateHistoryDetail(await response.json(), item);
+    try {
+      await Store.cacheHistoryDetail(
+        State.db, item[FIELD_KIND], item[FIELD_ID], detail
+      );
+    } catch (e) {
+      showToast(S.TOAST_BOOT_CACHE_ERROR(e.message));
+    }
+    return detail;
+  } catch (error) {
+    if (cached) return cached;
+    throw error;
   }
-  return detail;
 }
 
 function renderHistoryTreesTable(trees) {
   const table = document.getElementById('history-trees-table');
+  const mark = State.historyDetail?.kind === IPSO_HISTORY_MARK;
   const header = document.createElement('thead');
   const row = document.createElement('tr');
-  for (const [column, label] of [S.DATA_COL_NUMBER, S.DATA_COL_SPECIE, S.DATA_COL_PARTICELLA,
+  for (const [column, label] of [S.DATA_COL_NUMBER, ...(mark ? [S.DATA_COL_GRUPPO] : []), S.DATA_COL_SPECIE, S.DATA_COL_PARTICELLA,
     S.REC_D, S.REC_H, S.HISTORY_COL_VOLUME].entries()) {
     const cell = document.createElement('th');
-    if (column === 0 || column >= 3) cell.className = 'num';
+    if (column === 0 || column >= (mark ? 4 : 3)) cell.className = 'num';
     cell.textContent = label;
     row.appendChild(cell);
   }
@@ -1227,11 +1238,11 @@ function renderHistoryTreesTable(trees) {
   const body = document.createElement('tbody');
   for (const tree of trees) {
     const row = document.createElement('tr');
-    for (const [column, value] of [tree[FIELD_NUMBER], tree[FIELD_SPECIES], tree[FIELD_PARCEL], tree[FIELD_D_CM],
+    for (const [column, value] of [tree[FIELD_NUMBER], ...(mark ? [tree[FIELD_GROUP]] : []), tree[FIELD_SPECIES], tree[FIELD_PARCEL], tree[FIELD_D_CM],
       tree[FIELD_H_M] == null ? null : IpsoFormat.fmtDecimal2(tree[FIELD_H_M]),
       tree[FIELD_VOLUME_M3] == null ? null : IpsoFormat.fmtDecimal2(tree[FIELD_VOLUME_M3])].entries()) {
       const cell = document.createElement('td');
-      if (column === 0 || column >= 3) cell.className = 'num';
+      if (column === 0 || column >= (mark ? 4 : 3)) cell.className = 'num';
       cell.textContent = value == null ? S.DATA_MISSING : String(value);
       row.appendChild(cell);
     }
@@ -1247,6 +1258,8 @@ function destroyHistorySummary() {
 
 function showHistoryTab(tab) {
   const history = State.mapHistory && !!State.historyDetail;
+  const groups = history && State.historyDetail.kind === IPSO_HISTORY_MARK;
+  if (tab === 'groups' && !groups) tab = 'map';
   const map = !history || tab === 'map';
   State.historyTab = history ? tab : 'map';
   document.getElementById('screen-map').classList.toggle('history-detail', history);
@@ -1258,9 +1271,10 @@ function showHistoryTab(tab) {
   canvas.setAttribute('role', history ? 'tabpanel' : 'application');
   if (history) canvas.setAttribute('aria-labelledby', 'history-tab-map');
   else canvas.removeAttribute('aria-labelledby');
-  for (const name of ['list', 'map', 'summary']) {
+  for (const name of ['list', 'map', 'summary', 'groups']) {
     const selected = history && name === tab;
     const button = document.getElementById('history-tab-' + name);
+    if (name === 'groups') button.hidden = !groups;
     button.setAttribute('aria-selected', String(selected));
     button.tabIndex = selected ? 0 : -1;
     if (name !== 'map') document.getElementById('history-panel-' + name).hidden = !selected;
@@ -1273,6 +1287,7 @@ function showHistoryTab(tab) {
       State.historyDetail[FIELD_DIAMETER_CLASS_MODE] || State.reference?.[FIELD_DIAMETER_CLASS_MODE]};
     return State.historySummary.render(State.historyDetail[FIELD_TREES], reference);
   }
+  if (history && tab === 'groups') return renderGroupsView(document.getElementById('history-panel-groups'), State.historyDetail.trees, true);
   if (map) setTimeout(() => {
     if (State.currentScreen !== 'screen-map' || State.historyTab !== 'map' || !State.map?.ready()) return;
     State.map.invalidate();
@@ -1281,6 +1296,60 @@ function showHistoryTab(tab) {
       State.historyMapNeedsFrame = false;
     }
   }, 0);
+}
+
+const groupViewGenerations = new WeakMap();
+async function renderGroupsView(root, trees, history = false) {
+  const generation = (groupViewGenerations.get(root) || 0) + 1;
+  groupViewGenerations.set(root, generation);
+  root.replaceChildren();
+  const notice = document.createElement('p');
+  notice.className = 'hint';
+  notice.setAttribute('role', 'status');
+  root.appendChild(notice);
+  if (history && trees.some(tree => typeof tree.group !== 'string')) {
+    notice.textContent = S.HISTORY_GROUPS_UNAVAILABLE;
+    return;
+  }
+  notice.textContent = S.DATA_SUMMARY_LOADING;
+  try {
+    const values = history ? historyDendrometryValues(trees) : sessionDendrometryValues(
+      trees, State.reference, (await import('/static/base/js/volume.js')).storedVolumeFromCoefficientsM3);
+    if (groupViewGenerations.get(root) !== generation) return;
+    const {groups, total} = summarizeMarkGroups(trees, values);
+    const table = document.createElement('table');
+    table.className = 'data-table group-table';
+    const head = document.createElement('thead');
+    const header = document.createElement('tr');
+    for (const [i, label] of [S.DATA_COL_GRUPPO, S.GROUP_TREE_COUNT, S.HISTORY_COL_VOLUME].entries()) {
+      const cell = document.createElement('th');
+      cell.textContent = label;
+      if (i) cell.className = 'num';
+      header.appendChild(cell);
+    }
+    head.appendChild(header);
+    table.appendChild(head);
+    const body = document.createElement('tbody');
+    for (const group of [...groups, total]) {
+      const row = document.createElement('tr');
+      if (group === total) row.className = 'group-total';
+      const volume = group.count && group.missing === group.count ? S.DATA_MISSING : IpsoFormat.fmtDecimal2(group.volume);
+      for (const [i, value] of [group === total ? S.GROUP_TOTAL : group.group || S.GROUP_UNASSIGNED,
+        IpsoFormat.fmtInt(group.count), volume].entries()) {
+        const cell = document.createElement('td');
+        cell.textContent = value;
+        if (i) cell.className = 'num';
+        row.appendChild(cell);
+      }
+      body.appendChild(row);
+    }
+    table.appendChild(body);
+    root.appendChild(table);
+    notice.textContent = total.missing ? (history ? S.HISTORY_VOLUME_MISSING : S.DATA_VOLUME_MISSING)(total.missing) : '';
+    notice.hidden = !total.missing;
+  } catch (_) {
+    if (groupViewGenerations.get(root) === generation) notice.textContent = S.DATA_SUMMARY_ERROR;
+  }
 }
 
 function wirePreSession() {
