@@ -835,6 +835,7 @@ COL_N_AREAS_TOTAL   = 'N. aree totali'
 COL_DATE_FIRST      = 'Data primo'
 COL_DATE_LAST       = 'Data ultimo'
 COL_NUMBER          = 'Numero'
+COL_GROUP           = 'Gruppo'
 COL_LAT             = 'Lat'              # paired with CSV_COL_LAT
 COL_LON             = 'Lon'              # paired with CSV_COL_LON
 COL_ACC_M           = 'Acc. (m)'         # display label; CSV uses CSV_COL_ACC_M

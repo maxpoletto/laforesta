@@ -1062,6 +1062,7 @@ class TreeMark(TimestampedModel):
     tree = models.ForeignKey(Tree, on_delete=models.CASCADE)
     parcel = models.ForeignKey(Parcel, on_delete=models.PROTECT)
     number = models.IntegerField(null=True, blank=True)
+    group = models.CharField(max_length=1, blank=True, default='')
     date = models.DateField()
     d_cm = models.IntegerField()
     h_m = models.DecimalField(
