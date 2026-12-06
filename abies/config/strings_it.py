@@ -598,6 +598,7 @@ ERR_CSV_DATE_REQUIRED = (
 ERR_MARK_SPECIES_REQUIRED = 'Specie obbligatoria.'
 ERR_MARK_D_REQUIRED = 'D obbligatorio (intero > 0).'
 ERR_MARK_H_REQUIRED = 'h obbligatoria (> 0).'
+ERR_MARK_GROUP_INVALID = 'Gruppo deve essere vuoto o una lettera da A a Z.'
 ERR_MARK_NUMBER_INVALID = 'Numero deve essere vuoto o un intero > 0.'
 ERR_MARK_NUMBER_DUPLICATE = 'Numero {} già utilizzato in questa martellata.'
 ERR_MARK_OPERATOR_REQUIRED = 'Operatore obbligatorio.'
