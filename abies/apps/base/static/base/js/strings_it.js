@@ -650,6 +650,7 @@ export const COL_PARCEL_AREA_HA       = 'Superficie totale (ha)';
 export const COL_PERIOD_Y             = 'Turno (a)';
 export const COL_OPERATOR             = 'Operatore';
 export const COL_NUMBER               = 'Numero';
+export const COL_GROUP                = 'Gruppo';
 export const COL_H_MEASURED           = 'h misurata';
 export const COL_FUNCTION             = 'funzione';
 export const COL_A                    = 'a';

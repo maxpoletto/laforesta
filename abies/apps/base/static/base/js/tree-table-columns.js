@@ -42,6 +42,7 @@ const marked = {
   ...shared,
   [S.COL_DATE]: date,
   [S.COL_NUMBER]: number,
+  [S.COL_GROUP]: {label: S.COL_GROUP, width: number.width},
   [S.COL_H_MEASURED]: { label: S.MARKED_TREE_COLUMN_LABELS.heightMeasured, type: 'boolean', width: '90px' },
   [S.COL_H_M]: { ...shared[S.COL_H_M], formatter: decimal2 },
   [S.COL_V_M3]: { ...shared[S.COL_V_M3], formatter: withDash(fmtDecimal3) },

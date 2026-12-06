@@ -60,6 +60,15 @@ the h_measured flag is set implicitly if the user edits h manually
                value="{{ next_number|default_if_none:'' }}">
       </div>
       <div class="form-group">
+        <label for="tf-group">{{ S.COL_GROUP }}</label>
+        <select id="tf-group" name="group">
+          <option value=""></option>
+          {% for value in group_options %}
+            <option value="{{ value }}"{% if value == tm.group %} selected{% endif %}>{{ value }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-group">
         <label for="tf-operator">Operatore</label>
         <input type="text" id="tf-operator" name="operator" required
                value="{{ operator }}">

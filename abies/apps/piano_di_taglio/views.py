@@ -81,7 +81,7 @@ from config import strings as S
 from config.constants import (
     DATA_ID,
     DIGEST_FUTURE_PRODUCTION,
-    FIELD_ACC_M,
+    FIELD_GROUP, FIELD_ACC_M,
     FIELD_ACTIVE,
     FIELD_DATA_IDS,
     FIELD_COPPICE_FILE,
@@ -947,6 +947,7 @@ def mark_form_view(request, mark_id: int | None = None):
         'parcel_choices': parcel_choices,
         'selected_parcel_id': selected_parcel_id,
         'next_number': next_number,
+        'group_options': list('ABCDEFGHIJKLMNOPQRSTUVWXYZ'),
         'date': tm.date.isoformat() if tm else date_type.today().isoformat(),
         'operator': tm.operator if tm else '',
         'selected_species_id': tree.species_id if tree else (
@@ -1003,6 +1004,10 @@ def mark_save_view(request):
     acc_m = int_or_none(body.get(FIELD_ACC_M))
     operator = (body.get(FIELD_OPERATOR) or '').strip()
     date_raw = (body.get(FIELD_DATE) or '').strip()
+    try:
+        group = normalize_mark_group(body.get(FIELD_GROUP))
+    except ValueError as error:
+        return validation_error([str(error)])
     number, number_error = _parse_optional_mark_number(body)
     parcel_id = int_or_none(body.get(FIELD_PARCEL_ID))
 
@@ -1097,12 +1102,17 @@ def mark_save_view(request):
                 )
             if number is not _MARK_NUMBER_MISSING:
                 tm.number = number
+            measurements_changed = (tm.d_cm != d_cm or tm.h_m != h_m
+                                    or tm.tree.species_id != species.id)
+            if FIELD_GROUP in body:
+                tm.group = group
             tm.date = date
             tm.d_cm = d_cm
             tm.h_m = h_m
             tm.h_measured = h_measured
-            tm.volume_m3 = volume_m3
-            tm.mass_q = mass_q
+            if measurements_changed:
+                tm.volume_m3 = volume_m3
+                tm.mass_q = mass_q
             tm.parcel = parcel
             tm.lat = lat
             tm.lon = lon
@@ -1118,7 +1128,7 @@ def mark_save_view(request):
             tree = Tree.objects.create(species=species)
             tm = TreeMark.objects.create(
                 harvest_plan_item=item, tree=tree, parcel=parcel,
-                number=None if number is _MARK_NUMBER_MISSING else number,
+                number=None if number is _MARK_NUMBER_MISSING else number, group=group,
                 date=date, d_cm=d_cm, h_m=h_m,
                 h_measured=h_measured,
                 volume_m3=volume_m3, mass_q=mass_q,

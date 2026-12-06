@@ -300,7 +300,7 @@ The modal displays:
 
    The table lists `tree_mark` rows under this item. Columns:
 
-       Data / Particella / Numero / Specie / Diam (cm) / Alt (m) / Misura alt /
+       Data / Particella / Numero / Gruppo / Specie / Diam (cm) / Alt (m) / Misura alt /
        Vol (m3) / Massa (q) / Lat / Lon / Acc (m) / Operatore
 
    Shared columns have the same minimum widths as in Rilevamenti. They grow
@@ -316,6 +316,9 @@ The modal displays:
    `Particella` is shown only for region-wide items, where it identifies the
    parcel stored on each individual mark. It is hidden for parcel-scoped items
    because every row necessarily has the item's parcel.
+
+   `Gruppo` has the same column width as `Numero` and is editable in the
+   marked-tree form. Changing only metadata preserves stored volume and mass.
 
    `Numero` is stored on `tree_mark.number`. Optional operational groups
    (`tree_mark.group`, blank or A–Z) survive CSV and Ipso import/export. Old
