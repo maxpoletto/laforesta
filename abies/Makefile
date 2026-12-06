@@ -39,7 +39,7 @@ SATELLITE_MANAGE = $(LOCAL_ENV) $(SATELLITE_ENV) env $(LOCAL_DJANGO_ENV) $(PYTHO
 # unsuffixed <name>.html symlinks are materialized at install time.
 
 .PHONY: help \
-        local run-local stop-local deploy-local reset-local mirror-prod-to-local \
+        local run-local stop-local deploy-local reset-local reset-terrain mirror-prod-to-local \
         serve terrain-worker check migrate load-canonical-data bootstrap geo stage-marks-uploads digest admin link-templates \
         test test-js test-print-js-coverage \
         deploy-dev deploy-prod deploy-instance backup-dev backup-prod backup-instance \
@@ -58,6 +58,7 @@ help:
 	@echo "  make stop-local                      Stop this checkout's local processes"
 	@echo "  make deploy-local                    Prepare local setup and start both processes"
 	@echo "  make reset-local                     Replace local database and inbox from CANONICAL_DIR"
+	@echo "  make reset-terrain                   Reset local LiDAR imports and products; retain a recovery snapshot"
 	@echo "  make mirror-prod-to-local            Replace stopped local state from production (MIRROR_ARGS=--yes)"
 	@echo "  make geo [MAP_GEOJSON=path]          Import an initial parcel map"
 	@echo "  make test                            Run JavaScript tests and pytest"
@@ -115,6 +116,10 @@ reset-local: sync-branding link-templates
 	rm -rf data/ipso-inbox
 	$(MAKE) load-canonical-data
 	$(MAKE) admin
+
+# Explicit local testing operation, never a dependency of setup or startup.
+reset-terrain: stop-local
+	$(LOCAL_ENV) env $(LOCAL_DJANGO_ENV) $(PYTHON) bin/reset-terrain.py
 
 mirror-prod-to-local: link-templates
 	$(LOCAL_ENV) env $(LOCAL_DJANGO_ENV) ABIES_DOCKER_CONTEXT="$(ABIES_DOCKER_CONTEXT)" $(PYTHON) bin/mirror-prod-to-local.py $(MIRROR_ARGS)

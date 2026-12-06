@@ -27,6 +27,29 @@ rebuilds missing numerical caches, tiles and print context after restore.
 Source acceptance and snapshot capture share the runtime filesystem lock.
 [Backup verification](backups.md)
 
+### Local reset for import testing
+
+`make reset-terrain` stops the local server and worker and resets terrain data.
+It removes accepted datasets at every resolution, dataset revisions, source
+references, pending imports and regional publications. Terrain refresh jobs
+are queued for terrain processing only; satellite publication pointers,
+imagery and acquisition dates remain intact. Forestry records and map geometry
+are preserved, as is existing audit history.
+
+`bin/reset-terrain.py` retains a private `.terrain-reset-*` directory beside
+the configured `ABIES_TERRAIN_DIR` (normally under `data/`). Its `db.sqlite3`
+is a verified SQLite backup taken before the reset; `terrain/` contains the
+previous terrain files, including upload staging and generated caches. The
+snapshot is retained without automatic expiry. A reset can also clear metadata
+whose terrain files have already been removed.
+
+The operation requires `ABIES_INSTANCE=local`. It holds the worker and runtime
+snapshot locks, and a file-move or database-commit failure restores the original
+database state and terrain directory. The command is invoked explicitly and is
+not a dependency of setup or startup. `make run-local` restarts the instance;
+the worker downloads INGV 10 m sources again and rebuilds terrain products.
+Manually supplied DTMs are imported again through **Dati dei terreni**.
+
 ## Numerical raster pipeline
 
 The terrain worker retains numerical INGV downloads as accepted sources and
