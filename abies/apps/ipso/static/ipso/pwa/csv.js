@@ -85,6 +85,9 @@ function csvHeader(session) {
   const header = includeSampleArea(session)
     ? [...HEADER.slice(0, 3), SAMPLE_AREA_HEADER, ...HEADER.slice(3)]
     : HEADER;
+  if (!session?.mode || session.mode === IPSO_MODE_MARTELLATE) {
+    return [...header.slice(0, 5), S.DATA_COL_GRUPPO, ...header.slice(5)];
+  }
   if (!includePreserved(session)) return header;
   const insertAt = header.length - 4;
   return [
@@ -130,6 +133,7 @@ function formatRow(rec, session, reference) {
   cells.push(
     damaged ? '1' : '0',
     fmtInt(rec.numero),
+    ...(!session?.mode || session.mode === IPSO_MODE_MARTELLATE ? [rec.gruppo || ''] : []),
     rec.specie,
     fmtInt(rec.d_cm),
     fmtInt(rec.h_m),

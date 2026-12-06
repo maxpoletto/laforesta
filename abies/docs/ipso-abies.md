@@ -271,6 +271,10 @@ GPS dot and warning use the same rounded value. A fresh fix at 5.49 m
 displays as ±5 m, and a fix at 5.50 m displays as ±6 m and shows the warning.
 The operator can still record either fix. Trace selection uses full precision.
 
+Optional A–Z groups belong only to martellate. They are carried in mark
+upload records and CSV backups; surveys do not export operational groups.
+Missing groups in old uploads remain valid without changing their checksums.
+
 ### Session tree list and dendrometric summary
 
 For active martellate, predefined surveys and free tree surveys, **Dati

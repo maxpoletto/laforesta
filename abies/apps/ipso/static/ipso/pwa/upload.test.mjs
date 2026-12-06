@@ -541,6 +541,10 @@ check(
   }
 }
 
+// Operational groups belong only to marks, including old local sessions.
+check(upload.buildUploadPayload(sess('martellate'), [tree({gruppo:'C'})], reference()).records[0].group === 'C', 'mark upload preserves group');
+check(!('group' in upload.buildUploadPayload(sess('samples'), [tree({gruppo:'C', sample_area_id:123})], reference()).records[0]), 'survey upload excludes operational group');
+
 if (failures.length) {
   console.error(failures.join('\n'));
   process.exit(1);

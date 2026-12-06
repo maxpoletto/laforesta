@@ -54,8 +54,12 @@ const markLines = csv.formatFile({ ...session, mode: 'martellate' }, [tree], ref
 const markHeader = markLines[0].split(csv.CSV_SEP);
 const markRow = markLines[1].split(csv.CSV_SEP);
 check(markHeader[3] === 'Catastrofata', 'martellate CSV header stays unchanged');
-check(markHeader[5] === 'Genere', 'martellate CSV uses the manual importer species header');
+check(markHeader[markHeader.indexOf('Genere')] === 'Genere', 'martellate CSV uses the manual importer species header');
 check(markRow[3] === '0', 'martellate CSV row does not include sample area');
+
+check(markHeader.indexOf('Gruppo') === markHeader.indexOf('Numero') + 1, 'mark CSV group follows number');
+check(csv.formatRow({...tree, gruppo:'C'}, {...session,mode:'martellate'}, reference).split(csv.CSV_SEP)[markHeader.indexOf('Gruppo')] === 'C', 'mark CSV preserves group');
+check(!header.includes('Gruppo'), 'survey CSV excludes operational groups');
 
 const freeLines = csv.formatFile(
   { ...session, mode: 'free_survey' },

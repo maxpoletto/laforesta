@@ -57,6 +57,7 @@ const FIELD_SPECIES = 'species';
 const FIELD_SPECIES_ID = 'species_id';
 const FIELD_SELECTABLE = 'selectable';
 const FIELD_NUMBER = 'number';
+const FIELD_GROUP = 'group';
 const FIELD_MAX_TREE_NUMBER = 'max_tree_number';
 const FIELD_D_CM = 'd_cm';
 const FIELD_H_M = 'h_m';
@@ -134,7 +135,7 @@ function ipsoPositiveInt(value) {
 if (typeof module !== 'undefined') {
   module.exports = {
     FIELD_VOLUME_COEFFICIENTS, FIELD_DIAMETER_CLASS_MODE,
-    FIELD_VOLUME_M3,
+    FIELD_VOLUME_M3, FIELD_GROUP,
     FIELD_PARCEL,
     IPSO_REF_SPECIES_NAMES,
     IPSO_WORK_PACKAGE_HARVEST_PREFIX, IPSO_REF_HARVEST_PLAN,
