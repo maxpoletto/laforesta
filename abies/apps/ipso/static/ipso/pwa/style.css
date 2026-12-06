@@ -1031,3 +1031,8 @@ body:has(#screen-data:not([hidden])) > main { min-height: 0; }
 .hint.error { color: var(--red); }
 
 .group-total { font-weight: 600; border-top: 2px solid var(--gray-4); }
+
+.rec-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.rec-actions .field-end, .rec-actions.three-destinations #btn-rec-map { grid-column: 1 / -1; }
+.data-header { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
+.data-header h1 { margin: 0; }

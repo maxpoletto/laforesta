@@ -54,6 +54,7 @@ const landingMarkup = shellSource.match(/<section id="screen-mode"[^>]*>([\s\S]*
 check(!landingMarkup.includes('<h1'), 'the landing page uses the Ipso title in the app bar');
 check(/\.mode-list\s*\{[^}]*\bflex:\s*1\s*;/.test(styleSource),
       'the landing button list fills its available height');
+check(!shellSource.includes('id="data-tabs"'), 'field destinations do not contain tabs');
 check(!shellSource.includes('id="btn-map-center"'), 'the map uses separate GPS and framing controls');
 
 class MockElement {
@@ -1764,45 +1765,39 @@ function recordingHarness() {
   return { ...harness, app, values };
 }
 
-// Only tree-recording modes get the summary, computed from the current local
-// list. Tab/screen transitions must release Chart.js instances.
+// Field destinations open directly and return to the unfinished entry.
 for (const mode of ['martellate', 'samples', 'free_survey']) {
-  const {app, context, elements, events} = recordingHarness();
+  const {app, context, elements, events, values} = recordingHarness();
   app.State.session.mode = mode;
   app.wireRecording();
-  let trees = [{id: 1, seq: 1, numero: 1, specie: 'Abete', d_cm: 30, h_m: 20}];
+  let trees = [{id:1, seq:1, numero:1, specie:'Abete', d_cm:30, h_m:20}];
   context.Store.listTrees = async () => trees;
   context.createDendrometrySummary = () => ({
-    render(rows, reference) { events.push(['summary', rows.length, reference.reference_version]); },
-    destroy() { events.push('destroy-summary'); },
+    render(rows) {events.push(['summary', rows.length]);},
+    destroy() {events.push('destroy-summary');},
   });
-  await app.enterDataScreen();
-  check(!elements.get('data-tabs').hidden, `${mode}: tree data offers the two tabs`);
-  check(!elements.get('data-panel-list').hidden && elements.get('data-panel-summary').hidden,
-        `${mode}: a session starts on its tree list`);
-  await elements.get('data-tab-summary').click();
-  eq(events.filter(event => Array.isArray(event) && event[0] === 'summary').at(-1), ['summary', 1, 'cached'],
-     `${mode}: summary receives only the locally stored trees and reference`);
-  check(elements.get('data-panel-list').hidden && !elements.get('data-panel-summary').hidden,
-        `${mode}: selecting summary changes visible panels`);
-  eq(elements.get('data-tab-summary').getAttribute('aria-selected'), 'true', `${mode}: selected tab is accessible`);
-  app.showScreen('screen-rec');
-  check(events.includes('destroy-summary'), `${mode}: leaving the screen releases charts`);
-  trees = [];
-  await app.enterDataScreen();
-  eq(events.filter(event => Array.isArray(event) && event[0] === 'summary').at(-1), ['summary', 0, 'cached'],
-     `${mode}: reopening recalculates from the latest list`);
-  await elements.get('data-tab-list').click();
+  await elements.get('btn-view-summary').click();
+  check(app.State.currentScreen === 'screen-data' && !elements.get('data-panel-summary').hidden,
+    `${mode}: footer opens summary directly`);
+  eq(events.at(-1), ['summary',1], `${mode}: summary uses saved trees`);
+  await elements.get('btn-data-back').click();
+  eq(app.State.currentScreen, 'screen-rec', `${mode}: top-left back returns to recording`);
+  eq(values, {d:'42',h:'22',numero:'7'}, `${mode}: navigation preserves unfinished measurements`);
+  check(events.includes('destroy-summary'), `${mode}: leaving summary releases charts`);
+  trees=[];
+  await elements.get('btn-view-data').click();
   check(!elements.get('data-panel-list').hidden && app.State.dataSummary === null,
-        `${mode}: list tab releases the summary`);
+    `${mode}: Elenco opens directly without tabs`);
+  check(elements.get('btn-view-groups').hidden === (mode !== 'martellate'), `${mode}: only marks offer groups`);
 }
+
 for (const mode of ['observations', 'points']) {
   const {app, context, elements} = recordingHarness();
   app.State.session.mode = mode;
   context.Store.listTrees = async () => [];
   context.createDendrometrySummary = () => { throw Error('non-tree modes must not load charts'); };
   await app.enterDataScreen();
-  check(elements.get('data-tabs').hidden && !elements.get('data-panel-list').hidden && elements.get('data-panel-summary').hidden,
+  check(!elements.get('data-panel-list').hidden && elements.get('data-panel-summary').hidden,
         `${mode}: existing data view remains available without tree charts`);
 }
 

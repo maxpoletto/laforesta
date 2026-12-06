@@ -223,13 +223,10 @@ async function boot() {
   document.getElementById('btn-rec-map').textContent = S.REC_MAP;
   document.getElementById('btn-view-data').textContent = S.REC_VIEW_DATA;
   document.getElementById('btn-end').textContent = S.REC_END;
-  document.getElementById('data-title').textContent = S.DATA_TITLE;
-  document.getElementById('data-tab-list').textContent = S.DATA_LIST_TAB;
-  document.getElementById('data-tab-summary').textContent = S.DATA_SUMMARY_TAB;
-  document.getElementById('data-groups-h').textContent = S.DATA_GROUPS;
+  configureRecordingNavigation();
+
   document.getElementById('data-trees-h').textContent = S.DATA_TREES;
-  document.getElementById('btn-data-map').textContent = S.REC_MAP;
-  document.getElementById('btn-data-close').textContent = S.DATA_CLOSE;
+  document.getElementById('btn-data-back').textContent = S.MODE_BACK;
   document.getElementById('btn-map-back').textContent = S.MODE_BACK;
   document.getElementById('map').setAttribute('aria-label', S.MODE_MAP);
   document.getElementById('resume-title').textContent = S.RESUME_TITLE;
@@ -1485,20 +1482,11 @@ function wireRecording() {
   });
 
   document.getElementById('btn-save').addEventListener('click', onSave);
-  document.getElementById('btn-view-data').addEventListener('click', enterDataScreen);
-  document.getElementById('btn-data-close').addEventListener('click', exitDataScreen);
-  for (const tab of ['list', 'summary']) {
-    const button = document.getElementById('data-tab-' + tab);
-    button.addEventListener('click', () => showDataTab(tab));
-    button.addEventListener('keydown', event => {
-      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-      event.preventDefault();
-      const next = event.key === 'Home' ? 'list' : event.key === 'End' ? 'summary' :
-        tab === 'list' ? 'summary' : 'list';
-      document.getElementById('data-tab-' + next).focus();
-      showDataTab(next);
-    });
+  for (const [id, view] of [['btn-view-data','list'], ['btn-view-summary','summary'], ['btn-view-groups','groups']]) {
+    document.getElementById(id).addEventListener('click', () => enterDataScreen(view));
   }
+  document.getElementById('btn-data-back').addEventListener('click', exitDataScreen);
+  configureRecordingNavigation();
   document.getElementById('btn-end').addEventListener('click', () => {
     if (sessionActionBlocked()) return;
     document.getElementById('end-body').textContent =
@@ -1588,7 +1576,7 @@ function updatePointControls() {
   document.getElementById('point-entry').hidden = !recorder.editing;
   document.getElementById('point-save').disabled = !recorder.canSave;
   document.getElementById('point-cancel').disabled = recorder.saving;
-  for (const id of ['point-add', 'trace-toggle', 'btn-end', 'btn-view-data', 'btn-rec-map']) {
+  for (const id of ['point-add', 'trace-toggle', 'btn-end', 'btn-view-data', 'btn-view-summary', 'btn-view-groups', 'btn-rec-map']) {
     document.getElementById(id).disabled = recorder.editing || State.closingSession;
   }
   updateSessionActions();
@@ -1600,9 +1588,6 @@ function wireMap() {
   document.getElementById('map-layers-title').textContent = S.MAP_LAYERS;
   document.getElementById('btn-rec-map').addEventListener('click', () => {
     enterMapScreen('screen-rec');
-  });
-  document.getElementById('btn-data-map').addEventListener('click', () => {
-    enterMapScreen('screen-data');
   });
   document.getElementById('btn-map-back').addEventListener('click', exitMapScreen);
   for (const [id, label, action] of [
@@ -1647,16 +1632,14 @@ function enterRecording(draft = null) {
     acquireWakeLock();
     return;
   }
-  for (const id of ['btn-end', 'btn-view-data', 'btn-rec-map']) {
+  for (const id of ['btn-end', 'btn-view-data', 'btn-view-summary', 'btn-view-groups', 'btn-rec-map']) {
     document.getElementById(id).disabled = false;
   }
   if (!isObservationMode()) populateSpeciesOptions();
   populateGruppo();
   applyRecordingModeUi();
-  document.getElementById('field-gruppo').hidden = isFreeSurveyMode() || isObservationMode();
-  document.getElementById('in-gruppo').value = isFreeSurveyMode()
-    ? ''
-    : State.lastGroup || '';
+  document.getElementById('field-gruppo').hidden = activeMode().id !== IpsoModes.MARTELLATE;
+  document.getElementById('in-gruppo').value = activeMode().id === IpsoModes.MARTELLATE ? State.lastGroup || '' : '';
   const where = S.where(State.session);
   State.lastFix = null;
   document.getElementById('rec-where').textContent = where;
@@ -1737,7 +1720,19 @@ function restoreRecordingDraft(draft) {
 // Auto-mode sentinel value for the recording-screen particella select.
 // Real particella names are short alphanumeric strings (e.g. "7a"); the
 // "__auto__" form is unambiguous as a non-particella token.
+function configureRecordingNavigation() {
+  const mark = activeMode().id === IpsoModes.MARTELLATE;
+  document.getElementById('btn-view-data').textContent = S.REC_LIST;
+  document.getElementById('btn-view-summary').textContent = S.DATA_SUMMARY_TAB;
+  document.getElementById('btn-view-groups').textContent = S.DATA_GROUPS;
+  document.getElementById('btn-view-summary').hidden = !hasDataSummary();
+  document.getElementById('btn-view-groups').hidden = !mark;
+  document.getElementById('field-gruppo').hidden = !mark;
+  document.getElementById('field-navigation').classList.toggle('three-destinations', !mark && hasDataSummary());
+}
+
 function applyRecordingModeUi() {
+  configureRecordingNavigation();
   const observation = isObservationMode();
   const hideTree = observation || isPointSession();
   for (const id of ['row-specie-number', 'row-parcel-group', 'row-dh']) {
@@ -2484,7 +2479,7 @@ function currentRecord() {
     h_measured: hMeasured ? 1 : 0,
     hypso_param_set_id: autoHeight && !hMeasured ? currentHypsoParamSetId() : null,
     numero: Number.isInteger(n) ? n : null,
-    gruppo: group,
+    gruppo: activeMode().id === IpsoModes.MARTELLATE ? group : '',
     particella: parcelName,
     [FIELD_REGION_ID]: parcel && Number.isInteger(parcel[FIELD_REGION_ID])
       ? parcel[FIELD_REGION_ID]
@@ -2651,7 +2646,7 @@ async function onDeleteTree(treeId) {
     if (prefillNumberIsCurrent(generation, sessionId)) {
       setAutoNumberDefault(next);
     }
-    renderGroupsTable(trees);
+    if (State.dataTab === 'groups') renderGroupsView(document.getElementById('data-panel-groups'), trees);
     renderTreesTable(trees);
     State.dataTrees = trees;
     if (State.currentScreen === 'screen-data' && State.dataTab === 'summary') showDataTab('summary');
@@ -3120,11 +3115,12 @@ function updateMapHeader() {
 // Visualizza dati raccolti screen
 // ---------------------------------------------------------------------------
 
-async function enterDataScreen() {
-  if (!State.session) return;
+async function enterDataScreen(view = 'list') {
+  if (!State.session || State.closingSession || State.saveInProgress || State.pointRecorder?.editing) return;
   const sessionId = State.session.id;
   let trees;
   try {
+    if (isPointSession()) await State.pointRecorder?.interrupt();
     trees = await Store.listTrees(State.db, State.session.id);
   } catch (e) {
     showToast(S.TOAST_DATA_LOAD_ERROR(e.message));
@@ -3132,12 +3128,12 @@ async function enterDataScreen() {
   }
   if (State.session?.id !== sessionId) return;
   trees.sort((a, b) => a.seq - b.seq);
-  if (State.dataSessionId !== sessionId) State.dataTab = 'list';
+  State.dataTab = view;
   State.dataSessionId = sessionId;
   State.dataTrees = trees;
-  document.getElementById('data-tabs').hidden = !hasDataSummary();
+
   if (isPointSession()) {
-    document.getElementById('section-data-groups').hidden = true;
+
     document.getElementById('data-trees-h').textContent = State.session.point_set_name;
     const table = document.getElementById('data-trees-table');
     table.replaceChildren();
@@ -3156,11 +3152,6 @@ async function enterDataScreen() {
     showScreen('screen-data');
     return;
   }
-  const showGroups = !isFreeSurveyMode() && !isObservationMode();
-  document.getElementById('section-data-groups').hidden = !showGroups;
-  document.getElementById('data-trees-h').textContent = isObservationMode()
-    ? S.DATA_OBSERVATIONS : S.DATA_TREES;
-  if (showGroups) renderGroupsTable(trees);
   if (isObservationMode()) renderObservationsTable(trees);
   else renderTreesTable(trees);
   showScreen('screen-data');
@@ -3180,74 +3171,25 @@ function destroyDataSummary() {
   State.dataSummary = null;
 }
 
-function showDataTab(tab) {
-  const summary = hasDataSummary() && tab === 'summary';
-  document.getElementById('data-panel-list').setAttribute('role', hasDataSummary() ? 'tabpanel' : 'region');
-  document.getElementById('data-panel-list').setAttribute('aria-labelledby',
-    hasDataSummary() ? 'data-tab-list' : 'data-trees-h');
-  State.dataTab = summary ? 'summary' : 'list';
-  for (const name of ['list', 'summary']) {
-    const selected = name === State.dataTab;
-    const button = document.getElementById('data-tab-' + name);
-    button.setAttribute('aria-selected', String(selected));
-    button.tabIndex = selected ? 0 : -1;
-    document.getElementById('data-panel-' + name).hidden = !selected;
+function showDataTab(view) {
+  if (view === 'summary' && !hasDataSummary()) view = 'list';
+  if (view === 'groups' && activeMode().id !== IpsoModes.MARTELLATE) view = 'list';
+  State.dataTab = view;
+  document.getElementById('data-title').textContent = view === 'summary' ? S.DATA_SUMMARY_TAB : view === 'groups' ? S.DATA_GROUPS : S.REC_LIST;
+  document.getElementById('data-trees-h').hidden = !isPointSession();
+  for (const name of ['list', 'summary', 'groups']) {
+    const panel = document.getElementById('data-panel-' + name);
+    panel.hidden = name !== view;
+    panel.setAttribute('role', 'region');
+    panel.setAttribute('aria-labelledby', 'data-title');
   }
-  if (!summary) {
-    destroyDataSummary();
-    return;
-  }
+  if (view !== 'summary') destroyDataSummary();
+  if (view === 'groups') return renderGroupsView(document.getElementById('data-panel-groups'), State.dataTrees);
+  if (view !== 'summary') return;
   State.dataSummary ||= createDendrometrySummary(document.getElementById('data-panel-summary'));
   return State.dataSummary.render(State.dataTrees, State.reference);
 }
 
-function renderGroupsTable(trees) {
-  const tbl = document.getElementById('data-groups-table');
-  tbl.replaceChildren();
-  const counts = new Map();
-  for (const t of trees) {
-    const g = (t && t.gruppo) || '';
-    if (g) counts.set(g, (counts.get(g) || 0) + 1);
-  }
-  const keys = Array.from(counts.keys()).sort();
-  if (!keys.length) {
-    const tr = document.createElement('tr');
-    const td = document.createElement('td');
-    td.colSpan = 2;
-    td.className = 'empty';
-    td.textContent = S.DATA_NO_GROUPS;
-    tr.appendChild(td);
-    tbl.appendChild(tr);
-    return;
-  }
-  const thead = document.createElement('thead');
-  const trh = document.createElement('tr');
-  const cols = [
-    { label: S.DATA_COL_GRUPPO, num: false },
-    { label: S.DATA_COUNT, num: true },
-  ];
-  for (const c of cols) {
-    const th = document.createElement('th');
-    th.textContent = c.label;
-    if (c.num) th.className = 'num';
-    trh.appendChild(th);
-  }
-  thead.appendChild(trh);
-  tbl.appendChild(thead);
-  const tbody = document.createElement('tbody');
-  for (const k of keys) {
-    const tr = document.createElement('tr');
-    const tdG = document.createElement('td');
-    tdG.textContent = k;
-    const tdC = document.createElement('td');
-    tdC.className = 'num';
-    tdC.textContent = '' + counts.get(k);
-    tr.appendChild(tdG);
-    tr.appendChild(tdC);
-    tbody.appendChild(tr);
-  }
-  tbl.appendChild(tbody);
-}
 
 function sampleAreaTextForTree(tree) {
   if (!tree || !Number.isInteger(tree[FIELD_SAMPLE_AREA_ID])) return tree && tree.particella || '';
@@ -3334,18 +3276,17 @@ function renderTreesTable(trees) {
   if (!trees.length) {
     const tr = document.createElement('tr');
     const td = document.createElement('td');
-    td.colSpan = isFreeSurveyMode() ? 6 : 7;
+    td.colSpan = activeMode().id === IpsoModes.MARTELLATE ? 7 : 6;
     td.className = 'empty';
     td.textContent = S.DATA_EMPTY;
     tr.appendChild(td);
     tbl.appendChild(tr);
     return;
   }
-  const showGroup = !isFreeSurveyMode();
+  const showGroup = activeMode().id === IpsoModes.MARTELLATE;
   const colgroup = document.createElement('colgroup');
   const colClasses = [
-    'col-number', 'col-specie', 'col-particella',
-    ...(showGroup ? ['col-gruppo'] : []),
+    'col-number', ...(showGroup ? ['col-gruppo'] : []), 'col-specie', 'col-particella',
     'col-d', 'col-h', 'col-delete',
   ];
   for (const cls of colClasses) {
@@ -3358,9 +3299,9 @@ function renderTreesTable(trees) {
   const trh = document.createElement('tr');
   const headers = [
     { label: S.DATA_COL_NUMBER, cls: 'num' },
+    ...(showGroup ? [{ label: S.DATA_COL_GRUPPO, cls: '' }] : []),
     { label: S.DATA_COL_SPECIE, cls: '' },
     { label: S.DATA_COL_PARTICELLA, cls: '' },
-    ...(showGroup ? [{ label: S.DATA_COL_GRUPPO, cls: '' }] : []),
     { label: S.DATA_COL_D, cls: 'num' },
     { label: S.DATA_COL_H, cls: 'num' },
     { label: '', cls: 'tree-delete' },
@@ -3378,9 +3319,9 @@ function renderTreesTable(trees) {
     const tr = document.createElement('tr');
     const cells = [
       { v: t.numero == null ? '' : '' + t.numero, cls: 'num tree-number' },
+      ...(showGroup ? [{ v: t.gruppo || '', cls: 'tree-group' }] : []),
       { v: t.specie || '', cls: 'tree-species' },
       { v: isSamplesMode() ? sampleAreaTextForTree(t) : (t.particella || ''), cls: 'tree-parcel' },
-      ...(showGroup ? [{ v: t.gruppo || '', cls: 'tree-group' }] : []),
       { v: t.d_cm == null ? '' : '' + t.d_cm, cls: 'num tree-d' },
       { v: t.h_m == null ? '' : '' + t.h_m, cls: 'num tree-h' },
     ];

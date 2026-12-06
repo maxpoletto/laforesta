@@ -308,11 +308,20 @@ Missing groups in old uploads remain valid without changing their checksums.
 
 ### Session tree list and dendrometric summary
 
-For active martellate, predefined surveys and free tree surveys, **Dati
-raccolti** has two tabs: **Elenco alberi** and **Riassunto**.
-The list fills the remaining viewport below the header, tabs and group counts;
-its rows scroll with sticky column headers while **Mappa** and **Chiudi** stay
-visible. Observation and point data retain their existing list views.
+Active martellate offer **Elenco / Riassunto**, **Gruppi / Mappa**, then a
+full-width **Fine** button. Tree surveys offer **Elenco / Riassunto**, then
+full-width **Mappa** and **Fine** buttons. Point surveys and observations offer
+**Elenco / Mappa**, then **Fine**. Each opens its destination directly, with no
+active-session tabs or **Dati raccolti** title. **Indietro** at top left returns
+to the unfinished recording entry. Lists fill the remaining viewport and scroll
+with sticky column headers.
+
+Operational groups appear only for martellate. Survey recording, lists and
+navigation have no group controls. Legacy locally stored survey groups are
+ignored. The **Gruppi** view lists group, tree count and locally estimated
+volume, including unassigned trees and totals, using the same calculations as
+**Riassunto**. Opening the point list flushes its pending GPS trace window
+without ending the trace.
 
 The summary stacks **Numero alberi**, **Volume** and **Area basimetrica**
 vertically in its own scroll area. It reuses Abies' chart renderer, species
@@ -323,7 +332,7 @@ message identifies partial totals when height or coefficients are missing.
 Older offline bundles can still show counts and basal area.
 
 Everything is computed from the current session's saved IndexedDB trees.
-Deleting a tree refreshes the summary. Tab changes and leaving the data screen
+Deleting a tree refreshes the summary. Changing views and leaving the summary
 release the chart instances. No aggregates or chart images are stored or
 uploaded. Chart.js, the shared calculation
 modules and chart CSS are part of the offline shell. Only the small equation,

@@ -124,7 +124,7 @@ const S = {
   REC_OBSERVATION_NO_CATEGORIES: 'Nessuna categoria disponibile.',
 
   // Visualizza dati raccolti screen
-  DATA_TITLE: 'Dati raccolti',
+  REC_LIST: 'Elenco',
   DATA_LIST_TAB: 'Elenco alberi',
   DATA_SUMMARY_TAB: 'Riassunto',
   DATA_SUMMARY_LOADING: 'Calcolo del riassunto…',

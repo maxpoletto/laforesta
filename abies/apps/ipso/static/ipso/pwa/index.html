@@ -196,27 +196,22 @@
       <div id="numpad" class="numpad"></div>
 
       <button id="btn-save" class="btn-primary btn-big" type="button" disabled></button>
-      <div class="rec-actions">
+      <div class="rec-actions" id="field-navigation">
         <button id="btn-view-data" class="btn-secondary" type="button"></button>
-        <button id="btn-end" class="btn-secondary" type="button"></button>
+        <button id="btn-view-summary" class="btn-secondary" type="button"></button>
+        <button id="btn-view-groups" class="btn-secondary" type="button"></button>
+        <button id="btn-rec-map" class="btn-secondary" type="button"></button>
+        <button id="btn-end" class="btn-secondary field-end" type="button"></button>
       </div>
-      <button id="btn-rec-map" class="btn-secondary btn-big" type="button"></button>
     </section>
 
     <!-- ============= VISUALIZZA DATI RACCOLTI ============= -->
     <section id="screen-data" class="screen" hidden>
-      <h1 id="data-title"></h1>
-      <div id="data-tabs" class="data-tabs" role="tablist" aria-labelledby="data-title" hidden>
-        <button id="data-tab-list" type="button" role="tab" aria-controls="data-panel-list" aria-selected="true"></button>
-        <button id="data-tab-summary" type="button" role="tab" aria-controls="data-panel-summary" aria-selected="false" tabindex="-1"></button>
+      <div class="data-header">
+        <button id="btn-data-back" class="btn-secondary" type="button"></button>
+        <h1 id="data-title"></h1>
       </div>
       <div id="data-panel-list" class="data-list-panel" role="tabpanel" aria-labelledby="data-tab-list" tabindex="0">
-        <div class="data-section" id="section-data-groups">
-          <h2 class="data-section-h" id="data-groups-h"></h2>
-          <div id="data-groups-wrap" class="data-table-wrap">
-            <table class="data-table" id="data-groups-table"></table>
-          </div>
-        </div>
         <div class="data-section data-section-trees">
           <h2 class="data-section-h" id="data-trees-h"></h2>
           <div id="data-trees-wrap" class="data-table-wrap data-table-scroll">
@@ -225,6 +220,7 @@
         </div>
       </div>
 
+      <div id="data-panel-groups" class="data-summary-panel" hidden></div>
       <div id="data-panel-summary" class="data-summary-panel" role="tabpanel" aria-labelledby="data-tab-summary" tabindex="0" hidden>
         <p id="data-summary-status" class="hint" role="status" hidden></p>
         <div id="data-summary-legend-row" class="dendrometry-species-row" hidden>
@@ -251,10 +247,6 @@
         </div>
       </div>
 
-      <div class="data-actions">
-        <button id="btn-data-map" class="btn-secondary btn-big" type="button"></button>
-        <button id="btn-data-close" class="btn-secondary btn-big" type="button"></button>
-      </div>
     </section>
 
     <!-- ============= MAP ============= -->
