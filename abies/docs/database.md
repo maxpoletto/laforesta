@@ -578,6 +578,7 @@ aggregate volume is materialized on `harvest_plan_item.volume_marked_m3`
 display totals.
 
 - tree_mark: (id:int, harvest_plan_item_id:int, tree_id:int, parcel_id:int,
+  group:string optional (A–Z),
   number:int nullable, lat:real nullable, lon:real nullable,
   acc_m:int nullable, date:date, d_cm:int, h_m:decimal nullable,
   h_measured:bool, volume_m3:decimal nullable, mass_q:decimal nullable,

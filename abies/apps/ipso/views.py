@@ -85,7 +85,7 @@ from apps.piano_di_taglio.mark_import import (
 from config import strings as S
 from config.constants import (
     DIAMETER_CLASS_CENTERED, FIELD_DIAMETER_CLASS_MODE, FIELD_VOLUME_COEFFICIENTS,
-    FIELD_VOLUME_M3, IPSO_REF_SPECIES_NAMES,
+    FIELD_VOLUME_M3, FIELD_GROUP, IPSO_REF_SPECIES_NAMES,
     COLUMNS, DETAIL, DIGEST_OBSERVATIONS, DUPLICATE, ERROR, FIELD_ACC_M,
     FIELD_CHECKSUM, FIELD_COPPICE, FIELD_DAMAGED, FIELD_CLIENT_PHOTO_ID,
     FIELD_CLIENT_RECORD_ID, FIELD_ERROR_SUMMARY,
@@ -666,6 +666,8 @@ def _history_mark_detail(history_id: int) -> dict:
     )
     trees = [_history_tree_row(mark) for mark in marks]
     payload = _history_mark_row(item, len(trees))
+    for row, mark in zip(trees, marks):
+        row[FIELD_GROUP] = mark.group
     payload[FIELD_MAPPED_TREE_COUNT] = _mapped_tree_count(trees)
     payload[FIELD_TREES] = trees
     return payload

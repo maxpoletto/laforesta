@@ -1367,7 +1367,7 @@ def generate_hypso_params() -> None:
     logger.info('%s.json.gz: %s rows', DIGEST_HYPSO_PARAMS, len(rows))
 
 
-MARK_TREE_COLUMNS = [ROW_ID, VERSION, S.COL_DATE, S.COL_PARCEL, S.COL_NUMBER,
+MARK_TREE_COLUMNS = [ROW_ID, VERSION, S.COL_DATE, S.COL_PARCEL, S.COL_NUMBER, S.COL_GROUP,
                      S.COL_SPECIES, S.COL_D_CM, S.COL_H_M, S.COL_H_MEASURED,
                      S.COL_V_M3, S.COL_MASS_Q,
                      S.COL_LAT, S.COL_LON, S.COL_ACC_M, S.COL_OPERATOR]
@@ -1379,7 +1379,7 @@ def build_tree_mark_record(tm) -> list:
     Caller must pre-load `tree.species` and `parcel`.
     """
     return [
-        tm.id, tm.version, tm.date.isoformat(), tm.parcel.name, tm.number,
+        tm.id, tm.version, tm.date.isoformat(), tm.parcel.name, tm.number, tm.group,
         tm.tree.species.common_name,
         tm.d_cm, float_or_none(tm.h_m), tm.h_measured,
         float(tm.volume_m3) if tm.volume_m3 is not None else None,

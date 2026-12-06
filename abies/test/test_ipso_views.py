@@ -709,7 +709,7 @@ def test_history_detail_requires_bearer_and_returns_tree_fields(
     assert data[FIELD_TREE_COUNT] == 2
     assert data[FIELD_MAPPED_TREE_COUNT] == 1
     assert data[FIELD_TREES][0] == {
-        FIELD_NUMBER: 1, FIELD_PARCEL: 'Capistrano/1', 'volume_m3': 1.2345,
+        FIELD_NUMBER: 1, FIELD_PARCEL: 'Capistrano/1', 'volume_m3': 1.2345, 'group': '',
         FIELD_SPECIES_ID: species[0].id,
         FIELD_SPECIES: 'Abete',
         FIELD_D_CM: 31,
