@@ -197,6 +197,9 @@ function canonicalRecord(sess, t, reference) {
     [FIELD_LON]: t.lon == null ? null : t.lon,
     [FIELD_ACC_M]: t.acc_m == null ? null : t.acc_m,
   };
+  if ((sess.mode || IPSO_MODE_MARTELLATE) === IPSO_MODE_MARTELLATE) {
+    record[FIELD_GROUP] = t.gruppo || '';
+  }
   if ((sess.mode || IPSO_MODE_MARTELLATE) === IPSO_MODE_SAMPLES) {
     Object.assign(record, sampleRecordContext(reference, sess, t, parcelId));
   } else if ((sess.mode || IPSO_MODE_MARTELLATE) === IPSO_MODE_FREE_SURVEY) {
