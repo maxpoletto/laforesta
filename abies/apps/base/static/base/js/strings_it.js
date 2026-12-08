@@ -43,10 +43,12 @@ export const TABLE_LABELS = {
   actionEdit: ACTION_EDIT,
   actionDelete: ACTION_DELETE,
   selectForDelete: 'Seleziona elementi da eliminare',
+  selectForEdit: 'Seleziona elementi da modificare',
   cancelSelection: 'Annulla selezione',
   selectRow: 'Seleziona riga {id}',
   selectedCount: '{count} selezionati',
   deleteSelected: 'Elimina selezionati ({count})',
+  editSelected: 'Modifica selezionati ({count})',
   selectionCleared: 'Selezione azzerata: i filtri o i dati sono cambiati.',
   boolYes: 'Sì',
   boolNo: 'No',
@@ -651,6 +653,9 @@ export const COL_PERIOD_Y             = 'Turno (a)';
 export const COL_OPERATOR             = 'Operatore';
 export const COL_NUMBER               = 'Numero';
 export const COL_GROUP                = 'Gruppo';
+export const MARK_BULK_TITLE = count => `Modifica alberi martellati (${count})`;
+export const MARK_BULK_FIELDS = 'Scegli di modificare il gruppo, l’operatore o entrambi.';
+export const MARK_BULK_RESELECT = 'Chiudi e seleziona di nuovo gli alberi: uno o più dati sono cambiati.';
 export const COL_H_MEASURED           = 'h misurata';
 export const COL_FUNCTION             = 'funzione';
 export const COL_A                    = 'a';

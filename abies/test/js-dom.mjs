@@ -56,7 +56,7 @@ export class Element {
     const attr = selector.match(/\[([^=\]]+)(?:="([^"]*)")?\]/);
     if (attr && (attr[2] === undefined ? this.getAttribute(attr[1]) == null : this.getAttribute(attr[1]) !== attr[2])) return false;
     const plain = selector.replace(/\[[^\]]+\]/g, '');
-    const tag = plain.match(/^[a-z]+/i)?.[0];
+    const tag = plain.match(/^[a-z][a-z0-9-]*/i)?.[0];
     if (tag && tag !== this.tagName) return false;
     return [...plain.matchAll(/\.([\w-]+)/g)].every(match => this.classList.contains(match[1]));
   }

@@ -36,6 +36,17 @@ updates are suppressed; password-only user updates are displayed as
 recalculations are intentionally omitted because the underlying marks and
 harvest rows carry the meaningful operational changes.
 
+## Selected marked-tree corrections
+
+A bulk correction to **Gruppo** or **Operatore** produces one update event
+under **Voce piano di taglio**. The existing intervention history carries a
+`mark_changes` JSON snapshot with each changed tree's stable ID, recorded
+number, and old and new metadata. The two audit columns identify trees by their
+recorded numbers, or **(senza numero)** when unnumbered, beside the intervention
+context. Subsequent tree edits or deletion do not change this frozen breakdown.
+The event records the acting user and time without changing the intervention's
+edit token, timestamps or materialized totals. No-op batches create no event.
+
 ## Deleted harvests
 
 For a deleted harvest, the previous value includes the species breakdown in

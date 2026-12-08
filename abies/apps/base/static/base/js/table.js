@@ -53,10 +53,12 @@ const DEFAULT_LABELS = {
   actionEditIcon: '',
   actionDelete: 'Delete',
   selectForDelete: 'Select items to delete',
+  selectForEdit: 'Select items to edit',
   cancelSelection: 'Cancel selection',
   selectRow: 'Select row {id}',
   selectedCount: '{count} selected',
   deleteSelected: 'Delete selected ({count})',
+  editSelected: 'Edit selected ({count})',
   selectionCleared: 'Selection cleared because the filters or records changed.',
   boolYes: 'Yes',
   boolNo: 'No',
@@ -97,6 +99,7 @@ export class TableWrapper {
    * @param {boolean} [opts.canModify]
    * @param {{onEdit?: function(number), onDelete?: function(number),
    *         onDeleteSelected?: function(Array<Array>): Promise<boolean>,
+   *         onEditSelected?: function(Array<Array>): Promise<boolean>,
    *         onAdd?: function, extra?: Array<{key: string, title: string,
    *         icon: string, onClick: function(number, Array), visible?: function(Array): boolean}>,
    *         editVisible?: function(Array): boolean,
@@ -153,6 +156,7 @@ export class TableWrapper {
     this._summaryEl = null;
     this._selectedRowId = null;
     this._deleteMode = false;
+    this._selectionAction = 'delete';
     this._deleteBusy = false;
     this._deleteSelection = new Map();
     this._deleteBar = null;
@@ -250,7 +254,7 @@ export class TableWrapper {
     this._applySelectedRow();
   }
 
-  /** Whether row clicks currently select records for deletion. */
+  /** Whether row clicks currently select records for a batch action. */
   get deleteSelectionActive() { return this._deleteMode; }
 
   /** Tear down DOM and timers. */
@@ -276,7 +280,7 @@ export class TableWrapper {
     this._el.className = 'table-page';
 
     if (this.inlineToolbar) this._buildToolbar();
-    if (this.canModify && this.actions.onDeleteSelected) this._buildDeleteControls();
+    if (this.canModify && (this.actions.onDeleteSelected || this.actions.onEditSelected)) this._buildDeleteControls();
 
     this._tableEl = document.createElement('div');
     this._tableEl.className = 'table-scroll';
@@ -450,7 +454,7 @@ export class TableWrapper {
       // Stop page-level cell navigation as well as row editing while selecting.
       e.stopPropagation();
       if (e.target.closest('a')) e.preventDefault();
-      if (!this._deleteBusy && actionVisible(this.actions.deleteVisible, rowData)) {
+      if (!this._deleteBusy && this._selectionVisible(rowData)) {
         if (this._deleteSelection.has(rowId)) this._deleteSelection.delete(rowId);
         else this._deleteSelection.set(rowId, [...rowData]);
         this._deleteNotice.textContent = '';
@@ -591,26 +595,36 @@ export class TableWrapper {
     const header = [...this._tableEl.querySelectorAll('.sortable-table-header')]
       .find(cell => cell.dataset.column === '_actions');
     if (!header) return;
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'action-icon table-delete-toggle';
-    button.addEventListener('click', event => {
-      event.stopPropagation();
-      if (this._deleteBusy) return;
-      this._deleteMode = !this._deleteMode;
-      this._deleteSelection.clear();
-      this._deleteNotice.textContent = '';
-      this._syncDeleteControls();
-      this._table.updateTable();
-      this._applySelectedRow();
-    });
-    header.replaceChildren(button);
+    header.replaceChildren();
+    for (const kind of ['edit', 'delete']) {
+      if (!(kind === 'edit' ? this.actions.onEditSelected : this.actions.onDeleteSelected)) continue;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = `action-icon table-${kind}-toggle`;
+      button.dataset.selectionAction = kind;
+      button.addEventListener('click', event => {
+        event.stopPropagation();
+        if (this._deleteBusy) return;
+        this._deleteMode = !(this._deleteMode && this._selectionAction === kind);
+        this._selectionAction = kind;
+        this._deleteSelection.clear();
+        this._deleteNotice.textContent = '';
+        this._syncDeleteControls();
+        this._table.updateTable();
+        this._applySelectedRow();
+      });
+      header.appendChild(button);
+    }
     this._syncDeleteControls();
+  }
+
+  _selectionVisible(row) {
+    return actionVisible(this._selectionAction === 'edit' ? this.actions.editVisible : this.actions.deleteVisible, row);
   }
 
   _renderActions(cell, row) {
     if (!this._deleteMode) return renderRowActions(cell, this.actions, this.labels, row);
-    if (!actionVisible(this.actions.deleteVisible, row)) return;
+    if (!this._selectionVisible(row)) return;
     const slot = document.createElement('span');
     slot.className = 'table-delete-choice';
     const checkbox = document.createElement('input');
@@ -627,20 +641,25 @@ export class TableWrapper {
     if (!this._deleteBar) return;
     this._deleteBar.hidden = !this._deleteMode;
     this._tableEl?.classList.toggle('table-scroll-delete-selection', this._deleteMode);
-    const button = this._tableEl?.querySelector('.table-delete-toggle');
-    if (button) {
-      const label = this._deleteMode ? this.labels.cancelSelection : this.labels.selectForDelete;
-      button.textContent = this._deleteMode ? '\u00D7' : '';
+    for (const button of this._tableEl?.querySelectorAll('[data-selection-action]') || []) {
+      const kind = button.dataset.selectionAction;
+      const active = this._deleteMode && this._selectionAction === kind;
+      const label = active ? this.labels.cancelSelection
+        : kind === 'edit' ? this.labels.selectForEdit : this.labels.selectForDelete;
+      button.textContent = active ? '\u00D7' : '';
       button.title = label;
       button.setAttribute('aria-label', label);
-      button.setAttribute('aria-pressed', String(this._deleteMode));
+      button.setAttribute('aria-pressed', String(active));
       button.disabled = this._deleteBusy;
     }
     const count = this._deleteSelection.size;
     this._deleteBar.querySelector('.table-delete-count').textContent =
       this.labels.selectedCount.replace('{count}', count);
     const submit = this._deleteBar.querySelector('.table-delete-selected');
-    submit.textContent = this.labels.deleteSelected.replace('{count}', count);
+    const editing = this._selectionAction === 'edit';
+    submit.classList.toggle('btn-save', editing);
+    submit.classList.toggle('btn-delete', !editing);
+    submit.textContent = (editing ? this.labels.editSelected : this.labels.deleteSelected).replace('{count}', count);
     submit.disabled = this._deleteBusy || count === 0;
   }
 
@@ -678,7 +697,8 @@ export class TableWrapper {
     this._syncDeleteControls();
     this._applySelectedRow();
     try {
-      const removed = await this.actions.onDeleteSelected([...this._deleteSelection.values()]);
+      const action = this._selectionAction === 'edit' ? this.actions.onEditSelected : this.actions.onDeleteSelected;
+      const removed = await action([...this._deleteSelection.values()]);
       if (this._disposed) return;
       if (removed) {
         this._deleteMode = false;
@@ -748,7 +768,7 @@ function withNaturalSort(Base) {
 // ---------------------------------------------------------------------------
 
 function hasRowActions(actions) {
-  return !!(actions.onEdit || actions.onDelete || actions.onDeleteSelected || extraActions(actions).length);
+  return !!(actions.onEdit || actions.onDelete || actions.onDeleteSelected || actions.onEditSelected || extraActions(actions).length);
 }
 
 function extraActions(actions) {
@@ -766,7 +786,8 @@ function toolbarActionVisible(action) {
 }
 
 function actionCount(actions) {
-  return (actions.onEdit ? 1 : 0) + extraActions(actions).length + (actions.onDelete ? 1 : 0);
+  return (actions.onEdit || actions.onEditSelected ? 1 : 0) + extraActions(actions).length
+    + (actions.onDelete || actions.onDeleteSelected ? 1 : 0);
 }
 
 function actionColumnWidth(count) {

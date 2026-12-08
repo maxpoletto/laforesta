@@ -811,6 +811,14 @@ class HarvestPlanItemState(models.IntegerChoices):
     CLOSED     = 4, S.STATE_CLOSED
 
 
+class MarkEditHistoryDetails(models.Model):
+    """Frozen before/after metadata for a single selected-tree operation."""
+    mark_changes = models.JSONField(null=True, blank=True)
+
+    class Meta:
+        abstract = True
+
+
 class HarvestPlanItem(TimestampedModel):
     """Scheduled harvest of a parcel (or region-wide intervento) within a
     plan.
@@ -862,7 +870,7 @@ class HarvestPlanItem(TimestampedModel):
     unhealthy = models.BooleanField(default=False)
     psr = models.BooleanField(default=False)
     note = models.CharField(max_length=255, blank=True)
-    history = HistoricalRecords()
+    history = HistoricalRecords(bases=[MarkEditHistoryDetails])
 
     class Meta:
         verbose_name = S.HARVEST_PLAN_ITEM

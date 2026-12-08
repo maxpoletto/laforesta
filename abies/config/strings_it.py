@@ -358,6 +358,12 @@ AUDIT_INSERT = 'Inserimento'
 AUDIT_UPDATE = 'Modifica'
 AUDIT_DELETE = 'Eliminazione'
 AUDIT_HARVEST_SPECIES_MASSES = 'Specie (q)'
+AUDIT_MARK_METADATA = 'Alberi martellati'
+MARK_NO_GROUP = 'Nessun gruppo'
+MARK_UNNUMBERED = '(senza numero)'
+ERR_MARK_BULK_FIELDS = 'Scegli di modificare il gruppo, l’operatore o entrambi.'
+ERR_MARK_BULK_OPERATOR = 'Inserisci un operatore di non più di 100 caratteri.'
+ERR_MARK_BULK_SELECTION = 'Selezione di alberi da modificare non valida.'
 
 # Settings
 PASSWORD_MISMATCH = 'Le password non coincidono.'

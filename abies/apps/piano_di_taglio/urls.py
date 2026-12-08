@@ -2,7 +2,7 @@
 
 from django.urls import path
 
-from apps.piano_di_taglio import views
+from apps.piano_di_taglio import mark_bulk_edit, views
 
 urlpatterns = [
     # Read endpoints (digests).
@@ -57,6 +57,8 @@ urlpatterns = [
          name='piano-di-taglio-mark-form-edit'),
     path('mark/save/', views.mark_save_view,
          name='piano-di-taglio-mark-save'),
+    path('mark/bulk-edit/', mark_bulk_edit.save,
+         name='piano-di-taglio-mark-bulk-edit'),
     path('mark/delete/', views.mark_delete_view,
          name='piano-di-taglio-mark-delete'),
     path('mark/import-csv/', views.mark_csv_import_view,

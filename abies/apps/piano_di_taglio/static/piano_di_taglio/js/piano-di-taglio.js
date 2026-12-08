@@ -9,6 +9,7 @@
  */
 
 import { confirmDeleteSelection } from '../../base/js/table-delete.js';
+import { editSelectedMarks } from './mark-bulk-edit.js';
 import * as cache from '../../base/js/cache.js';
 import {
   searchTerms, tableCellForColumn, TableWrapper,
@@ -1470,6 +1471,7 @@ async function appendItemMarkTreesSection(card, itemId, state) {
       onAdd: () => showNewMarkForm(itemId),
       onEdit: rowId => showEditMarkForm(itemId, rowId),
       onDelete: rowId => deleteMarkRow(itemId, rowId),
+      onEditSelected: rows => editSelectedMarks({itemId, rows, columns: view.digest.columns, onWrite: applyWriteResponse}),
       onDeleteSelected: rows => confirmDeleteSelection({
         dataId, rows, columns: view.digest.columns, url: MARK_DELETE_URL,
         body: { [FIELD_HARVEST_PLAN_ITEM_ID]: itemId },

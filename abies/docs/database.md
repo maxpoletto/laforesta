@@ -381,6 +381,12 @@ explicitly reuses the same `tree_id`.
     | `harvesting → closed` | manual: `harvest_transition` (open=false) |
     | `closed → open` | manual, admin-only: `harvest_transition` (open=true) |
   - `year_planned` is the planned year.
+  - The existing `base_historicalharvestplanitem` table also has nullable JSON
+    `mark_changes`, populated only for selected marked-tree metadata edits.
+    Each element contains a `row_id`, the recorded tree `number`, and
+    `before`/`after` dictionaries whose keys are `group` and/or `operator`.
+    One history event represents the whole
+    batch; the live intervention row and its edit clocks remain unchanged.
   - `date_actual` is the date of the earliest `tree_mark` (and so the date
     of the implicit `planned → marked` transition). NULL while state is
     still `planned`. For coppice items it is set by the manual

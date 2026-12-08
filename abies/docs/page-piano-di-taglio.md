@@ -421,6 +421,23 @@ The modal displays:
    intervention's lifecycle state unchanged: deleting the last mark does not
    move a `marked` intervention back to `planned`.
 
+   The pencil in the action-column header enters bulk-edit selection mode.
+   **Modifica selezionati (N)** opens one form for the selected trees, including
+   selections spanning table pages. Checkboxes choose whether **Gruppo**,
+   **Operatore**, or both are changed. Unchecked fields retain their individual
+   values; **Nessun gruppo** explicitly clears grouping. No other tree fields
+   are editable in this form. Cancel preserves the selection.
+
+   The server accepts only these metadata fields and verifies the complete
+   selection and its row versions under the intervention's write lock. A
+   closed worksite, missing row or stale version rejects the whole operation.
+   Changed rows advance their versions once; unchanged rows remain untouched.
+   Stored measurements, volume, mass, import fingerprints and intervention
+   totals and edit clocks are preserved. Successful batches create one audit
+   event containing every changed tree's ID and before/after metadata. A batch
+   that changes no values creates no audit event. On a conflict, the form must
+   be closed and the trees selected again.
+
    **Updating the display after changes.** Adding or editing a mark, deleting
    one or several marks, and receiving refreshed data update the existing
    table, map and dendrometric summary. This also applies to edits and deletions
@@ -697,6 +714,7 @@ given `harvest_plan_item_id`):
 | Transition save (Apri/Chiudi/Riapri) | `harvest_plan_items`, `audit`, `future_production` | `harvest_plan_items` via `patches` |
 | Harvest save (from Prelievi page) | `prelievi`, `harvest_plan_items`, `audit` | `harvest_plan_items` via `patches` (cross-domain) |
 | Mark save/delete | `mark_trees_<item-id>`, `harvest_plan_items`, `future_production`, `audit` | Mark row via `patches`/`deletes`; materialized item via `patches` |
+| Mark bulk metadata edit | `mark_trees_<item-id>`, `audit` | Changed mark rows via `patches`; parent and derived values unchanged |
 | Mark CSV import | same as mark save/delete | Affected mark/item caches force-refreshed (bulk path) |
 | Species save (Impostazioni) | all existing `mark_trees_*` plus shared species/Bosco/Prelievi digests and `audit` | Full `mark_trees_*` cache family evicted |
 | Parcel metadata save (Bosco) | `parcels`, `harvest_plan_items`, `future_production`, `audit` | `parcels` patched; plan-item and future caches evicted |

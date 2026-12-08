@@ -10,7 +10,7 @@ from config import strings as S
 from config.constants import ROW_ID, ROWS, STATUS, STATUS_NOT_FOUND
 
 
-def parse_delete_rows(body, *, row_id=None):
+def parse_delete_rows(body, *, row_id=None, selection_error=S.ERR_DELETE_SELECTION_INVALID):
     """Normalize the single-row body or an explicit nonempty selection.
 
     Each row carries its own cached edit token. Never interpret an omitted or
@@ -19,16 +19,16 @@ def parse_delete_rows(body, *, row_id=None):
     if ROWS in body:
         rows = body[ROWS]
         if row_id is not None or ROW_ID in body or not isinstance(rows, list) or not rows:
-            return None, validation_error([S.ERR_DELETE_SELECTION_INVALID])
+            return None, validation_error([selection_error])
     else:
         rows = [{**body, ROW_ID: row_id if row_id is not None else body.get(ROW_ID)}]
     result = {}
     for row in rows:
         if not isinstance(row, dict) or not json_fields_valid(row):
-            return None, validation_error([S.ERR_DELETE_SELECTION_INVALID])
+            return None, validation_error([selection_error])
         pk = int_or_none(row.get(ROW_ID))
         if pk is None or pk <= 0 or pk in result:
-            message = (S.ERR_DELETE_SELECTION_INVALID if ROWS in body
+            message = (selection_error if ROWS in body
                        else S.ERR_ROW_ID_INVALID)
             return None, validation_error([message])
         result[pk] = row

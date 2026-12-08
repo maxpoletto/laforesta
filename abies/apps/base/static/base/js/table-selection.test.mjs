@@ -81,8 +81,9 @@ assert.equal(container.children.length, 0);
 
 const readOnly = new Element();
 new TableWrapper({ container: readOnly, digest, canModify: false,
-  actions: { onDeleteSelected() {} } });
+  actions: { onDeleteSelected() {}, onEditSelected() {} } });
 assert.equal(readOnly.querySelector('.table-delete-toggle'), null);
+assert.equal(readOnly.querySelector('.table-edit-toggle'), null);
 const ordinary = new Element();
 new TableWrapper({ container: ordinary, digest, canModify: true,
   actions: { onDelete() {} } });
@@ -163,3 +164,27 @@ assert.equal(externalHost.querySelector('.btn-export'), null,
   'External export is not duplicated inside the table');
 externalTable.destroy();
 console.log('Table selection integration tests passed');
+
+const editHost = new Element();
+let editedBatch = null;
+const editTable = new TableWrapper({
+  container: editHost, digest, canModify: true, labels: TABLE_LABELS,
+  actions: {onEdit() {}, onDelete() {}, onDeleteSelected: async () => true,
+    onEditSelected: async rows => { editedBatch = rows; return true; }},
+});
+const editToggle = editHost.querySelector('.table-edit-toggle');
+assert.ok(editToggle, 'Bulk editing has its own pencil in the action header');
+await editToggle.dispatch();
+assert.equal(editHost.querySelectorAll('input[type="checkbox"]').length, 25);
+await editHost.querySelectorAll('.sortable-table-row')[0].dispatch();
+await editHost.querySelector('[data-action="next"]').dispatch();
+await editHost.querySelectorAll('.sortable-table-row')[0].dispatch();
+const editSubmit = editHost.querySelector('.table-delete-selected');
+assert.ok(editSubmit.classList.contains('btn-save'), 'The selected edit action is affirmative');
+assert.equal(editSubmit.textContent, 'Modifica selezionati (2)');
+await editSubmit.dispatch();
+assert.deepEqual(editedBatch.map(row => row[0]), [1, 26]);
+assert.equal(editTable.deleteSelectionActive, false);
+await editHost.querySelector('.table-delete-toggle').dispatch();
+assert.ok(editHost.querySelector('.table-delete-selected').classList.contains('btn-delete'));
+editTable.destroy();

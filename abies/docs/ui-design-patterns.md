@@ -168,6 +168,13 @@ It returns a promise resolving to true only after successful deletion.
 versioned-delete request handling in `forms.js`. Plan/survey deletion retains
 its separate export safeguards.
 
+Marked-tree tables also opt into `actions.onEditSelected(rows)`. A header
+pencil enters the same selection mechanism, with a green
+**Modifica selezionati (N)** action. Pagination, version snapshots, selection
+invalidation and control locking follow the deletion rules. The domain form
+chooses the allowed fields; changing the selection action clears the previous
+selection. Successful edits exit selection mode, while cancellation retains it.
+
 ### Browser layout verification
 
 The self-checking fixture in [`test/js/table-layout.html`](../test/js/table-layout.html)

@@ -1,5 +1,16 @@
 /* Piano di taglio — page styles. */
 
+.pdt-mark-bulk-edit .form-group > label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pdt-mark-bulk-edit input[type="checkbox"] {
+  margin: 0;
+  flex-shrink: 0;
+}
+
 .pdt-header {
   display: flex;
   align-items: center;

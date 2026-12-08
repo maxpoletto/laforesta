@@ -756,7 +756,11 @@ def _audit_rows(model, manager, table_label, field_labels, events):
         label = timezone.localtime(entry.history_date).strftime('%Y-%m-%d %H:%M:%S')
         action = _ACTION_MAP.get(ht, ht)
 
-        if ht == '+':
+        if getattr(entry, 'mark_changes', None):
+            context = _format_fields(model, entry, field_labels, value_cache)
+            row = tuple(_append_audit_note(context, _format_audit_mark_changes(entry.mark_changes, side))
+                        for side in ('before', 'after'))
+        elif ht == '+':
             row = ('', _format_fields(model, entry, field_labels, value_cache))
         elif ht == '~' and pk in prev_map:
             row = _format_update(
@@ -781,6 +785,21 @@ def _audit_rows(model, manager, table_label, field_labels, events):
         events.append((entry.history_date, model._meta.label_lower, entry.history_id,
                        [identity, ts, user, table_label, action, before, after, label]))
         prev_map[pk] = entry
+
+
+def _format_audit_mark_changes(changes, side) -> str:
+    labels = {'group': S.COL_GROUP, 'operator': S.COL_OPERATOR}
+    rows = []
+    for change in changes:
+        fields = []
+        for key, value in change[side].items():
+            if key == 'group' and not value:
+                value = S.MARK_NO_GROUP
+            fields.append(f'{labels[key]}: {value}')
+        number = change.get('number')
+        identity = S.MARK_UNNUMBERED if number is None else f'{S.COL_NUMBER} {number}'
+        rows.append(f"{identity}: {', '.join(fields)}")
+    return f"{S.AUDIT_MARK_METADATA}: {'; '.join(rows)}"
 
 
 def _format_audit_harvest_species(entry) -> str:
