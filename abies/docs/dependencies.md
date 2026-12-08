@@ -91,6 +91,8 @@ for **Riduci vertici**.
 Ipso reuses the Location Pin and visibility icons. It uses local WebPs of
 th studio's [Map](https://www.flaticon.com/free-icon/map_7482019) for framing
 and [Layer](https://www.flaticon.com/free-icon/layer_6934396) for visibility settings.
+Its mark-map color switch uses th studio's locally cached
+[Color palette](https://www.flaticon.com/free-icon/color-palette_6934364).
 The Cartografia and Bosco guides share a local WebP of the Flaticon
 [Help icon](https://www.flaticon.com/free-icon/help_4989511).
 

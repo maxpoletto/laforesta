@@ -44,6 +44,11 @@ function fitRecordPoints(leaflet, points, leafletApi) {
   return true;
 }
 
+function recordMarkerStyle(style, color) {
+  if (!color) return style;
+  return {...style, fillColor:color, abiesMarkerTone:null, abiesStandardFillColor:null};
+}
+
 function createOrientationMap(opts) {
   const elementId = opts.elementId;
   const formatFeatureLabel = opts.formatFeatureLabel;
@@ -65,6 +70,7 @@ function createOrientationMap(opts) {
   let roadsLayer = null;
   let drawingsLayer = null;
   let recordsLayer = null;
+  let recordMarkers = [];
   let sampleAreasLayer = null;
   let paiLayer = null;
   let positionLayer = null;
@@ -103,7 +109,8 @@ function createOrientationMap(opts) {
           mapPalette.refreshSemanticMarkers(layer, e.name);
         }
       });
-      L.control.scale({ metric: true, imperial: false }).addTo(leaflet);
+      const scale = L.control.scale({ metric: true, imperial: false }).addTo(leaflet);
+      setupColorCaption(scale.getContainer());
       setupPaiPane();
       parcelsLayer = L.geoJSON(null, {
         style: featureStyle,
@@ -137,6 +144,26 @@ function createOrientationMap(opts) {
   }
 
   function ready() { return !!leaflet; }
+
+  function setupColorCaption(scale) {
+    const caption = opts.colorCaption;
+    if (!caption) return;
+    const container = document.getElementById(elementId);
+    const attribution = leaflet.attributionControl.getContainer();
+    const observer = new ResizeObserver(() => {
+      if (caption.hidden || !container.clientWidth) return;
+      const mapRect = container.getBoundingClientRect();
+      const scaleRect = scale.getBoundingClientRect();
+      const creditRect = attribution.getBoundingClientRect();
+      const fits = creditRect.left - scaleRect.right >= caption.offsetWidth + 12;
+      const left = fits ? (scaleRect.right + creditRect.left) / 2 - mapRect.left
+        : container.clientWidth / 2;
+      const bottom = fits ? 0 : mapRect.bottom - Math.min(scaleRect.top, creditRect.top) + 4;
+      caption.style.setProperty('--ipso-caption-left', left + 'px');
+      caption.style.setProperty('--ipso-caption-bottom', bottom + 'px');
+    });
+    for (const element of [container, scale, attribution, caption]) observer.observe(element);
+  }
 
   function setupPaiPane() {
     const pane = leaflet.getPane(PAI_PANE) || leaflet.createPane(PAI_PANE);
@@ -202,9 +229,10 @@ function createOrientationMap(opts) {
     });
   }
 
-  function renderRecords(records, {kind = 'tree', popup = false} = {}) {
+  function renderRecords(records, {kind = 'tree', popup = false, colorForRecord = null} = {}) {
     if (!recordsLayer) return;
     recordsLayer.clearLayers();
+    recordMarkers = [];
     if (!records || !records.length) return;
     const basemap = wrapper.getBasemap();
     const style = kind === 'observation' ? mapPalette.observationMarkerStyle(basemap)
@@ -213,7 +241,8 @@ function createOrientationMap(opts) {
     for (const rec of records) {
       const point = recordLatLng(rec);
       if (!point) continue;
-      const marker = L.circleMarker(point, style).addTo(recordsLayer);
+      const marker = L.circleMarker(point, recordMarkerStyle(style, colorForRecord?.(rec))).addTo(recordsLayer);
+      recordMarkers.push({record:rec, marker});
       const label = formatRecordLabel ? formatRecordLabel(rec) : '';
       if (label && popup) {
         const content = document.createElement('div');
@@ -222,6 +251,13 @@ function createOrientationMap(opts) {
       } else if (label) {
         marker.bindTooltip(label, { sticky: true });
       }
+    }
+  }
+
+  function setRecordColors(colorForRecord) {
+    const style = mapPalette.treeMarkerStyle(wrapper.getBasemap());
+    for (const {record, marker} of recordMarkers) {
+      marker.setStyle(recordMarkerStyle(style, colorForRecord(record)));
     }
   }
 
@@ -393,13 +429,13 @@ function createOrientationMap(opts) {
 
   return {
     ensure, ready, renderParcels, setParcelsVisible, renderOverlays,
-    renderRecords, renderSampleAreas, renderPai,
+    renderRecords, setRecordColors, renderSampleAreas, renderPai,
     updatePosition, updateHeading, center, fitRecords, fitFeatures, invalidate,
   };
 }
 
 if (typeof module !== 'undefined') {
   module.exports = {
-    createOrientationMap, recordLatLng, recordLatLngs, fitRecordPoints,
+    createOrientationMap, recordLatLng, recordLatLngs, fitRecordPoints, recordMarkerStyle,
   };
 }

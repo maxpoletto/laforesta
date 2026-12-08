@@ -672,8 +672,43 @@ body:has(#screen-map.history-detail:not([hidden])) > main { min-height: 0; }
   font-family: inherit;
 }
 
+.map-canvas .leaflet-control-scale {
+  margin: 0;
+}
+
 .map-canvas .leaflet-control-scale-line {
   font-size: 11px;
+  border-width: 1px;
+  border-top: 0;
+  border-radius: 0;
+  box-shadow: none;
+  text-shadow: none;
+}
+
+.map-color-caption {
+  position: absolute;
+  z-index: 800;
+  bottom: var(--ipso-caption-bottom, 0px);
+  left: var(--ipso-caption-left, 50%);
+  transform: translateX(-50%);
+  padding: 0 5px;
+  background: rgba(255, 255, 255, 0.85);
+  color: var(--gray-1);
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.ipso-color-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-inline-end: 5px;
+  border: 1px solid rgba(0, 0, 0, 0.35);
+  border-radius: 50%;
+  background: var(--ipso-dot-color);
+  vertical-align: baseline;
 }
 
 .ipso-position-heading-icon {

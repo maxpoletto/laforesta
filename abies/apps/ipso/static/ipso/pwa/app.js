@@ -49,6 +49,8 @@ const State = {
   mapGpsStandalone: false,
   mapPendingCenterOnFix: false,
   mapHistory: false,
+  mapColorModes: new Map(), // chosen mode per operation for this app lifetime
+  mapRecords: [],
   historyItem: null,
   historyDetail: null,
   historyLoadGeneration: 0,
@@ -1223,6 +1225,7 @@ async function loadHistoryDetail(item) {
 function renderHistoryTreesTable(trees) {
   const table = document.getElementById('history-trees-table');
   const mark = State.historyDetail?.kind === IPSO_HISTORY_MARK;
+  const speciesColor = mark ? IpsoPalette.markColorer(trees, State.reference, 'species') : null;
   const header = document.createElement('thead');
   const row = document.createElement('tr');
   for (const [column, label] of [S.DATA_COL_NUMBER, ...(mark ? [S.DATA_COL_GRUPPO] : []), S.DATA_COL_SPECIE, S.DATA_COL_PARTICELLA,
@@ -1242,6 +1245,11 @@ function renderHistoryTreesTable(trees) {
       const cell = document.createElement('td');
       if (column === 0 || column >= (mark ? 4 : 3)) cell.className = 'num';
       cell.textContent = value == null ? S.DATA_MISSING : String(value);
+      if (mark && column === 1 && typeof tree.group === 'string') {
+        setColorLabel(cell, tree.group || S.DATA_MISSING, IpsoPalette.groupColor(tree.group));
+        cell.title = tree.group || S.GROUP_UNASSIGNED;
+      }
+      if (mark && column === 2) setColorLabel(cell, cell.textContent, speciesColor(tree));
       row.appendChild(cell);
     }
     body.appendChild(row);
@@ -1336,6 +1344,7 @@ async function renderGroupsView(root, trees, history = false) {
         IpsoFormat.fmtInt(group.count), volume].entries()) {
         const cell = document.createElement('td');
         cell.textContent = value;
+        if (!i && group !== total) setColorLabel(cell, value, IpsoPalette.groupColor(group.group));
         if (i) cell.className = 'num';
         row.appendChild(cell);
       }
@@ -1592,6 +1601,9 @@ function wireMap() {
     enterMapScreen('screen-rec');
   });
   document.getElementById('btn-map-back').addEventListener('click', exitMapScreen);
+  const colors = document.getElementById('btn-map-colors');
+  colors.setAttribute('aria-label', S.MAP_TOGGLE_COLORS);
+  colors.addEventListener('click', toggleMapColors);
   for (const [id, label, action] of [
     ['btn-map-position', S.MAP_POSITION, centerMapOnPosition],
     ['btn-map-frame', S.MAP_FRAME, frameMap],
@@ -2837,6 +2849,7 @@ function ensureMap() {
   State.map = createOrientationMap({
     elementId: 'map',
     locationTools: document.getElementById('map-location-tools'),
+    colorCaption: document.getElementById('map-color-caption'),
     formatFeatureLabel: formatParcelText,
     featureName: parcelName,
     formatRecordLabel: formatMapRecordText,
@@ -2944,23 +2957,70 @@ function refreshMapSampleAreas() {
 
 async function renderMapRecords() {
   if (!State.map || !State.map.ready()) return;
+  updateMapColorControls();
   if (State.mapHistory) {
     const trees = State.historyDetail && State.historyDetail[FIELD_TREES] || [];
-    State.map.renderRecords(trees, { popup: true });
+    State.mapRecords = trees;
+    State.map.renderRecords(trees, {popup:true, colorForRecord:mapRecordColorer(trees)});
     return;
   }
   if (!State.session) {
+    State.mapRecords = [];
     State.map.renderRecords([]);
     return;
   }
   try {
+    const sessionId = State.session.id;
     const kind = isObservationMode() ? 'observation' : isPointSession() ? 'point' : 'tree';
-    const records = await Store.listTrees(State.db, State.session.id);
+    const records = await Store.listTrees(State.db, sessionId);
+    if (State.session?.id !== sessionId || State.mapHistory) return;
     records.sort((a, b) => a.seq - b.seq);
-    State.map.renderRecords(records, {kind});
+    State.mapRecords = records;
+    const colorForRecord = mapRecordColorer(records);
+    State.map.renderRecords(records, {kind, popup:!!colorForRecord, colorForRecord});
   } catch (e) {
     showToast(S.TOAST_MAP_POINTS_LOAD_ERROR(e.message));
   }
+}
+
+function markMapColorKey() {
+  if (State.mapHistory) return State.historyDetail?.kind === IPSO_HISTORY_MARK
+    ? 'history:' + State.historyDetail.id : null;
+  return !State.mapStandalone && State.session && activeMode().id === IpsoModes.MARTELLATE
+    ? 'session:' + State.session.id : null;
+}
+
+function mapRecordColorer(records) {
+  const key = markMapColorKey();
+  return key ? IpsoPalette.markColorer(records, State.reference,
+    mapGroupsAvailable() && State.mapColorModes.get(key) === 'group' ? 'group' : 'species') : null;
+}
+
+function mapGroupsAvailable() {
+  return !State.mapHistory || (State.historyDetail?.trees || []).every(tree => typeof tree.group === 'string');
+}
+
+function updateMapColorControls() {
+  const key = markMapColorKey();
+  const available = mapGroupsAvailable();
+  const groups = key && available && State.mapColorModes.get(key) === 'group';
+  const button = document.getElementById('btn-map-colors');
+  document.getElementById('map-color-control').hidden = button.hidden = !key;
+  button.disabled = !available;
+  button.title = !available ? S.HISTORY_GROUPS_UNAVAILABLE
+    : groups ? S.MAP_COLOR_TO_SPECIES : S.MAP_COLOR_TO_GROUP;
+  button.setAttribute('aria-pressed', groups ? 'true' : 'false');
+  const caption = document.getElementById('map-color-caption');
+  caption.hidden = !key;
+  caption.textContent = groups ? S.MAP_COLORS_GROUP : S.MAP_COLORS_SPECIES;
+}
+
+function toggleMapColors() {
+  const key = markMapColorKey();
+  if (!key || !State.map?.ready() || !mapGroupsAvailable()) return;
+  State.mapColorModes.set(key, State.mapColorModes.get(key) === 'group' ? 'species' : 'group');
+  updateMapColorControls();
+  State.map.setRecordColors(mapRecordColorer(State.mapRecords));
 }
 
 function refreshMapRecords() {
@@ -2999,6 +3059,7 @@ function formatMapRecordText(rec) {
   const bits = [];
   if (Number.isInteger(rec.numero)) bits.push('n. ' + rec.numero);
   if (rec.specie) bits.push(rec.specie);
+  if (activeMode().id === IpsoModes.MARTELLATE) bits.push(mapGroupLabel(rec.gruppo));
   if (rec.d_cm != null) bits.push('D=' + rec.d_cm);
   if (rec.h_m != null) bits.push('h=' + rec.h_m);
   return bits.join(' · ');
@@ -3008,6 +3069,9 @@ function formatHistoryMapRecordText(rec) {
   if (!rec) return '';
   const bits = [];
   if (rec[FIELD_SPECIES]) bits.push(rec[FIELD_SPECIES]);
+  if (State.historyDetail?.kind === IPSO_HISTORY_MARK && typeof rec.group === 'string') {
+    bits.push(mapGroupLabel(rec.group));
+  }
   if (rec[FIELD_D_CM] != null) {
     bits.push(S.HISTORY_TREE_DIAMETER(IpsoFormat.fmtInt(rec[FIELD_D_CM])));
   }
@@ -3015,6 +3079,10 @@ function formatHistoryMapRecordText(rec) {
     ? S.HISTORY_TREE_HEIGHT(IpsoFormat.fmtDecimal2(rec[FIELD_H_M]))
     : S.HISTORY_TREE_HEIGHT_MISSING);
   return bits.join(' · ');
+}
+
+function mapGroupLabel(group) {
+  return group ? S.MAP_RECORD_GROUP(group) : S.GROUP_UNASSIGNED;
 }
 
 function formatMapPaiText(rec) {
@@ -3286,6 +3354,7 @@ function renderTreesTable(trees) {
     return;
   }
   const showGroup = activeMode().id === IpsoModes.MARTELLATE;
+  const speciesColor = showGroup ? IpsoPalette.markColorer(trees, State.reference, 'species') : null;
   const colgroup = document.createElement('colgroup');
   const colClasses = [
     'col-number', ...(showGroup ? ['col-gruppo'] : []), 'col-specie', 'col-particella',
@@ -3331,6 +3400,11 @@ function renderTreesTable(trees) {
       const td = document.createElement('td');
       td.textContent = c.v;
       if (c.cls) td.className = c.cls;
+      if (showGroup && c.cls === 'tree-group') {
+        setColorLabel(td, t.gruppo || S.DATA_MISSING, IpsoPalette.groupColor(t.gruppo));
+        td.title = t.gruppo || S.GROUP_UNASSIGNED;
+      }
+      if (showGroup && c.cls === 'tree-species') setColorLabel(td, c.v, speciesColor(t));
       tr.appendChild(td);
     }
     const deleteTd = document.createElement('td');
@@ -3356,6 +3430,16 @@ function renderTreesTable(trees) {
     tbody.appendChild(tr);
   }
   tbl.appendChild(tbody);
+}
+
+function setColorLabel(cell, label, color) {
+  cell.textContent = label;
+  cell.title = label;
+  const dot = document.createElement('span');
+  dot.className = 'ipso-color-dot';
+  dot.setAttribute('aria-hidden', 'true');
+  dot.style.setProperty('--ipso-dot-color', color);
+  cell.prepend(dot);
 }
 
 function trashIcon() {

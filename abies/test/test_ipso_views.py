@@ -234,7 +234,8 @@ def test_ipso_version_uses_abies_version_and_precaches_the_public_shell(db, sett
             '/static/base/js/constants.js',
             './img/layers.webp', '/static/impostazioni/img/hide.webp', '/static/impostazioni/img/show.webp',
             '/static/base/js/map-common.js', '/static/base/js/map-tools.js',
-            '/static/base/img/icons/pin.webp', './img/map.webp', '/static/base/css/map-basemaps.css',
+            '/static/base/img/icons/pin.webp', './img/map.webp', './img/palette.png',
+            '/static/base/css/map-basemaps.css',
             '/static/base/js/strings.js', '/static/base/js/strings_it.js',
             '/static/base/js/geodesy.js',
             '/static/vendor/geographiclib/geographiclib-geodesic.min.js'} <= shell

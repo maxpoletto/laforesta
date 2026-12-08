@@ -4,8 +4,19 @@ import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 
 const require = createRequire(import.meta.url);
-const { recordLatLng, recordLatLngs, fitRecordPoints } = require('./map.js');
+const { recordLatLng, recordLatLngs, fitRecordPoints, recordMarkerStyle } = require('./map.js');
 const { IpsoMapLayers } = require('./map-layers.js');
+
+const semanticStyle = {radius:5, fillColor:'yellow', abiesMarkerTone:'dark',
+  abiesStandardFillColor:'green'};
+assert.equal(recordMarkerStyle(semanticStyle, null), semanticStyle,
+  'uncolored map layers retain their semantic basemap behavior');
+const categorical = recordMarkerStyle(semanticStyle, '#123456');
+assert.equal(categorical.fillColor, '#123456');
+assert.equal(categorical.abiesMarkerTone, null,
+  'basemap refreshes cannot replace categorical colors with yellow');
+assert.equal(categorical.abiesStandardFillColor, null);
+assert.equal(semanticStyle.abiesMarkerTone, 'dark', 'shared style remains unchanged');
 
 const points = recordLatLngs([
   { lat: '38.5', lon: '16.1' },

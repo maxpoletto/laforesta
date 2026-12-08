@@ -206,6 +206,7 @@ ASSET_FILES = {
     'img/icon-512.png',
     'img/icon-512-maskable.png',
     'img/map.webp',
+    'img/palette.png',
     'img/layers.webp',
 }
 

@@ -339,7 +339,10 @@ modules and chart CSS are part of the offline shell. Only the small equation,
 palette and diameter-class metadata are added to the reference bundle.
 
 The active mark list has a **Gruppo** column after **N.** and uses Abies'
-pencil/trash assets. The pencil opens a separate draft for number, species,
+pencil/trash assets. Mark species and group cells have colored dots matching
+the map. The **Gruppi** table shows the same group dots, including a yellow
+**Senza gruppo** entry; totals have no dot.
+The pencil opens a separate draft for number, species,
 parcel, group, diameter and height. GPS coordinates, accuracy, capture time
 and record identity are retained. Parcel warnings use the saved position.
 Estimated heights follow the existing equation/provenance rules when their
@@ -452,11 +455,32 @@ and a message identifies partial volume totals.
 
 The history map reuses the standard Ipso orientation map, including parcel
 geometry, basemap chooser, `Indietro`, live GPS position, and heading
-arrow. It initially fits the selected tree coordinates. Historical trees use
-standard green dots; tapping one opens species, diameter in centimeters, and
-height in meters. The position pin centers on live GPS. The map icon fits the
+arrow. It initially fits the selected tree coordinates. Tapping a marked tree
+opens its species, group, diameter in centimeters and height in meters.
+Survey markers retain their standard green/yellow basemap colors.
+The position pin centers on live GPS. The map icon fits the
 selected trees in Storico, the session compresa during fieldwork, or all
 compresa outlines when Mappa is opened from the landing page.
+
+Active and historical martellata maps display tree markers in different colors,
+by species or group. They open with **Colori per specie**, using the same full
+species-name catalog and shared palette as Bosco and the charts. The palette
+button below **Inquadra la mappa** toggles **Colori per gruppo**. Groups have
+fixed A–Z colors from the shared categorical palette; unassigned trees are
+always yellow in group mode. These categorical colors stay unchanged across
+basemaps. Color changes update existing markers without moving the map or
+closing an open popup. The selection is retained per operation while Ipso stays
+open; a reload starts with species again.
+
+The bottom caption identifies the current mode. It sits between the scale and
+attribution when their actual widths leave enough room, otherwise just above
+them. Resizing, zooming and changing basemaps update its position. The scale is
+flush with the bottom-left corner, with a thin border and no text shadow. The
+same colors appear to the left of species/group names in mark lists and group
+tables. The palette button is unavailable for old offline history copies lacking
+group data; species colors remain usable until the history detail can refresh
+online. The icon, palette and species catalog are all available offline;
+coloring adds no reference fields, stored aggregates or uploaded data.
 
 History detail responses use `Cache-Control: no-store`, so the service worker
 does not retain bearer-protected data. After shape and identity validation, the

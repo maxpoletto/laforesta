@@ -16,6 +16,7 @@ const numpadSource = fs.readFileSync(path.join(here, 'numpad.js'), 'utf8');
 const { Store: RealStore } = createRequire(import.meta.url)('./store.js');
 const RealUpload = createRequire(import.meta.url)('./upload.js');
 const RealIpso = createRequire(import.meta.url)('./ipso.js');
+const {IpsoPalette} = createRequire(import.meta.url)('./palette.js');
 const { createLocator, createOverride } = createRequire(import.meta.url)('./parcel-locator.js');
 const { createPointRecorder } = createRequire(import.meta.url)('./point-recorder.js');
 const { GPS_GREEN_M } = createRequire(import.meta.url)('./constants.js');
@@ -34,7 +35,8 @@ const appSource = fs.readFileSync(path.join(here, 'app.js'), 'utf8') + `\n` +
   `restoreCachedBootResources, refreshBootResources, fetchMapOverlays, refreshMapOverlaySnapshot, requestPersist, wireAppUpdateButton, ` +
   `registerServiceWorker, watchServiceWorkerUpdates, activatePendingAppUpdate, ` +
   `showResumeDiscardModal, confirmResumeDiscard, hideResumeDiscardModal, ` +
-  `enterDataScreen, showDataTab, showHistoryTab, renderHistoryTreesTable, exitMapScreen, refreshParcelSelect, loadBearerToken, bearerHeaders };\n`;
+  `enterDataScreen, showDataTab, showHistoryTab, renderHistoryTreesTable, exitMapScreen, refreshParcelSelect, loadBearerToken, bearerHeaders, ` +
+  `renderMapRecords, updateMapColorControls, formatMapRecordText };\n`;
 
 let pass = 0;
 const failures = [];
@@ -72,6 +74,7 @@ class MockElement {
     this.checked = false;
     this.disabled = false;
     this._listeners = {};
+    this.style = {setProperty(name, value) { this[name] = value; }};
     this.classList = {
       add: (...names) => this._setClasses(new Set([...this._classes(), ...names])),
       remove: (...names) => {
@@ -99,6 +102,7 @@ class MockElement {
   append(...children) {
     for (const child of children) this.appendChild(child);
   }
+  prepend(child) { child.parentNode = this; this.children.unshift(child); }
   remove() {
     if (this.parentNode) {
       this.parentNode.children = this.parentNode.children.filter(c => c !== this);
@@ -272,6 +276,7 @@ function makeHarness({ storedToken = 'test-token', hash = '', serviceWorker = nu
     },
   });
   const context = {
+    IpsoPalette,
     ...Wire,
     console,
     setTimeout: () => 0,
@@ -594,6 +599,62 @@ const session = {
   app.State.historyDetail = {trees: [{lat: 38.5, lon: 16.5}]};
   await elements.get('btn-map-frame')?.click();
   eq(calls.at(-1), app.State.historyDetail.trees, 'the framing button fits the selected history trees');
+}
+
+// Color changes recolor saved markers locally, without loading or reframing.
+for (const history of [false, true]) {
+  const {context, elements, events} = makeHarness(), app = context.__ipsoAppTest;
+  const trees = history
+    ? [{species:'Faggio', group:'A'}, {species:'Abete', group:''}]
+    : [{specie:'Faggio', gruppo:'A'}, {specie:'Abete', gruppo:''}];
+  app.State.reference = {...referenceFixture(), species_names:['Abete', 'Castagno', 'Faggio']};
+  app.State.session = {id:'colored-session', mode:'martellate'};
+  app.State.mapHistory = app.State.mapStandalone = history;
+  app.State.historyDetail = {kind:'mark', id:7, trees};
+  app.State.currentScreen = 'screen-map';
+  let reads = 0, colorForRecord;
+  context.Store.listTrees = async () => { reads++; return trees; };
+  app.State.map = {ready:()=>true,
+    renderRecords(_trees, options) { colorForRecord = options.colorForRecord; },
+    setRecordColors(colorer) { colorForRecord = colorer; }};
+  app.wireMap();
+  await app.renderMapRecords();
+  check(!elements.get('btn-map-colors').hidden, 'marks show the palette control');
+  eq(colorForRecord(trees[0]), IpsoPalette.chartSeriesColor(2), 'maps default to Bosco species colors');
+  const initialReads = reads;
+  await elements.get('btn-map-colors').click();
+  eq(colorForRecord(trees[0]), IpsoPalette.groupColor('A'), 'palette toggles to group colors');
+  eq(colorForRecord(trees[1]), IpsoPalette.unassignedColor(), 'unassigned map trees stay yellow');
+  eq(reads, initialReads, 'toggling reuses markers without reading storage');
+  eq(events.filter(event => !Array.isArray(event) || event[0] !== 'modeGet'), [],
+     'toggling causes no storage or map navigation');
+  app.updateMapColorControls();
+  await app.renderMapRecords();
+  eq(colorForRecord(trees[0]), IpsoPalette.groupColor('A'), 'returning to the operation keeps its color mode');
+  if (history) app.State.historyDetail.id = 8;
+  else app.State.session.id = 'another-session';
+  await app.renderMapRecords();
+  eq(colorForRecord(trees[0]), IpsoPalette.chartSeriesColor(2), 'a different operation defaults to species');
+  app.State.mapHistory = false;
+  app.State.mapStandalone = false;
+  app.State.session.mode = 'samples';
+  await app.renderMapRecords();
+  check(elements.get('btn-map-colors').hidden && elements.get('map-color-caption').hidden,
+        'surveys omit mark-only color controls');
+  eq(colorForRecord, null, 'surveys keep existing semantic marker colors');
+  if (!history) {
+    delete app.State.session.mode;
+    await app.renderMapRecords();
+    check(!elements.get('btn-map-colors').hidden, 'legacy sessions without a mode retain mark coloring');
+  }
+  if (history) {
+    app.State.mapHistory = true;
+    app.State.historyDetail.trees = [{species:'Faggio'}];
+    await app.renderMapRecords();
+    check(elements.get('btn-map-colors').disabled, 'old cached history without groups disables the group toggle');
+    eq(colorForRecord(app.State.historyDetail.trees[0]), IpsoPalette.chartSeriesColor(2),
+       'unavailable groups retain species colors rather than implying unassigned trees');
+  }
 }
 
 // The app bar follows screen and recording context.
@@ -1242,12 +1303,19 @@ for (const storedToken of ['', 'existing-secret']) {
   eq(body.children[0].children.map(cell => cell.textContent), ['7', 'A', '<unsafe>', 'Serra/1', '30', '20,00', '1,23'],
      'history list uses text cells and localized stored values');
   eq(body.children[1].children.at(-1).textContent, '0,00', 'zero volume remains visible');
-  check(body.children.every(row => row.children.every(cell => cell.children.length === 0)),
+  check(body.children.every(row => row.children.every(cell => cell.children.every(child => child.tagName !== 'button'))),
         'history rows expose no edit or delete buttons');
+  eq(body.children[0].children[1].children[0].style['--ipso-dot-color'], IpsoPalette.groupColor('A'),
+     'history list group dot matches the map');
+  eq(body.children[1].children[1].children[0].style['--ipso-dot-color'], IpsoPalette.unassignedColor(),
+     'unassigned history groups have a yellow dot');
   await elements.get('history-tab-groups').click();
   check(!elements.get('history-panel-groups').hidden && elements.get('history-panel-groups').children.length > 0, 'mark history exposes its group summary');
   const groupTable = elements.get('history-panel-groups').children[1];
   eq(groupTable.children[1].children.at(-1).children.map(c=>c.textContent), ['GROUP_TOTAL','2','1,23'], 'history group totals include unassigned trees and stored volume');
+  check(groupTable.children[1].children[0].children[0].children.length === 1 &&
+        groupTable.children[1].children.at(-1).children[0].children.length === 0,
+        'group summaries show color dots on groups, without a dot on totals');
   await elements.get('history-tab-summary').click();
   eq(events.filter(event => Array.isArray(event) && event[0] === 'history-summary').at(-1),
      ['history-summary', trees, 'shifted_up'], 'the summary receives all trees and the history class setting');

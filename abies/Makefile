@@ -169,6 +169,7 @@ test-js:
 	node apps/ipso/static/ipso/pwa/point-recorder.test.mjs
 	node apps/ipso/static/ipso/pwa/format.test.mjs
 	node apps/ipso/static/ipso/pwa/map.test.mjs
+	node apps/ipso/static/ipso/pwa/palette.test.mjs
 	node apps/ipso/static/ipso/pwa/photo.test.mjs
 	node apps/ipso/static/ipso/pwa/upload.test.mjs
 	node apps/ipso/static/ipso/pwa/store.test.mjs
