@@ -142,7 +142,7 @@ in `compose/.env.local`. After starting the server, open
 browser. Use the same hostname and port on subsequent visits, since browsers
 store the credential and offline data separately for each origin.
 On iPhone, open that link before adding Ipso to the Home Screen, then launch
-the installed app promptly. Its copy of the provisioning cookie supplies the
+the installed app. Its copy of the provisioning cookie supplies the
 secret for the app's separate localStorage.
 
 Start the development server and terrain worker together with `make run-local`.

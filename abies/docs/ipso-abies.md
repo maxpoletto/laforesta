@@ -49,13 +49,14 @@ Opening the provisioning link also writes an installation cookie,
 `SameSite=Strict`, and is `Secure` on HTTPS. JavaScript reads it to recover the
 bearer; the server does not accept cookies as Ipso authentication.
 
-On iPhone, open the provisioning link in the browser, wait for the landing
-page, then use **Add to Home Screen** and open the installed app promptly.
-[iOS copies cookies when creating the app](https://webkit.org/blog/14787/webkit-features-in-safari-17-2/#login-cookies),
+On iPhone, open the provisioning link in the browser, wait for the landing page,
+then use **Add to Home Screen** and open the installed app. [iOS copies cookies
+when creating the
+app](https://webkit.org/blog/14787/webkit-features-in-safari-17-2/#login-cookies),
 including from other browsers, but gives the app separate localStorage and
-IndexedDB. Ipso recovers the cookie's secret into its own localStorage. The
-same recovery code runs on Android. A provisioning fragment takes precedence
-over localStorage; the cookie is used only when both are absent.
+IndexedDB. Ipso recovers the cookie's secret into its own localStorage. The same
+recovery code runs on Android. A provisioning fragment takes precedence over
+localStorage; the cookie is used only when both are absent.
 
 The requested cookie lifetime is one year; WebKit may cap JavaScript-created
 cookies to seven days. The cookie is written only when opening a provisioning
