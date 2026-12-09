@@ -2231,7 +2231,6 @@ function treeValidationOptions() {
     dRequired: mode.dRequired !== false,
     hRequired: mode.hRequired !== false,
     numberRequired: !!mode.numberRequired,
-    preservedNumberRequired: isFreeSurveyMode(),
     parcelRequired: !!mode.parcelRequired,
     sampleAreaRequired: !!mode.sampleAreaRequired,
     gpsRequired: true,

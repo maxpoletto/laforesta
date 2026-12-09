@@ -326,11 +326,10 @@ numbers are unique within a group but may restart in another, including two
 samples on the same date. A file without `Campione` creates one sample, as do
 rows with blank group values.
 
-An ordinary free-survey row may leave `Albero` blank. Within each sample group,
-the importer reserves explicit numbers, then numbers blanks above their
-maximum (or from 1 when all are blank). A PAI row still requires an explicit
-positive `Albero`. This also lets recovery CSVs from Ipso preserve genuinely
-unnumbered source rows without inventing source values.
+Every survey row requires a positive `Albero`, including ordinary free-survey
+and PAI rows. The importer preserves supplied tree numbers. Recovery CSVs from
+Ipso retain missing source values so the operator can correct them before
+import.
 
 Optional columns: `Data` (→ `sample.date`), `PAI` (bool), `Numero PAI`,
 `Campione`, `H_measured` (bool), `Lat`, `Lon`, `Acc_m`, `Operatore`, and `Note`.

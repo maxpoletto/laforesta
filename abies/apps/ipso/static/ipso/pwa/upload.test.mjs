@@ -281,14 +281,25 @@ try {
 
 const freeSurveyPayload = upload.buildUploadPayload(
   sess(upload.UPLOAD_MODE_FREE_SURVEY),
-  [tree({ numero: null, [FIELD_PRESERVED]: false })],
+  [tree({ numero: 1, [FIELD_PRESERVED]: false })],
   reference(),
   'csv',
 );
 check(
-  freeSurveyPayload.records[0].number === null &&
+  freeSurveyPayload.records[0].number === 1 &&
     freeSurveyPayload.records[0][FIELD_PRESERVED] === false,
-  'free-survey upload allows blank ordinary tree numbers',
+  'free-survey upload preserves supplied ordinary tree numbers',
+);
+
+checkThrows(
+  () => upload.buildUploadPayload(
+    sess(upload.UPLOAD_MODE_FREE_SURVEY),
+    [tree({ numero: null, [FIELD_PRESERVED]: false })],
+    reference(),
+    'csv',
+  ),
+  'numero obbligatorio',
+  'free-survey upload rejects blank ordinary tree numbers',
 );
 
 const freePreservedPayload = upload.buildUploadPayload(

@@ -5,7 +5,6 @@ against an injected ``TreeIndexes``, so the same code can back a ``--check``
 dry-run.  Mirrors ``apps.campionamenti.csv_grid``.
 """
 
-from collections import defaultdict
 from dataclasses import dataclass, field
 from decimal import ROUND_HALF_UP
 
@@ -17,7 +16,6 @@ from apps.base.digests import mark_stale
 from apps.base.models import (
     Parcel, Sample, SampleArea, Species, Tree, TreeSample,
 )
-from apps.base.numparse import int_or_none
 from apps.base.preserved_trees import latest_preserved_tree_samples
 from apps.base.refdata import SPECIES_NAME_ALIASES
 from apps.campionamenti.tree_validation import normalize_sample_tree_values
@@ -187,15 +185,6 @@ def validate_rows(reader, idx: TreeIndexes, *, has_date_column, default_date):
     csv_date_by_area = {}
     seen_number_shoots = set(idx.existing_number_shoots)
     errors = []
-    # Free-survey recovery CSVs preserve genuinely blank ordinary-tree numbers.
-    # Reserve explicit values before assigning sample-local numbers to blanks.
-    reserved_numbers = defaultdict(set)
-    if idx.is_unstructured:
-        for row in reader:
-            number = reader.integer(row.get(S.CSV_COL_TREE))
-            if number is not None and number > 0:
-                reserved_numbers[(row.get(S.CSV_COL_SAMPLE_GROUP) or '').strip()].add(number)
-    next_numbers = {group: max(numbers) + 1 for group, numbers in reserved_numbers.items()}
     seen_preserved_numbers = set(idx.existing_preserved_numbers)
     parsed = []
     for i, row in enumerate(reader, 2):
@@ -223,13 +212,7 @@ def validate_rows(reader, idx: TreeIndexes, *, has_date_column, default_date):
         preserved_number = cells.integer(S.CSV_COL_PRESERVED_NUMBER, required=False, positive=True)
         if preserved_number is not None and not preserved:
             cells.problem(S.CSV_COL_PRESERVED_NUMBER, S.CSV_RULE_PRESERVED_NUMBER)
-        auto_number = idx.is_unstructured and not preserved and not cells.raw(S.CSV_COL_TREE)
-        number = (int_or_none(next_numbers.get(sample_group, 1)) if auto_number else
-                  cells.integer(S.CSV_COL_TREE, positive=True))
-        if auto_number:
-            next_numbers[sample_group] = next_numbers.get(sample_group, 1) + 1
-            if number is None:
-                cells.problem(S.CSV_COL_TREE, S.CSV_RULE_STORAGE)
+        number = cells.integer(S.CSV_COL_TREE, positive=True)
         d_cm = cells.integer(S.CSV_COL_D_CM, positive=True)
         h_dec = cells.decimal(S.CSV_COL_H_M, positive=True, storage=('base.TreeSample', 'h_m'))
         shoot = cells.integer(S.CSV_COL_COPPICE_SHOOT, required=False, default=0, minimum=0)

@@ -170,10 +170,10 @@ importers validate the corrected data using the shared [CSV diagnostics](csv-imp
 For example, an uncorrected missing height is reported as **Riga 2: Altezza
 (h, m): valore obbligatorio mancante.** The first data row is the second row
 of the CSV file; **Riga Ipso** retains the original source ID separately.
-Ordinary free-survey rows may keep a blank tree number; their CSV importer
-assigns a sample-local number.
-Preserved rows still require their original positive PAI number. There is no
-second Ipso import of the partially completed session.
+All survey rows require a positive tree number in the corrected CSV; blank
+source numbers must be filled in before import. Preserved rows require their
+original positive PAI number. There is no second Ipso import of the partially
+completed session.
 
 ### Destination rules
 
@@ -206,9 +206,8 @@ starting defaults, blank-number permissions, counter scopes and pause/resume
 behavior. The rules below describe saved values and import validation,
 independently of those defaults.
 
-Ipso and the import page preserve submitted values exactly except when an
-ordinary free-survey row omits `number`; then import assigns the next
-sample-local number.
+Ipso and the import page preserve submitted tree numbers. Survey rows require
+a positive number; only marks may leave it blank.
 
 - `Martellate`: `number` may be null. The staged upload, preview, import, and
   CSV import all preserve a blank number as SQL `NULL`. Non-null numbers must
@@ -218,9 +217,7 @@ sample-local number.
   within the selected sample area, and rejects values already present in Abies
   for that survey and sample area. The import page also rejects staged rows
   missing `number`.
-- `Rilevamenti liberi`: ordinary rows may omit `number`. Import assigns the
-  next number after the explicit ordinary-tree numbers reserved by that
-  uploaded session. If a row supplies a number, it must be positive and unused
+- `Rilevamenti liberi`: ordinary rows require a positive `number`, unused
   within that session/sample; another sample in the same survey may reuse it.
   Preserved rows require a positive submitted number, store it as the
   parcel-scoped `preserved_number`, and receive a separate sample-local

@@ -502,8 +502,11 @@ for (const mode of ['martellate', 'samples', 'free_survey']) {
   try { await Store.addTree(db, 's1', { numero: 7, parcel_id: 100, sample_area_id: 10 }); }
   catch (_) { rejected = true; }
   check(rejected && db.trees.size === 1, `${mode}: duplicate number is rejected atomically`);
+  // Persistence keeps raw source values; entry/upload validation requires
+  // numbers for surveys. Reading or recovering a source row must not number it.
   await Store.addTree(db, 's1', { numero: null, parcel_id: 100, sample_area_id: 10 });
-  check(db.trees.size === 2, `${mode}: blank numbers remain permitted`);
+  check(db.trees.size === 2 && [...db.trees.values()].at(-1).numero === null,
+        `${mode}: persistence retains a source blank without assigning a number`);
 }
 
 for (const append of [true, false]) {

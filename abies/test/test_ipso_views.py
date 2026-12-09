@@ -1181,7 +1181,7 @@ def test_upload_rejects_standalone_pai_mode(
 
 
 @override_settings(IPSO_SECRET='test-token')
-def test_upload_stages_free_survey_with_optional_number_and_hypso(
+def test_upload_stages_free_survey_with_number_and_hypso(
         db, parcels, species, settings, tmp_path):
     settings.IPSO_INBOX_DIR = tmp_path / 'inbox'
     hypso_set = HypsoParamSet.objects.create(source=HypsoParamSource.IMPORTED)
@@ -1189,7 +1189,7 @@ def test_upload_stages_free_survey_with_optional_number_and_hypso(
         parcels, species, mode=IPSO_MODE_FREE_SURVEY,
         session_id='55555555-5555-4555-8555-555555555555',
         record_overrides={
-            FIELD_NUMBER: None,
+            FIELD_NUMBER: 1,
             FIELD_PRESERVED: False,
             FIELD_HYPSO_PARAM_SET_ID: hypso_set.id,
         },
@@ -1202,7 +1202,7 @@ def test_upload_stages_free_survey_with_optional_number_and_hypso(
     assert upload.mode == IPSO_MODE_FREE_SURVEY
     staged = json.loads((Path(upload.inbox_path) / 'upload.json').read_text())
     row = staged[RECORDS][0]
-    assert row[FIELD_NUMBER] is None
+    assert row[FIELD_NUMBER] == 1
     assert row[FIELD_PRESERVED] is False
     assert row[FIELD_HYPSO_PARAM_SET_ID] == hypso_set.id
 
@@ -1550,20 +1550,28 @@ def test_upload_detail_previews_observation_records(
 
 
 @override_settings(IPSO_SECRET='test-token')
-def test_upload_rejects_free_survey_preserved_without_number(
-        db, parcels, species, settings, tmp_path):
+@pytest.mark.parametrize('preserved', [False, True])
+@pytest.mark.parametrize('number', [None, '', 0, -1])
+def test_upload_rejects_free_survey_without_positive_number(
+        db, parcels, species, settings, tmp_path, preserved, number):
     settings.IPSO_INBOX_DIR = tmp_path / 'inbox'
     payload = _upload_payload(
         parcels, species, mode=IPSO_MODE_FREE_SURVEY,
         session_id='56565656-5656-4565-8565-565656565656',
-        record_overrides={FIELD_NUMBER: None, FIELD_PRESERVED: True},
+        record_overrides={FIELD_NUMBER: number, FIELD_PRESERVED: preserved},
     )
 
     resp = _post_upload(Client(), payload)
 
     assert resp.status_code == 422
     assert resp.json()[ERROR] == IPSO_ERROR_INVALID_PAYLOAD
-    assert 'numero obbligatorio' in resp.json()[DETAIL]
+    if number == '':
+        expected = S.IPSO_ERR_FIELD_INTEGER_NULL.format(FIELD_NUMBER)
+    else:
+        message = (S.IPSO_ERR_RECORD_NUMBER_REQUIRED if number is None
+                   else S.IPSO_ERR_RECORD_NUMBER_POSITIVE)
+        expected = message.format(1)
+    assert resp.json()[DETAIL] == expected
     assert IpsoUpload.objects.count() == 0
 
 
@@ -2213,7 +2221,7 @@ def test_admin_updates_upload_mode_and_staged_payload(
     payload = _upload_payload(
         parcels, species, mode=IPSO_MODE_FREE_SURVEY,
         session_id='33333333-3333-4333-8333-333333333338',
-        record_overrides={FIELD_NUMBER: None, FIELD_PRESERVED: False},
+        record_overrides={FIELD_NUMBER: 1, FIELD_PRESERVED: False},
     )
     assert _post_upload(Client(), payload).status_code == 200
     upload = IpsoUpload.objects.get(session_id=payload[SESSION][FIELD_SESSION_ID])
@@ -2281,7 +2289,7 @@ def test_admin_updates_rejected_upload_mode_preserves_rejection_detail(
     payload = _upload_payload(
         parcels, species, mode=IPSO_MODE_FREE_SURVEY,
         session_id='33333333-3333-4333-8333-333333333339',
-        record_overrides={FIELD_NUMBER: None, FIELD_PRESERVED: False},
+        record_overrides={FIELD_NUMBER: 1, FIELD_PRESERVED: False},
     )
     assert _post_upload(Client(), payload).status_code == 200
     upload = IpsoUpload.objects.get(session_id=payload[SESSION][FIELD_SESSION_ID])
@@ -3568,7 +3576,7 @@ def test_free_survey_detail_lists_only_unstructured_targets(
     payload = _upload_payload(
         parcels, species, mode=IPSO_MODE_FREE_SURVEY,
         session_id='57575757-5757-4575-8575-575757575757',
-        record_overrides={FIELD_NUMBER: None, FIELD_PRESERVED: False},
+        record_overrides={FIELD_NUMBER: 1, FIELD_PRESERVED: False},
     )
     assert _post_upload(Client(), payload).status_code == 200
     upload = IpsoUpload.objects.get(session_id=payload[SESSION][FIELD_SESSION_ID])
@@ -3589,7 +3597,7 @@ def test_free_survey_import_rejects_structured_survey(
     payload = _upload_payload(
         parcels, species, mode=IPSO_MODE_FREE_SURVEY,
         session_id='58585858-5858-4585-8585-585858585858',
-        record_overrides={FIELD_NUMBER: None, FIELD_PRESERVED: False},
+        record_overrides={FIELD_NUMBER: 1, FIELD_PRESERVED: False},
     )
     assert _post_upload(Client(), payload).status_code == 200
     upload = IpsoUpload.objects.get(session_id=payload[SESSION][FIELD_SESSION_ID])
@@ -3622,7 +3630,7 @@ def test_free_survey_import_warns_before_parcel_mismatch(
         parcels, species, mode=IPSO_MODE_FREE_SURVEY,
         session_id='59595959-5959-4595-8595-595959595960',
         record_overrides={
-            FIELD_NUMBER: None,
+            FIELD_NUMBER: 1,
             FIELD_PRESERVED: False,
             FIELD_H_MEASURED: True,
             FIELD_LAT: gps['lat'],
@@ -3676,7 +3684,7 @@ def test_writer_imports_free_survey_upload_into_unstructured_survey(
         [coppice_parcel], species, mode=IPSO_MODE_FREE_SURVEY,
         session_id='59595959-5959-4595-8595-595959595959',
         record_overrides={
-            FIELD_NUMBER: None,
+            FIELD_NUMBER: 1,
             FIELD_PRESERVED: False,
             FIELD_H_MEASURED: False,
             FIELD_HYPSO_PARAM_SET_ID: None,
@@ -3753,7 +3761,7 @@ def test_free_survey_import_rejects_second_submit_without_duplicate_samples(
     payload = _upload_payload(
         parcels, species, mode=IPSO_MODE_FREE_SURVEY,
         session_id='60606060-6060-4606-8606-606060606060',
-        record_overrides={FIELD_NUMBER: None, FIELD_PRESERVED: False},
+        record_overrides={FIELD_NUMBER: 1, FIELD_PRESERVED: False},
     )
     assert _post_upload(Client(), payload).status_code == 200
     upload = IpsoUpload.objects.get(session_id=payload[SESSION][FIELD_SESSION_ID])

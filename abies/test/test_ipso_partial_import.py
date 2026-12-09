@@ -259,17 +259,22 @@ def test_partial_import_rolls_back_if_outcome_response_fails(partial_import, mon
     assert not UsedNonce.objects.filter(user=writer_user, nonce='rollback-partial').exists()
 
 
-def test_recovery_of_unnumbered_free_row_preserves_blank_then_assigns_csv_number(
-        writer_user, parcels, species, settings, tmp_path):
+@pytest.mark.parametrize('preserved', [False, True])
+def test_recovery_of_unnumbered_free_row_requires_explicit_csv_number(
+        writer_user, parcels, species, settings, tmp_path, preserved):
     survey = Survey.objects.create(name='Unnumbered recovery')
     payload = _upload_payload(parcels, species, mode='free_survey', record_overrides={
-        'number': None, 'h_m': None, 'h_measured': False,
+        'number': None, 'preserved': preserved, 'h_m': '20', 'h_measured': True,
     })
     upload = _stage_upload_direct(settings, tmp_path, payload)
     client = Client()
     client.force_login(writer_user)
     response = _post(client, reverse('ipso-upload-import-free-survey', args=[upload.pk]), {'survey_id': survey.pk})
     assert response.status_code == 409
+    assert response.json()['valid_count'] == 0
+    assert response.json()['excluded_count'] == 1
+    assert 'numero obbligatorio' in response.json()['errors'][0]
+    assert not TreeSample.objects.exists()
     response = _post(client, reverse('ipso-upload-excluded-export', args=[upload.pk]), {
         'review_token': response.json()['review_token'],
     })
@@ -277,32 +282,30 @@ def test_recovery_of_unnumbered_free_row_preserves_blank_then_assigns_csv_number
     reader = csv_io.read(response.content)
     raw = list(reader)[0]
     assert raw[S.CSV_COL_TREE] == ''
-    raw[S.CSV_COL_H_M] = '20'
     delimiter, _ = csv_io.export_format()
     buffer, writer = csv_io.csv_buffer(delimiter)
     writer.writerow(reader.fieldnames)
     writer.writerow([raw[name] for name in reader.fieldnames])
     parsed, errors = csv_trees.validate_rows(csv_io.read(buffer.getvalue()), csv_trees.db_indexes(survey),
                                            has_date_column=True, default_date=None)
-    assert not errors, errors
-    assert parsed[0]['number'] == 1
+    assert not parsed
+    assert len(errors) == 1 and S.CSV_COL_TREE in errors[0]
+    assert not TreeSample.objects.exists()
 
-    for explicit in (1, 2 ** 63 - 1):
-        buffer, writer = csv_io.csv_buffer(delimiter)
-        writer.writerow(reader.fieldnames)
-        writer.writerow([raw[name] for name in reader.fieldnames])
-        numbered = {**raw, S.CSV_COL_TREE: str(explicit)}
-        writer.writerow([numbered[name] for name in reader.fieldnames])
-        parsed, errors = csv_trees.validate_rows(
-            csv_io.read(buffer.getvalue()), csv_trees.db_indexes(survey),
-            has_date_column=True, default_date=None,
-        )
-        if explicit == 1:
-            assert not errors
-            assert [row['number'] for row in parsed] == [2, 1]
-        else:
-            assert errors, 'Automatic numbering must reject storage overflow'
-            assert [row['number'] for row in parsed] == [explicit]
+    raw[S.CSV_COL_TREE] = '7'
+    buffer, writer = csv_io.csv_buffer(delimiter)
+    writer.writerow(reader.fieldnames)
+    writer.writerow([raw[name] for name in reader.fieldnames])
+    parsed, errors = csv_trees.validate_rows(
+        csv_io.read(buffer.getvalue()), csv_trees.db_indexes(survey),
+        has_date_column=True, default_date=None,
+    )
+    assert not errors, errors
+    csv_trees.apply_unstructured(survey, parsed)
+    tree = TreeSample.objects.get(sample__survey=survey)
+    assert tree.number == 7
+    assert tree.preserved_number == (7 if preserved else None)
+    assert json.loads((Path(upload.inbox_path) / 'upload.json').read_text())[RECORDS][0]['number'] is None
 
 
 @pytest.mark.parametrize('fields', [

@@ -62,7 +62,7 @@ def test_sampled_tree_export_retains_distinct_preserved_number(parcels, species,
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize('case', ['group_date', 'duplicate_pai', 'pai_flag', 'auto_numbers', 'repeated_pai'])
+@pytest.mark.parametrize('case', ['group_date', 'duplicate_pai', 'pai_flag', 'missing_number', 'repeated_pai'])
 def test_optional_sample_identity_columns_validate_and_scope_rows(parcels, species, case):
     from config import strings as S
 
@@ -78,7 +78,7 @@ def test_optional_sample_identity_columns_validate_and_scope_rows(parcels, speci
         second[S.CSV_COL_PRESERVED] = '0'
     elif case == 'repeated_pai':
         second[S.CSV_COL_SAMPLE_GROUP] = 'second'
-    elif case == 'auto_numbers':
+    elif case == 'missing_number':
         first.update({S.CSV_COL_TREE: '3', S.CSV_COL_PRESERVED: '0', S.CSV_COL_PRESERVED_NUMBER: ''})
         second = {**first, S.CSV_COL_TREE: ''}
     buffer, writer = csv_io.csv_buffer(';')
@@ -86,16 +86,13 @@ def test_optional_sample_identity_columns_validate_and_scope_rows(parcels, speci
     writer.writerows([[row[key] for key in first] for row in [first, second]])
     parsed, errors = csv_trees.validate_rows(csv_io.read(buffer.getvalue()), csv_trees.db_indexes(survey),
         has_date_column=True, default_date=None)
-    if case in {'group_date', 'duplicate_pai', 'pai_flag'}:
+    if case in {'group_date', 'duplicate_pai', 'pai_flag', 'missing_number'}:
         assert errors and 'Riga 3:' in errors[0]
         assert not TreeSample.objects.exists()
     else:
         assert not errors, errors
         csv_trees.apply_unstructured(survey, parsed)
         rows = TreeSample.objects.filter(sample__survey=survey).order_by('id')
-        if case == 'auto_numbers':
-            assert list(rows.values_list('number', flat=True)) == [3, 4]
-        else:
-            assert rows.values('sample_id').distinct().count() == 2
-            assert rows.values('tree_id').distinct().count() == 1
-            assert set(rows.values_list('preserved_number', flat=True)) == {1440}
+        assert rows.values('sample_id').distinct().count() == 2
+        assert rows.values('tree_id').distinct().count() == 1
+        assert set(rows.values_list('preserved_number', flat=True)) == {1440}

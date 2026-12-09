@@ -48,7 +48,7 @@ const IpsoModes = (function() {
       blankSmallNumber: false,
       dRequired: true,
       hRequired: true,
-      numberRequired: false,
+      numberRequired: true,
       parcelRequired: true,
       firstNumber: 1,
       persistNumber: false,

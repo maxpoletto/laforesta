@@ -2360,7 +2360,7 @@ def _normalize_record(mode: str, index: int, row: object) -> dict:
     number = _opt_int(row, FIELD_NUMBER)
     if number is not None and number <= 0:
         raise UploadValidationError(S.IPSO_ERR_RECORD_NUMBER_POSITIVE.format(index))
-    if mode == IPSO_MODE_SAMPLES and number is None:
+    if mode in {IPSO_MODE_SAMPLES, IPSO_MODE_FREE_SURVEY} and number is None:
         raise UploadValidationError(S.IPSO_ERR_RECORD_NUMBER_REQUIRED.format(index))
 
     sample_area_id = _opt_int(row, FIELD_SAMPLE_AREA_ID)
@@ -2418,8 +2418,6 @@ def _normalize_record(mode: str, index: int, row: object) -> dict:
         })
     elif mode == IPSO_MODE_FREE_SURVEY:
         preserved = _opt_bool(row, FIELD_PRESERVED) or False
-        if preserved and number is None:
-            raise UploadValidationError(S.IPSO_ERR_RECORD_NUMBER_REQUIRED.format(index))
         normalized.update({
             FIELD_PRESERVED: preserved,
             FIELD_OPERATOR: _opt_str(row, FIELD_OPERATOR),

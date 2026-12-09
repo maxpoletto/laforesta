@@ -167,19 +167,36 @@ def test_sample_import_rejects_in_payload_date_conflict(parcels, species):
 
 
 @pytest.mark.django_db
-def test_free_survey_import_reserves_later_explicit_numbers(parcels, species):
+def test_free_survey_import_reserves_ordinary_numbers_before_assigning_pai_rows(parcels, species):
     survey = Survey.objects.create(name='Mixed-number free survey')
     payload = {
         RECORDS: [
             _free_record(parcels[0], species[0], number)
-            for number in (1, 2, 3, None, 4, 5)
+            for number in (1, 2, 3, 30, 4, 5)
         ],
     }
+    payload[RECORDS][3][FIELD_PRESERVED] = True
 
     rows, errors = free_survey_import_rows(payload, survey)
 
     assert errors == []
     assert [row[FIELD_NUMBER] for row in rows] == [1, 2, 3, 6, 4, 5]
+    assert rows[3]['preserved_number'] == 30
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('preserved', [False, True])
+def test_free_survey_import_excludes_blank_numbers_without_renumbering(
+        parcels, species, preserved):
+    survey = Survey.objects.create(name='Required-number free survey')
+    records = [_free_record(parcels[0], species[0], n) for n in (1, None, 4)]
+    records[1][FIELD_PRESERVED] = preserved
+
+    rows, errors = free_survey_import_rows({RECORDS: records}, survey)
+
+    assert [row[FIELD_NUMBER] for row in rows] == [1, 4]
+    assert errors == [S.IPSO_ERR_RECORD_NUMBER_REQUIRED.format(2)]
+    assert records[1][FIELD_NUMBER] is None
 
 
 @pytest.mark.django_db
@@ -212,7 +229,7 @@ def test_free_survey_numbers_may_repeat_in_a_later_sample(parcels, species):
     payload = {
         RECORDS: [
             _free_record(parcels[0], species[0], 1),
-            _free_record(parcels[0], species[0], None),
+            _free_record(parcels[0], species[0], 2),
         ],
     }
 

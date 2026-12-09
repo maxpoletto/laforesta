@@ -248,10 +248,6 @@ function validateFreeSurveyNumbers(records, reference) {
     const record = records[i];
     const number = record[FIELD_NUMBER];
     const preserved = !!record[FIELD_PRESERVED];
-    if (number == null) {
-      if (preserved) throw new Error(S.UPLOAD_ERROR_NUMBER_REQUIRED(i + 1));
-      continue;
-    }
     if (!Number.isInteger(number) || number <= 0) {
       throw new Error(S.UPLOAD_ERROR_NUMBER_REQUIRED(i + 1));
     }

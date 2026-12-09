@@ -173,10 +173,9 @@ def free_survey_import_rows(payload: dict, survey: Survey, *, issues=None) -> tu
     # sample-local, so prior samples in the target survey do not reserve
     # numbers for this import.
     seen_sample_numbers = set()
-    # Reserve every valid number explicitly supplied for an ordinary row
-    # before filling blanks. Otherwise a blank between 3 and 4 would consume 4
-    # during the single-pass import and make the later explicit 4 look like a
-    # duplicate. Invalid values are deliberately left to the row validator.
+    # Reserve ordinary-tree numbers before assigning separate sample-local
+    # row numbers to PAI trees. Their submitted identifiers are parcel-scoped
+    # and stored as preserved_number. Invalid values go to the row validator.
     reserved_sample_numbers = {
         int(record[FIELD_NUMBER])
         for record in records
@@ -223,7 +222,7 @@ def free_survey_import_rows(payload: dict, survey: Survey, *, issues=None) -> tu
             if number <= 0:
                 errors.add(index, S.IPSO_ERR_RECORD_NUMBER_POSITIVE.format(i))
                 continue
-        if preserved and number is None:
+        if number is None:
             errors.add(index, S.IPSO_ERR_RECORD_NUMBER_REQUIRED.format(i))
             continue
 
@@ -236,7 +235,7 @@ def free_survey_import_rows(payload: dict, survey: Survey, *, issues=None) -> tu
             seen_preserved_numbers.add(preserved_key)
 
         sample_number = None if preserved else number
-        if sample_number is None:
+        if preserved:
             while next_sample_number in unavailable_sample_numbers:
                 next_sample_number += 1
             sample_number = next_sample_number

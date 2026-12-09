@@ -43,6 +43,7 @@ check(freeSurvey.labelKey === "MODE_FREE_SURVEYS",
 check(freeSurvey.autoHeight === true,
       "free-survey mode can derive unmeasured heights");
 check(freeSurvey.firstNumber === 1, "ordinary free surveys start at 1");
+check(freeSurvey.numberRequired === true, "all free-survey trees require a number");
 check(IpsoModes.get(IPSO_MODE_FREE_SURVEY).localOnly !== true,
       "free-survey mode is uploadable");
 

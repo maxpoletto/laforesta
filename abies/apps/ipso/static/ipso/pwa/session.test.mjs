@@ -68,16 +68,16 @@ check(
 check(
   session.validateTree(
     validTree({ numero: null, [FIELD_PRESERVED]: true }),
-    { preservedNumberRequired: true },
+    { numberRequired: true },
   ).includes('numero'),
-  'preservedNumberRequired rejects a blank preserved-tree number',
+  'required survey numbers reject a blank preserved-tree number',
 );
 check(
-  !session.validateTree(
+  session.validateTree(
     validTree({ numero: null, [FIELD_PRESERVED]: false }),
-    { preservedNumberRequired: true },
+    { numberRequired: true },
   ).includes('numero'),
-  'preservedNumberRequired still allows blank ordinary free-survey numbers',
+  'required survey numbers reject a blank ordinary-tree number',
 );
 check(
   session.validateTree(validTree({ lat: null, lon: 16.3 }), { gpsRequired: true }).includes('gps'),

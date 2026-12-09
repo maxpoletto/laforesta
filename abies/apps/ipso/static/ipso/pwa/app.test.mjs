@@ -173,12 +173,13 @@ function makeHarness({ storedToken = 'test-token', hash = '', serviceWorker = nu
     samples: {
       id: 'samples', labelKey: 'MODE_SAMPLES', preTitleKey: 'PRE_NEW_SURVEY',
       buttonId: 'btn-mode-samples', enabled: true,
+      numberRequired: true,
     },
     free_survey: {
       id: 'free_survey', labelKey: 'MODE_FREE_SURVEYS',
       preTitleKey: 'PRE_NEW_FREE_SURVEY', buttonId: 'btn-mode-free-survey',
       autoHeight: true, freeSurvey: true, enabled: true,
-      firstNumber: 1,
+      firstNumber: 1, numberRequired: true,
     },
     observations: {
       id: 'observations', labelKey: 'MODE_OBSERVATIONS', preTitleKey: 'PRE_NEW_OBSERVATION',
@@ -980,13 +981,13 @@ for (const storedToken of ['', 'existing-secret']) {
   app.State.speciesName = 'Abete';
   app.State.override = { resolve: () => '1' };
   app.State.numpad = {
-    value(field) { return { d: '42', h: '22', numero: '' }[field] || ''; },
+    value(field) { return { d: '42', h: '22', numero: '3' }[field] || ''; },
   };
   context.document.getElementById('in-h-measured').checked = false;
   context.document.getElementById('in-preserved').checked = true;
 
   const record = app.currentRecord();
-  check(record.numero === null, 'free-survey tree number is optional');
+  check(record.numero === 3, 'free-survey row captures the supplied tree number');
   eq([record.specie, record.particella, record.gruppo], ['Abete', '1', ''],
      'transient UI names still produce the stored name snapshots and group');
   check(record.h_measured === 0, 'free-survey row preserves h_measured false');
@@ -2131,6 +2132,34 @@ for (const mode of ['martellate', 'free_survey', 'samples']) {
   check(!elements.get('in-particella-rec').classList.contains('error'), 'GPS/input/target agreement clears red');
   app.renderGpsStatus({ fix: null, tier: 'red' });
   check(elements.get('in-particella-rec').classList.contains('error'), 'lost GPS makes a retained parcel red');
+}
+
+// Only marks may save a blank number; both kinds of free-survey tree require one.
+for (const [mode, preserved] of [
+  ['martellate', false], ['samples', false],
+  ['free_survey', false], ['free_survey', true],
+]) {
+  const { app, context, elements, events, values } = recordingHarness();
+  app.State.session.mode = mode;
+  app.State.gps = { snapshot: () => ({ lat: 38.5, lon: 16.3, acc: 100 }) };
+  context.session.validateTree = RealSession.validateTree;
+  context.Store.listTrees = async () => [];
+  context.document.getElementById('in-preserved').checked = preserved;
+  const label = `${mode}, preserved=${preserved}`;
+  values.numero = '';
+  app.updateSaveEnabled();
+  eq(elements.get('btn-save').disabled, mode !== 'martellate',
+     `${label}: only marks enable Save with a blank number`);
+  await app.onSave();
+  eq(events.includes('addTree'), mode === 'martellate',
+     `${label}: the save handler enforces the same blank-number rule`);
+  app.State.saveLockUntil = 0;
+  values.d = '42'; values.h = '22'; values.numero = '1';
+  app.updateSaveEnabled();
+  check(!elements.get('btn-save').disabled, `${label}: a positive number permits Save`);
+  await app.onSave();
+  eq(events.filter(event => event === 'addTree').length, mode === 'martellate' ? 2 : 1,
+     `${label}: a supplied positive number is saved`);
 }
 
 // Acquire the guard before the first await, even for unnumbered trees.

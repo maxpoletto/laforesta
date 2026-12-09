@@ -734,6 +734,11 @@ and interrupted creation of observation photos can leave unreferenced files.
 
 ### Starting-number defaults
 
+Number defaults are editable suggestions. Marks may be saved without a number;
+all survey trees require a positive integer before save, upload or import.
+Submitted numbers are preserved, with PAI identifiers stored separately from
+sample-local row numbers as described below.
+
 Downloaded maxima use the last successful reference refresh and remain
 available offline. When reference data has no mark maxima, defaults use known
 local numbering data.
@@ -750,19 +755,28 @@ local numbering data.
   The operator may choose the first number, override a proposal, or clear it.
   A different intervention has an independent counter; changing parcels within
   the same intervention does not restart it.
+  Blank numbers are stored and imported as `TreeMark.number = NULL`. Marks
+  with diameter at or below 17 cm are stored unnumbered and do not advance the
+  numbered-tree sequence, even if a number was entered.
 - **Rilevamenti predefiniti:** numbering is scoped to the selected
   **(structured survey, sample area)**. Propose the maximum numbered tree in
   that area in the current local session + 1. If none exists locally, use the
   downloaded Abies maximum for that survey/area + 1; if neither exists,
   start at **1**. Selecting another area uses its own sequence; returning to
   an area continues it. There is no per-operator carry-over.
+  Ipso rejects duplicates within the selected sample area in an upload and
+  numbers already present in Abies for that survey/area. Abies rechecks the
+  number and the sample area's survey/parcel membership. Its uniqueness rule
+  also includes `shoot`, since coppice shoots can share a tree number; the
+  current Ipso sample UI records only high-forest trees without shoots.
 - **Rilevamenti liberi, ordinary trees:** each new Ipso session starts at
   **1**, then proposes its highest ordinary-tree number + 1. There is no
   existing survey or sample area to continue. The sequence belongs to that
   session, rather than to an operator, intervention or parcel, and never
   carries into another free session. PAI identifiers do not seed this
-  ordinary-tree sequence. Numbers remain optional: clearing a proposal still
-  records an unnumbered source row.
+  ordinary-tree sequence. Numbers must be positive and unused within that
+  session/sample; another sample in the same survey may reuse them. Abies
+  imports the supplied numbers without assigning replacements to blank rows.
 - **Rilevamenti liberi, PAI trees:** preserved-tree numbering is parcel-scoped.
   Propose the maximum locally recorded PAI number in the selected parcel + 1;
   otherwise use the downloaded PAI maximum for
@@ -772,48 +786,15 @@ local numbering data.
 
 Pausing and resuming restores the unfinished number exactly, including a
 deliberately blank field. It does not restart a sequence or replace a manual
-entry. Sessions without an intervention retain their saved numbers
-and are not automatically attached to the currently active intervention.
+entry. A blank survey draft must be completed before saving the tree.
+Sessions without an intervention retain their saved numbers and are not
+automatically attached to the currently active intervention.
 
 Counter scope does not change mark uniqueness: Abies requires non-null tree
 numbers to be unique across the entire destination intervention, regardless of
 operator. Operators coordinate disjoint ranges, for example Mario starts at
 1 and Luigi at 200. Separate operator defaults do not allow duplicate mark
 numbers within that intervention.
-
-Counter defaults are always user-modifiable suggestions. Some counters may be
-left blank, according to the following rules:
-
-| Mode | Blank allowed? | Handling |
-| --- | --- | --- |
-| Martellate | Yes | Stored and imported as `number = null`. |
-| Rilevamenti predefiniti | No | A positive tree number is required. |
-| Rilevamenti liberi, ordinary trees | Yes | Abies assigns a sample-local number on import. |
-| Rilevamenti liberi, PAI trees | No | A positive PAI identifier is required; Abies assigns the separate sample-local number. |
-
-Submitted tree and PAI identifiers are preserved. Only blank ordinary
-free-survey tree numbers are assigned automatically on import.
-
-- Martellate marks may have `number = null`. This represents a tree that was
-  recorded but not physically numbered. Ipso permits the operator to clear the
-  proposed number, and Abies stores/imports that as `TreeMark.number = NULL`.
-  Marks with diameter at or below 17 cm are stored unnumbered and do not
-  advance the numbered-tree sequence, even if a number was entered.
-- Predefined sampled trees must have a positive integer. Ipso requires it
-  before save/upload, rejects duplicates in the same sample area for the
-  current upload, and checks the current Abies max for that survey/sample
-  area. The Abies upload/import paths recheck that the value is present and
-  that the sample area belongs to the selected survey/parcel. They do not
-  impose a plain `(sample area, number)` uniqueness rule because coppice shoots
-  are represented in Abies as separate rows by `shoot`; the current Ipso
-  sample UI records only high-forest trees and does not record shoots.
-- Free-survey ordinary rows may omit `number`. On import, Abies assigns the
-  next number after the explicit ordinary-tree numbers reserved by that upload.
-  If a free row supplies a number, it must be positive and unused within that
-  uploaded session/sample; another sample in the same survey may reuse it.
-  Free-survey rows for preserved trees require a submitted positive number;
-  Abies stores that value as the parcel-scoped `preserved_number` and assigns
-  the row's sample-local `number` separately.
 
 If `reference.json` is stale, Ipso may propose an outdated next number. Import
 code must still preserve the submitted number exactly, and mode-specific server
@@ -830,9 +811,8 @@ pending-upload, exported and abandoned records cannot be changed by a stale
 recording tab. Freezing an upload checks its record identities and count against
 the current transaction snapshot. If another tab changed the rows while CSV or
 payload preparation ran, closing fails and leaves the session open for a fresh
-export; it never freezes a payload silently missing those changes. No IndexedDB
-schema migration or historical-row rewrite is required. Local-only CSV export
-checks the same snapshot before marking an open session exported.
+export; it never freezes a payload silently missing those changes. Local-only
+CSV export checks the same snapshot before marking an open session exported.
 
 ## Authorization boundaries
 
