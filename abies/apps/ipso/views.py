@@ -118,7 +118,7 @@ from config.constants import (
     IPSO_MODE_MARTELLATE, IPSO_MODE_OBSERVATIONS, IPSO_MODE_POINTS, IPSO_MODE_SAMPLES,
     IPSO_REF_GENERATED_AT,
     IPSO_REF_HISTORY, IPSO_REF_HARVEST_PLAN, IPSO_REF_HYPSOMETRY, IPSO_REF_HYPSOMETRY_IDS, IPSO_REF_OBSERVATION_CATEGORIES,
-    IPSO_REF_PAI,
+    IPSO_REF_PAI, IPSO_REF_OPERATOR_MAX_NUMBERS,
     IPSO_REF_PARCELS, IPSO_REF_UPLOAD,
     IPSO_REF_PRESERVED_TREES, IPSO_REF_SAMPLE_AREA_MAX_NUMBERS,
     DATA_ID_IPSO_UPLOADS, IPSO_UPLOAD_MAX_BYTES_DEFAULT,
@@ -1644,12 +1644,20 @@ def _ipso_harvest_plan():
     plan = HarvestPlan.objects.filter(active=True).first()
     if plan is None:
         return None
-    items = []
-    for item in (plan.harvestplanitem_set
-                 .select_related('parcel__region', 'parcel__eclass', 'region', 'harvest_plan')
-                 .exclude(state=HarvestPlanItemState.CLOSED).order_by('year_planned', 'id')):
-        if not _is_valid_martellate_target(item):
+    eligible = [item for item in (plan.harvestplanitem_set
+                .select_related('parcel__region', 'parcel__eclass', 'region', 'harvest_plan')
+                .exclude(state=HarvestPlanItemState.CLOSED).order_by('year_planned', 'id'))
+                if _is_valid_martellate_target(item)]
+    maxima = defaultdict(dict)
+    for row in (TreeMark.objects.filter(harvest_plan_item_id__in=[item.id for item in eligible], number__gt=0)
+                .values('harvest_plan_item_id', 'operator').annotate(max_number=Max('number'))):
+        operator = row['operator'].strip().lower()
+        if not operator:
             continue
+        numbers = maxima[row['harvest_plan_item_id']]
+        numbers[operator] = max(numbers.get(operator, 0), row['max_number'])
+    items = []
+    for item in eligible:
         region = item.parcel.region if item.parcel_id else item.region
         items.append({
             'id': item.id, 'label': _harvest_item_label(item),
@@ -1657,6 +1665,7 @@ def _ipso_harvest_plan():
             'parcel_id': item.parcel_id,
             'parcel_name': item.parcel.name if item.parcel_id else '',
             'damaged': item.damaged,
+            IPSO_REF_OPERATOR_MAX_NUMBERS: maxima[item.id],
         })
     return {'id': plan.id, 'name': plan.name, 'items': items}
 

@@ -451,6 +451,34 @@ def test_reference_mark_context_requires_explicit_active_plan(db, parcels, eclas
 
 
 @override_settings(IPSO_SECRET='test-token')
+def test_reference_mark_number_maxima_are_scoped_and_normalize_operators(db, parcels, species):
+    plan = HarvestPlan.objects.create(name='Active', year_start=2026, year_end=2028, active=True)
+    other_plan = HarvestPlan.objects.create(name='Other', year_start=2026, year_end=2028)
+    first = HarvestPlanItem.objects.create(harvest_plan=plan, parcel=parcels[0], year_planned=2026)
+    second = HarvestPlanItem.objects.create(harvest_plan=plan, parcel=parcels[1], year_planned=2027)
+    other = HarvestPlanItem.objects.create(harvest_plan=other_plan, parcel=parcels[0], year_planned=2026)
+    changed = None
+    for item, operator, number in [(first, 'Mario', 3), (first, ' MARIO ', 20),
+            (first, 'Luigi', 200), (first, 'Mario', None), (first, 'Anna', None), (first, '  ', 999),
+            (second, 'Mario', 8), (other, 'Mario', 900)]:
+        mark = TreeMark.objects.create(harvest_plan_item=item,
+            tree=Tree.objects.create(species=species[0]), parcel=item.parcel,
+            number=number, operator=operator, date=date(2026, 6, 1), d_cm=30, h_m=Decimal('20'))
+        if number == 20:
+            changed = mark
+    client = Client(HTTP_AUTHORIZATION='Bearer test-token')
+    before = client.get('/ipso/reference.json').json()
+    items = {item['id']: item for item in before['harvest_plan']['items']}
+    assert items[first.id]['operator_max_numbers'] == {'mario': 20, 'luigi': 200}
+    assert items[second.id]['operator_max_numbers'] == {'mario': 8}
+    assert other.id not in items
+    TreeMark.objects.filter(pk=changed.pk).update(number=30)
+    after = client.get('/ipso/reference.json').json()
+    assert after['reference_version'] != before['reference_version']
+    assert after['harvest_plan']['items'][0]['operator_max_numbers']['mario'] == 30
+
+
+@override_settings(IPSO_SECRET='test-token')
 def test_reference_json_comes_from_abies_data(db, regions, parcels, species):
     grid = SampleGrid.objects.create(name='Ipso grid')
     area = SampleArea.objects.create(

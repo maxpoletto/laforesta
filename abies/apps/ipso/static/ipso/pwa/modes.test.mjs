@@ -42,6 +42,7 @@ check(freeSurvey.labelKey === "MODE_FREE_SURVEYS",
       "free-survey mode uses a localized label key");
 check(freeSurvey.autoHeight === true,
       "free-survey mode can derive unmeasured heights");
+check(freeSurvey.firstNumber === 1, "ordinary free surveys start at 1");
 check(IpsoModes.get(IPSO_MODE_FREE_SURVEY).localOnly !== true,
       "free-survey mode is uploadable");
 

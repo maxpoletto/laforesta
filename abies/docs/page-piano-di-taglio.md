@@ -541,8 +541,12 @@ Title: Nuovo albero martellato. Similar to "nuovo albero campione"
 (see `page-campionamenti.md`) but without L10, ceduo, or PAI fields.
 
 Compresa / Particella prepopulated from the plan item. Fields:
-date, numero (defaults to max+1), operator, specie (pulldown),
+date, numero (defaults to the intervention's max+1 across all operators),
+operator, specie (pulldown),
 D (cm), h (m), lat/lng.
+
+This is the Abies manual-entry default. Ipso's field defaults and counter scopes
+are defined in its [tree-number contract](ipso-abies.md#tree-number-contract).
 
 New species choices include `Altra conifera` and `Altra latifoglia`, not legacy
 `Altro`. A mark already using Altro retains that choice when edited; neither

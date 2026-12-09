@@ -41,10 +41,9 @@ const META_KEY_TERRENI = 'boot:terreni';
 const META_KEY_MAP_OVERLAYS = 'boot:map-overlays';
 const META_KEY_HISTORY_PREFIX = 'history:';
 
-// Meta-store key namespace for per-operator, per-mode "next tree number"
-// persistence. Full key is `${META_KEY_NEXT_NUMBER_PREFIX}${mode}:${operator}`
-// and the value row is `{key, value: <int>}`. Max-bumped on save; deletes never
-// lower it, because the value also carries cross-session numbering history.
+// Mark counters use next_number:harvest:<intervention>:<normalized operator>.
+// Old next_number:martellate:<operator> values cannot identify an intervention
+// and are deliberately ignored. Known saved sessions seed scoped counters.
 const META_KEY_NEXT_NUMBER_PREFIX = 'next_number:';
 const DEFAULT_NUMBER_MODE = IPSO_MODE_MARTELLATE;
 
@@ -70,24 +69,57 @@ function isRecoverableStatus(s) {
   return isResumableStatus(s) || isTerminalStatus(s);
 }
 
-// Canonical form for operator names: trim + lowercase. Used as the key the
-// per-operator next-number meta entry lives under, so " Mario Rossi " and
-// "mario rossi" share a counter.
+// Normalize the operator component of a scoped key: " Mario Rossi " and
+// "mario rossi" share a counter within the same intervention.
 function normalizeOperator(s) {
   return typeof s === 'string' ? s.trim().toLowerCase() : '';
 }
 
-function numberMetaKey(operator, mode) {
-  const opKey = normalizeOperator(operator);
-  if (!opKey) return null;
-  return META_KEY_NEXT_NUMBER_PREFIX + (mode || DEFAULT_NUMBER_MODE) + ':' + opKey;
+function markInterventionId(sess) {
+  if (!sess || (sess.mode || DEFAULT_NUMBER_MODE) !== IPSO_MODE_MARTELLATE) return null;
+  const snapshot = sess.harvest_item?.id;
+  const match = /^harvest:([1-9][0-9]*)$/.exec(sess.work_package_id || '');
+  const hint = match ? Number(match[1]) : null;
+  const valid = id => Number.isSafeInteger(id) && id > 0;
+  if (snapshot != null && !valid(snapshot)) return null;
+  if (hint != null && !valid(hint)) return null;
+  if (snapshot != null && hint != null && snapshot !== hint) return null;
+  return snapshot ?? hint;
 }
 
-function shouldPersistNumber(sess) {
-  return !!sess && (sess.mode || DEFAULT_NUMBER_MODE) === DEFAULT_NUMBER_MODE;
+function markNumberMetaKey(sess) {
+  const intervention = markInterventionId(sess);
+  const operator = normalizeOperator(sess?.operatore);
+  return intervention && operator ? META_KEY_NEXT_NUMBER_PREFIX + 'harvest:' + intervention + ':' + operator : null;
 }
 
-// Pure rules for evolving the per-operator next-number counter. Extracted
+async function readMarkCounter(t, sess) {
+  const key = markNumberMetaKey(sess);
+  const counter = {key, value:null, storedValue:null};
+  if (!key) return counter;
+  const stored = await req(t.objectStore(STORE_META).get(key));
+  if (Number.isInteger(stored?.value) && stored.value > 0) {
+    counter.value = counter.storedValue = stored.value;
+    return counter;
+  }
+  // Recover pre-upgrade work once per numbered pair, without copying the old
+  // global counter or changing any session, tree or frozen upload.
+  const sessions = await req(t.objectStore(STORE_SESSIONS).getAll());
+  for (const other of sessions) {
+    if (markNumberMetaKey(other) !== key) continue;
+    const rows = await req(t.objectStore(STORE_TREES).index('by_session').getAll(other.id));
+    for (const row of rows) counter.value = nextNumberAfterSave(counter.value, row.numero);
+  }
+  return counter;
+}
+
+async function writeMarkCounter(t, counter, next) {
+  if (counter.key && next != null && next !== counter.storedValue) {
+    await req(t.objectStore(STORE_META).put({key:counter.key, value:next}));
+  }
+}
+
+// Pure rules for evolving a pair's remembered next-number counter. Extracted
 // from addTree / deleteTree so node tests can hit them directly without an
 // IDB mock. `prior` is the current persisted value (null if no row yet);
 // the return value is what the meta entry should hold afterwards (which may
@@ -501,21 +533,8 @@ async function addTree(db, sessionId, rec) {
     delete sess.recording_draft;
     sessStore.put(sess);
 
-    // Persist the operator's next-number counter via the pure rule. On add
-    // we max-bump it so a manual lower-number override can't roll it
-    // backwards mid-session. This is what a fresh session for the same
-    // operator reads back from prefillNumber().
-    const metaKey = shouldPersistNumber(sess)
-      ? numberMetaKey(sess.operatore, sess.mode)
-      : null;
-    if (metaKey) {
-      const metaStore = t.objectStore(STORE_META);
-      const existing = await req(metaStore.get(metaKey));
-      const prior = existing && Number.isInteger(existing.value)
-        ? existing.value : null;
-      const next = nextNumberAfterSave(prior, row.numero);
-      if (next !== prior) metaStore.put({ key: metaKey, value: next });
-    }
+    const counter = await readMarkCounter(t, sess);
+    await writeMarkCounter(t, counter, nextNumberAfterSave(counter.value, row.numero));
 
     return row;
   });
@@ -548,25 +567,20 @@ async function updateTree(db, sessionId, treeId, changes) {
     }
     row.revision = (original.revision || 0) + 1;
     await req(trees.put(row));
-    const metaKey = numberMetaKey(sess.operatore, sess.mode || DEFAULT_NUMBER_MODE);
-    if (metaKey) {
-      const meta = t.objectStore(STORE_META);
-      const prior = await req(meta.get(metaKey));
-      const next = nextNumberAfterSave(prior?.value ?? null, row.numero);
-      if (next !== prior?.value) await req(meta.put({key:metaKey, value:next}));
-    }
+    const counter = await readMarkCounter(t, sess);
+    const next = nextNumberAfterSave(nextNumberAfterSave(counter.value, original.numero), row.numero);
+    await writeMarkCounter(t, counter, next);
     return row;
   });
 }
 
-// Returns the persisted "next tree number" for `operator`, or null if
-// nothing was ever recorded for that (normalized) name.
-async function getNextNumberForOperator(db, operator, mode) {
-  const metaKey = numberMetaKey(operator, mode);
-  if (!metaKey) return null;
-  return tx(db, [STORE_META], 'readonly', async (t) => {
-    const row = await req(t.objectStore(STORE_META).get(metaKey));
-    return row && Number.isInteger(row.value) ? row.value : null;
+// Read/seed the pair's counter atomically with respect to other recording tabs.
+async function getNextMarkNumber(db, sess) {
+  if (!markNumberMetaKey(sess)) return null;
+  return tx(db, [STORE_META, STORE_SESSIONS, STORE_TREES], 'readwrite', async t => {
+    const counter = await readMarkCounter(t, sess);
+    await writeMarkCounter(t, counter, counter.value);
+    return counter.value;
   });
 }
 
@@ -643,6 +657,7 @@ async function deleteTree(db, sessionId, treeId) {
     if (row.session_id !== sessionId) {
       throw new Error(S.STORE_ERROR_TREE_SESSION_MISMATCH);
     }
+    const counter = await readMarkCounter(t, sess);
     await req(treesStore.delete(treeId));
     if (sess) {
       sess.tree_count = await req(
@@ -651,25 +666,13 @@ async function deleteTree(db, sessionId, treeId) {
       sessStore.put(sess);
     }
 
-    // Keep the persisted operator counter monotonic. The in-session UI can
-    // compute its next number from remaining rows, but the persisted counter
-    // also carries earlier sessions and must never be rolled backwards by a
-    // delete in the current session.
-    const metaKey = shouldPersistNumber(sess)
-      ? numberMetaKey(sess.operatore, sess.mode)
-      : null;
-    if (metaKey) {
-      const metaStore = t.objectStore(STORE_META);
+    // A deleted tree may still carry a physical tag, so keep the pair's
+    // remembered counter monotonic across sessions.
+    if (counter.key) {
       const remaining = await req(
         treesStore.index('by_session').getAll(sessionId)
       );
-      const existing = await req(metaStore.get(metaKey));
-      const prior = existing && Number.isInteger(existing.value)
-        ? existing.value : null;
-      const next = nextNumberAfterDelete(prior, remaining);
-      if (next !== prior) {
-        metaStore.put({ key: metaKey, value: next });
-      }
+      await writeMarkCounter(t, counter, nextNumberAfterDelete(counter.value, remaining));
     }
   });
 }
@@ -696,7 +699,7 @@ const Store = {
   STATUS_OPEN, STATUS_PENDING_UPLOAD, STATUS_EXPORTED, STATUS_ABANDONED,
   UPLOAD_STATUS_UPLOADED, UPLOAD_STATUS_LOCAL_ONLY,
   isResumableStatus, isTerminalStatus, isRecoverableStatus,
-  normalizeOperator, numberMetaKey,
+  normalizeOperator, markInterventionId, markNumberMetaKey,
   nextNumberAfterSave, nextNumberAfterDelete, nextSeqAfterRows, nextSeqForSession,
   openDb,
   getCachedBootResources, cacheReference, cacheTerreni, cacheMapOverlays,
@@ -705,7 +708,7 @@ const Store = {
   setSessionStatus, setSessionPendingUpload, freezePendingPayload,
   setSessionUploadStatus,
   addTree, updateTree, addObservation, addPosition, listTrees, deleteTree, lastTree, numberExists,
-  getNextNumberForOperator,
+  getNextMarkNumber,
   uuid,
 };
 

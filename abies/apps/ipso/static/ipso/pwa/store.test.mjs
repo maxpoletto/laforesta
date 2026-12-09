@@ -174,6 +174,9 @@ function makeStoreDb({ sessions = [], trees = [], meta = [] } = {}, hooks = {}) 
       }
       function objectStore(name, keyField) {
         return {
+          getAll() {
+            return request(() => [...working[name].values()].map(row => structuredClone(row)), name, 'getAll');
+          },
           add(row) {
             const copy = structuredClone(row);
             return request(() => {
@@ -407,9 +410,9 @@ check(
 // deleteTree performs the row delete, session count refresh, and monotonic
 // operator-counter update in the same durable transaction.
 {
-  const metaKey = 'next_number:martellate:mario';
+  const metaKey = 'next_number:harvest:77:mario';
   const db = makeStoreDb({
-    sessions: [{ id: 's1', status: Store.STATUS_OPEN, operatore: 'Mario', mode: 'martellate', tree_count: 2 }],
+    sessions: [{ id: 's1', status: Store.STATUS_OPEN, operatore: 'Mario', mode: 'martellate', work_package_id:'harvest:77', tree_count: 2 }],
     trees: [
       { id: 1, session_id: 's1', seq: 1, numero: 10 },
       { id: 2, session_id: 's1', seq: 2, numero: 161 },
@@ -638,10 +641,11 @@ for (const abort of [false, true]) {
 for (const method of ['addTree', 'addObservation']) {
   const original = {
     id: 's1', status: Store.STATUS_OPEN, mode: 'martellate', operatore: 'Mario',
+    work_package_id: 'harvest:77',
     last_seq: 7, tree_count: 1, recording_draft: { text: 'retry me' },
   };
   const trees = [{ id: 7, session_id: 's1', seq: 7, numero: 8 }];
-  const meta = [{ key: 'next_number:martellate:mario', value: 9 }];
+  const meta = [{ key: 'next_number:harvest:77:mario', value: 9 }];
   const db = makeStoreDb({ sessions: [original], trees, meta }, {
     beforeCommit({ transaction }) { transaction.abort(); },
   });
@@ -694,7 +698,7 @@ for (const method of ['addTree', 'addObservation']) {
 // Mark edits retain capture identity/GPS and commit number checks atomically.
 {
   const original={id:1,session_id:'edit',seq:9,ts:'captured',numero:7,gruppo:'A',particella:'1',parcel_id:1,region_id:1,species_id:1,specie:'Abete',d_cm:30,h_m:20,h_measured:1,lat:38.6,lon:16.3,acc_m:3};
-  const db=makeStoreDb({sessions:[{id:'edit',status:'open',mode:'martellate',operatore:'Mario',tree_count:2,last_seq:10}],trees:[original,{...original,id:2,seq:10,numero:8}]});
+  const db=makeStoreDb({sessions:[{id:'edit',status:'open',mode:'martellate',operatore:'Mario',work_package_id:'harvest:77',tree_count:2,last_seq:10}],trees:[original,{...original,id:2,seq:10,numero:8}]});
   const edited=await Store.updateTree(db,'edit',1,{...original,numero:12,gruppo:'B',lat:0,lon:0,acc_m:99,seq:99,ts:'changed'});
   check(edited.gruppo==='B' && edited.numero===12,'mark edit saves mutable fields');
   check(edited.seq===9 && edited.ts==='captured' && edited.lat===38.6 && edited.lon===16.3 && edited.acc_m===3,'mark edit preserves capture identity and GPS');
@@ -705,7 +709,7 @@ for (const method of ['addTree', 'addObservation']) {
   rejected=false;
   try {await Store.updateTree(db,'edit',1,{...original,gruppo:'C'});} catch {rejected=true;}
   check(rejected && db.trees.get(1).gruppo==='B','a stale editor cannot overwrite a newer change');
-  check(await Store.getNextNumberForOperator(db,'Mario','martellate')===13,'edits advance the persisted number counter');
+  check(await Store.getNextMarkNumber(db,db.sessions.get('edit'))===13,'edits advance the scoped mark counter');
   db.sessions.get('edit').status='pending_upload';
   rejected=false;
   try {await Store.updateTree(db,'edit',1,{...edited,gruppo:'C'});} catch {rejected=true;}
@@ -719,6 +723,75 @@ for (const method of ['addTree', 'addObservation']) {
   let rejected=false;
   try {await Store.updateTree(db,'edit',1,{...original,gruppo:'B'});} catch {rejected=true;}
   check(rejected && db.trees.get(1).gruppo==='A','failed edit transaction retains original tree');
+}
+
+// Mark numbering belongs to the intervention/operator pair, including old local
+// sessions with known context. The unscoped legacy counter cannot seed a pair.
+{
+  const markSession = (id, intervention, operator='Mario') => ({id, mode:'martellate',
+    status:'open', operatore:operator, work_package_id:'harvest:'+intervention});
+  const a = markSession('a', 77), b = markSession('b', 78), luigi = markSession('l', 77, 'Luigi');
+  const db = makeStoreDb({sessions:[a,b,luigi],
+    meta:[{key:'next_number:martellate:mario', value:999}]});
+  check(await Store.getNextMarkNumber(db,a) === null, 'a new pair starts blank despite the old global counter');
+  const rec = {numero:1, specie:'Abete', particella:'1', parcel_id:1, d_cm:30, h_m:20, gruppo:''};
+  await Store.addTree(db,'a',rec);
+  check(await Store.getNextMarkNumber(db,a) === 2, 'first numbered mark starts the scoped counter');
+  check(await Store.getNextMarkNumber(db,{...a,operatore:' MARIO '}) === 2, 'operator normalization shares a pair');
+  check(await Store.getNextMarkNumber(db,b) === null, 'another intervention starts blank');
+  check(await Store.getNextMarkNumber(db,luigi) === null, 'another operator starts blank');
+  await Store.addTree(db,'l',{...rec,numero:200});
+  await Store.addTree(db,'b',{...rec,numero:8});
+  check(await Store.getNextMarkNumber(db,luigi) === 201, 'operators can choose coordinated starting ranges');
+  check(await Store.getNextMarkNumber(db,b) === 9, 'interventions retain independent counters');
+  const another = markSession('another',77);
+  db.sessions.set(another.id, another);
+  check(await Store.getNextMarkNumber(db,another) === 2, 'another session for the same pair continues it');
+  await Store.addTree(db,'another',{...rec,numero:null});
+  check(await Store.getNextMarkNumber(db,another) === 2, 'unnumbered marks do not advance the counter');
+  await Store.addTree(db,'another',{...rec,numero:20,parcel_id:2,particella:'2'});
+  check(await Store.getNextMarkNumber(db,a) === 21, 'another parcel continues the same pair');
+  const highest = [...db.trees.values()].find(tree => tree.numero===20);
+  await Store.deleteTree(db,'another',highest.id);
+  check(await Store.getNextMarkNumber(db,a) === 21, 'deleting a numbered mark does not roll back the remembered counter');
+  check(db.meta.get('next_number:martellate:mario').value===999, 'old unscoped metadata remains untouched');
+}
+
+{
+  const prior={id:'prior',status:'exported',operatore:' MARIO ',harvest_item:{id:77}};
+  const fresh={id:'fresh',status:'open',mode:'martellate',operatore:'Mario',work_package_id:'harvest:77'};
+  const elsewhere={...fresh,id:'elsewhere',work_package_id:'harvest:78'};
+  const legacy={...fresh,id:'legacy',work_package_id:''};
+  const trees=[{id:1,session_id:'prior',numero:40}, {id:2,session_id:'elsewhere',numero:900},
+    {id:3,session_id:'legacy',numero:800}];
+  const db=makeStoreDb({sessions:[prior,fresh,elsewhere,legacy],trees,
+    meta:[{key:'next_number:martellate:mario',value:1000}]});
+  const before=JSON.stringify([...db.trees.values()]);
+  const sessionsBefore=JSON.stringify([...db.sessions.values()]);
+  check(await Store.getNextMarkNumber(db,fresh)===41, 'known legacy sessions recover only the matching pair maximum');
+  check(JSON.stringify([...db.trees.values()])===before, 'recovering a counter never rewrites saved trees');
+  check(JSON.stringify([...db.sessions.values()])===sessionsBefore, 'counter recovery leaves session and upload metadata intact');
+  check(await Store.getNextMarkNumber(db,legacy)===null, 'a session without intervention cannot borrow a counter');
+  check(await Store.getNextMarkNumber(db,{...fresh,harvest_item:{id:78}})===null,
+        'conflicting intervention identifiers cannot seed a pair');
+  const direct=makeStoreDb({sessions:[prior,fresh],trees:[trees[0]]});
+  await Store.addTree(direct,'fresh',{numero:2,specie:'Abete',particella:'1'});
+  check(await Store.getNextMarkNumber(direct,fresh)===41, 'saving before a first lookup still recovers older work');
+  const row={...trees[0],specie:'Abete',particella:'1',gruppo:'',d_cm:30,h_m:20};
+  const editable={...prior,status:'open'};
+  const editing=makeStoreDb({sessions:[editable,fresh],trees:[row]});
+  await Store.updateTree(editing,'prior',1,{...row,numero:2});
+  check(await Store.getNextMarkNumber(editing,fresh)===41, 'editing down before recovery retains the recorded high-water mark');
+  const deleting=makeStoreDb({sessions:[editable,fresh],trees:[row]});
+  await Store.deleteTree(deleting,'prior',1);
+  check(await Store.getNextMarkNumber(deleting,fresh)===41, 'deleting before recovery retains the recorded high-water mark');
+  const failing=makeStoreDb({sessions:[fresh]}, {
+    beforeRequest(store,method){if(store==='meta' && method==='put')throw Error('counter write failed');},
+  });
+  let rejected=false;
+  try {await Store.addTree(failing,'fresh',{numero:1});} catch {rejected=true;}
+  check(rejected && failing.trees.size===0 && failing.meta.size===0,
+        'a counter write failure rolls back its tree insert');
 }
 
 if (failures.length) {

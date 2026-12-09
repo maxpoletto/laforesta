@@ -433,7 +433,10 @@ function validateReference(value) {
       !Array.isArray(plan.items) || !plan.items.every(item => isObject(item) && ipsoPositiveInt(item.id) &&
         typeof item.label === 'string' && ipsoPositiveInt(item.region_id) && typeof item.region_name === 'string' &&
         (item.parcel_id == null || ipsoPositiveInt(item.parcel_id)) && typeof item.parcel_name === 'string' &&
-        typeof item.damaged === 'boolean'))) {
+        typeof item.damaged === 'boolean' &&
+        (item[IPSO_REF_OPERATOR_MAX_NUMBERS] == null ||
+          (isObject(item[IPSO_REF_OPERATOR_MAX_NUMBERS]) &&
+           Object.values(item[IPSO_REF_OPERATOR_MAX_NUMBERS]).every(n => Number.isSafeInteger(n) && n > 0)))))) {
     throw new Error(S.ERROR_REFERENCE_INVALID);
   }
   return value;
@@ -2019,10 +2022,12 @@ function setAutoNumberDefault(number) {
   State.autoNumberValue = value;
 }
 
-// In-session max+1 takes precedence; on a fresh sample session, fall
-// back to Abies' max tree number for the selected survey/area. Other modes
-// then use their configured first number or per-operator counter.
+// Samples and PAI retain their area/parcel rules. Ordinary free surveys use
+// their own session sequence. Marks combine the intervention/operator maxima
+// from this session, other saved local work and downloaded Abies references.
 async function computeNextNumberDefault(trees) {
+  const mode = activeMode();
+  const sess = State.session;
   let rows = trees;
   if (isSamplesMode()) {
     rows = trees.filter((t) => t && t[FIELD_SAMPLE_AREA_ID] === State.sampleAreaId);
@@ -2031,9 +2036,11 @@ async function computeNextNumberDefault(trees) {
     rows = trees.filter((t) =>
       t && t.particella === name && (!isFreeSurveyMode() || t[FIELD_PRESERVED])
     );
+  } else if (isFreeSurveyMode()) {
+    rows = trees.filter(t => t && !t[FIELD_PRESERVED]);
   }
   const inSession = session.nextNumberDefault(rows);
-  if (inSession != null) return inSession;
+  if (inSession != null && !mode.persistNumber) return inSession;
   if (isSamplesMode()) {
     const sampleArea = currentSampleArea();
     const maxNumber = sampleArea ? sampleArea[FIELD_MAX_TREE_NUMBER] : null;
@@ -2049,12 +2056,20 @@ async function computeNextNumberDefault(trees) {
     }
     return 1;
   }
-  const mode = activeMode();
-  if (Number.isInteger(mode.firstNumber)) return mode.firstNumber;
-  if (!State.session || !mode.persistNumber) return null;
-  return Store.getNextNumberForOperator(
-    State.db, State.session.operatore, mode.id
-  );
+  if (!sess || !mode.persistNumber) return mode.firstNumber ?? null;
+  const next = [inSession, await Store.getNextMarkNumber(State.db, sess)].filter(Number.isInteger);
+  const intervention = Store.markInterventionId(sess);
+  const operator = Store.normalizeOperator(sess.operatore);
+  if (intervention != null && operator) {
+    const latest = State.reference?.[IPSO_REF_HARVEST_PLAN]?.items.find(item => item.id === intervention);
+    for (const item of [latest, sess.harvest_item]) {
+      if (item?.id !== intervention) continue;
+      const maxima = item[IPSO_REF_OPERATOR_MAX_NUMBERS];
+      const max = maxima && Object.hasOwn(maxima, operator) ? maxima[operator] : null;
+      if (Number.isSafeInteger(max) && max > 0) next.push(max + 1);
+    }
+  }
+  return next.length ? Math.max(...next) : null;
 }
 
 function startGps() {

@@ -149,7 +149,9 @@ Protected data endpoints require the shared bearer:
 - active observation categories;
 - `harvest_plan`: the explicitly active plan and its eligible, non-closed
   marking interventions, or null when no plan is active. Parcel-scoped coppice
-  interventions are excluded; region-wide interventions remain eligible;
+  interventions are excluded; region-wide interventions remain eligible.
+  Each item includes `operator_max_numbers`, the highest imported mark number
+  per normalized operator name, for seeding field counters;
 - work-package options used by Ipso modes;
 - lightweight `history` metadata (kind, ID, year, label, tree count, and
   detail URL) for marks and surveys containing trees;
@@ -157,6 +159,7 @@ Protected data endpoints require the shared bearer:
 
 The history metadata is deliberately excluded from `reference_version` because
 it is read-only orientation data, not field-session recording configuration.
+The operational `operator_max_numbers` maps do contribute to that version.
 Tree coordinates and measurements are never included in `reference.json`.
 
 `map.geojson` contains database-backed parcel geometry for GPS-driven orientation and parcel
@@ -349,9 +352,10 @@ and record identity are retained. Parcel warnings use the saved position.
 Estimated heights follow the existing equation/provenance rules when their
 inputs change; changing only the group leaves measurements untouched.
 
-Edits commit atomically in IndexedDB, check duplicate numbers and stale local
-revisions, and advance the operator's numbering counter without rolling it
-back. Frozen uploads cannot be edited. Canceling writes nothing; a failed
+Edits commit atomically in IndexedDB and check duplicate numbers and stale
+local revisions. Number defaults follow the
+[tree-number contract](#tree-number-contract). Frozen uploads cannot be
+edited. Canceling writes nothing; a failed
 storage write keeps the editor open. Editing does not reset the unfinished
 next entry. Lists, groups, charts, maps and CSVs use the edited saved rows.
 
@@ -520,7 +524,8 @@ sessions, trees, protected-resource snapshots and pending-upload payloads.
 Schema v11 stores the chosen marking intervention in two forms:
 
 - `harvest_item` is an optional local copy of the intervention's ID, label,
-  region and parcel IDs/names, and damaged flag at session creation. Ipso uses
+  region and parcel IDs/names, damaged flag and downloaded operator number
+  maxima at session creation. Ipso uses
   its scope for the red parcel warning and its label in the continuation list.
   It survives pause/resume and reference refreshes and is not sent in uploads.
 - `work_package_id` is the existing source-context identifier, sent with the
@@ -529,8 +534,11 @@ Schema v11 stores the chosen marking intervention in two forms:
   to preselect the import destination, which the reviewer can change. Eligibility
   and parcel scope are checked against current Abies data during import.
 
-Older sessions may lack both forms of intervention context. No existing session
-or frozen upload is rebound to a current intervention during the upgrade.
+The `meta` store holds each mark pair's remembered next number under
+`next_number:harvest:<intervention ID>:<normalized operator>`. It is shared
+across local sessions for that pair and does not decrease after edits or
+deletions. Sessions without intervention context continue from their own saved
+trees and are not assigned an intervention automatically.
 
 ## Ipso -> Abies data
 
@@ -724,15 +732,73 @@ and interrupted creation of observation photos can leave unreferenced files.
 
 ## Tree-number contract
 
-Tree numbers are required for predefined sampled trees and free-survey rows
-for preserved trees. They are optional for marks and ordinary free-survey rows.
-Abies may propose a next number in the UI. Import code preserves supplied
-numbers except for ordinary free-survey rows without one, where Abies assigns
-the next sample-local number.
+### Starting-number defaults
+
+Downloaded maxima use the last successful reference refresh and remain
+available offline. When reference data has no mark maxima, defaults use known
+local numbering data.
+
+- **Martellate:** the counter is scoped to **(intervention, operator)**, using
+  the intervention ID and the operator name normalized by trimming whitespace
+  and ignoring case. With no known numbered trees or remembered counter for
+  that pair, the field starts blank. Unnumbered trees do not start the counter.
+  Once numbering begins, propose the pair's highest recorded number + 1,
+  including previous sessions for that same pair and the downloaded Abies
+  maximum. The highest known value from local work, the current reference and
+  the captured session context wins.
+  Remembered next numbers do not decrease after an edit or deletion.
+  The operator may choose the first number, override a proposal, or clear it.
+  A different intervention has an independent counter; changing parcels within
+  the same intervention does not restart it.
+- **Rilevamenti predefiniti:** numbering is scoped to the selected
+  **(structured survey, sample area)**. Propose the maximum numbered tree in
+  that area in the current local session + 1. If none exists locally, use the
+  downloaded Abies maximum for that survey/area + 1; if neither exists,
+  start at **1**. Selecting another area uses its own sequence; returning to
+  an area continues it. There is no per-operator carry-over.
+- **Rilevamenti liberi, ordinary trees:** each new Ipso session starts at
+  **1**, then proposes its highest ordinary-tree number + 1. There is no
+  existing survey or sample area to continue. The sequence belongs to that
+  session, rather than to an operator, intervention or parcel, and never
+  carries into another free session. PAI identifiers do not seed this
+  ordinary-tree sequence. Numbers remain optional: clearing a proposal still
+  records an unnumbered source row.
+- **Rilevamenti liberi, PAI trees:** preserved-tree numbering is parcel-scoped.
+  Propose the maximum locally recorded PAI number in the selected parcel + 1;
+  otherwise use the downloaded PAI maximum for
+  that parcel + 1, or **1** if neither exists. This number becomes
+  `preserved_number` on import; Abies assigns the separate sample-local
+  `number`. Starting a new free session does not reset PAI identity.
+
+Pausing and resuming restores the unfinished number exactly, including a
+deliberately blank field. It does not restart a sequence or replace a manual
+entry. Sessions without an intervention retain their saved numbers
+and are not automatically attached to the currently active intervention.
+
+Counter scope does not change mark uniqueness: Abies requires non-null tree
+numbers to be unique across the entire destination intervention, regardless of
+operator. Operators coordinate disjoint ranges, for example Mario starts at
+1 and Luigi at 200. Separate operator defaults do not allow duplicate mark
+numbers within that intervention.
+
+Counter defaults are always user-modifiable suggestions. Some counters may be
+left blank, according to the following rules:
+
+| Mode | Blank allowed? | Handling |
+| --- | --- | --- |
+| Martellate | Yes | Stored and imported as `number = null`. |
+| Rilevamenti predefiniti | No | A positive tree number is required. |
+| Rilevamenti liberi, ordinary trees | Yes | Abies assigns a sample-local number on import. |
+| Rilevamenti liberi, PAI trees | No | A positive PAI identifier is required; Abies assigns the separate sample-local number. |
+
+Submitted tree and PAI identifiers are preserved. Only blank ordinary
+free-survey tree numbers are assigned automatically on import.
 
 - Martellate marks may have `number = null`. This represents a tree that was
   recorded but not physically numbered. Ipso permits the operator to clear the
   proposed number, and Abies stores/imports that as `TreeMark.number = NULL`.
+  Marks with diameter at or below 17 cm are stored unnumbered and do not
+  advance the numbered-tree sequence, even if a number was entered.
 - Predefined sampled trees must have a positive integer. Ipso requires it
   before save/upload, rejects duplicates in the same sample area for the
   current upload, and checks the current Abies max for that survey/sample
@@ -753,6 +819,8 @@ If `reference.json` is stale, Ipso may propose an outdated next number. Import
 code must still preserve the submitted number exactly, and mode-specific server
 validation must reject invalid or conflicting rows rather than silently
 auto-renumbering them.
+
+### Local validation and session lifecycle
 
 The UI preflight and IndexedDB append transaction share one number-scope rule.
 The transaction rechecks uniqueness while holding the sessions/trees write

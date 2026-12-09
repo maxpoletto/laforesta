@@ -50,6 +50,7 @@ const IpsoModes = (function() {
       hRequired: true,
       numberRequired: false,
       parcelRequired: true,
+      firstNumber: 1,
       persistNumber: false,
       freeSurvey: true,
       enabled: true,

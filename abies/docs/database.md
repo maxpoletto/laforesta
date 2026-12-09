@@ -599,8 +599,11 @@ display totals.
     at the DB level (see harvest_plan_item deletion note above).
   - `number` is the operator-assigned tree sequence number within the
     item. It may be null for marked trees that were not physically numbered
-    in the field. Manual entry proposes `max(number)+1`, but the user may
-    clear it; CSV and Ipso imports preserve blank values as null. Numbered
+    in the field. Abies manual entry proposes `max(number)+1` across the whole
+    item, regardless of operator, but the user may clear it. Ipso's separate
+    starting defaults are defined in the
+    [tree-number contract](ipso-abies.md#tree-number-contract).
+    CSV and Ipso imports preserve blank values as null. Numbered
     marks are unique within a harvest-plan item:
     `UNIQUE(harvest_plan_item_id, number)`. Multiple null numbers are allowed.
   - `date` is the day the mark was recorded.

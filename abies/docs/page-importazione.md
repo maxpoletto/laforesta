@@ -201,15 +201,18 @@ still in the `received` / `Da importare` state.
 
 ## Number invariants
 
-Tree numbers are required for predefined sampled trees and free-survey rows
-for preserved trees. They are optional for marks and ordinary free-survey rows.
+The [Ipso tree-number contract](ipso-abies.md#tree-number-contract) defines
+starting defaults, blank-number permissions, counter scopes and pause/resume
+behavior. The rules below describe saved values and import validation,
+independently of those defaults.
+
 Ipso and the import page preserve submitted values exactly except when an
 ordinary free-survey row omits `number`; then import assigns the next
 sample-local number.
 
-- `Martellate`: `number` may be null. Ipso proposes the usual next number while
-  recording, but the operator may clear it before saving. The staged upload,
-  preview, import, and CSV import all preserve a blank number as SQL `NULL`.
+- `Martellate`: `number` may be null. The staged upload, preview, import, and
+  CSV import all preserve a blank number as SQL `NULL`. Non-null numbers must
+  be unique across the destination intervention, including different operators.
 - `Rilevamenti predefiniti`: `number` must be a positive integer. Ipso does
   not allow saving/uploading a sampled tree without one, rejects duplicates
   within the selected sample area, and rejects values already present in Abies

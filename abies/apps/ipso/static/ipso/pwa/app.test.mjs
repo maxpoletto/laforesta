@@ -36,7 +36,7 @@ const appSource = fs.readFileSync(path.join(here, 'app.js'), 'utf8') + `\n` +
   `registerServiceWorker, watchServiceWorkerUpdates, activatePendingAppUpdate, ` +
   `showResumeDiscardModal, confirmResumeDiscard, hideResumeDiscardModal, ` +
   `enterDataScreen, showDataTab, showHistoryTab, renderHistoryTreesTable, exitMapScreen, refreshParcelSelect, loadBearerToken, bearerHeaders, ` +
-  `renderMapRecords, updateMapColorControls, formatMapRecordText };\n`;
+  `renderMapRecords, updateMapColorControls, formatMapRecordText, computeNextNumberDefault };\n`;
 
 let pass = 0;
 const failures = [];
@@ -178,6 +178,7 @@ function makeHarness({ storedToken = 'test-token', hash = '', serviceWorker = nu
       id: 'free_survey', labelKey: 'MODE_FREE_SURVEYS',
       preTitleKey: 'PRE_NEW_FREE_SURVEY', buttonId: 'btn-mode-free-survey',
       autoHeight: true, freeSurvey: true, enabled: true,
+      firstNumber: 1,
     },
     observations: {
       id: 'observations', labelKey: 'MODE_OBSERVATIONS', preTitleKey: 'PRE_NEW_OBSERVATION',
@@ -299,6 +300,7 @@ function makeHarness({ storedToken = 'test-token', hash = '', serviceWorker = nu
     IPSO_REF_SURVEYS: 'surveys',
     IPSO_REF_SAMPLE_AREAS: 'sample_areas',
     IPSO_REF_SAMPLE_AREA_MAX_NUMBERS: 'sample_area_max_numbers',
+    IPSO_REF_OPERATOR_MAX_NUMBERS: 'operator_max_numbers',
     IPSO_REF_PAI: 'pai',
     IPSO_REF_PRESERVED_TREES: 'preserved_trees',
     IPSO_REF_OBSERVATION_CATEGORIES: 'observation_categories',
@@ -414,6 +416,9 @@ function makeHarness({ storedToken = 'test-token', hash = '', serviceWorker = nu
       },
     },
     Store: {
+      markInterventionId: RealStore.markInterventionId,
+      normalizeOperator: RealStore.normalizeOperator,
+      async getNextMarkNumber() { return null; },
       numberExists: (...args) => RealStore.numberExists(...args),
       STATUS_PENDING_UPLOAD: 'pending_upload',
       STATUS_OPEN: 'open',
@@ -1516,6 +1521,79 @@ for (const storedToken of ['', 'existing-secret']) {
 }
 
 
+// Starting defaults use the intervention/operator pair, never an operator's
+// unrelated work, and compare local work with downloaded Abies maxima.
+{
+  const {context, elements} = makeHarness(), app = context.__ipsoAppTest;
+  app.State.db = {};
+  context.IpsoModes.get('martellate').persistNumber = true;
+  app.State.reference = referenceFixture();
+  app.State.reference.harvest_plan.items[0].operator_max_numbers = {mario:40, luigi:200};
+  app.State.session = {...session, status:'open', operatore:' MARIO ', work_package_id:'harvest:77',
+    harvest_item:{id:77, operator_max_numbers:{mario:20}}};
+  let localNext = 9;
+  context.Store.getNextMarkNumber = async (_db, sess) => RealStore.markInterventionId(sess)===77 &&
+    RealStore.normalizeOperator(sess.operatore)==='mario' ? localNext : null;
+  eq(await app.computeNextNumberDefault([{numero:2}]), 41,
+     'an intervention/operator default includes Abies marks beyond this session');
+  localNext = 60;
+  eq(await app.computeNextNumberDefault([{numero:2}]), 60,
+     'a populated session also respects the pair maximum from other local sessions');
+  localNext = 9;
+  app.State.session.operatore = 'Luigi';
+  eq(await app.computeNextNumberDefault([]), 201, 'another operator uses its own server maximum');
+  app.State.session.operatore = 'Anna';
+  eq(await app.computeNextNumberDefault([]), null, 'an operator without numbered marks starts blank');
+  app.State.session = {...app.State.session, operatore:'Mario', work_package_id:'harvest:78', harvest_item:{id:78}};
+  eq(await app.computeNextNumberDefault([]), null, 'a new pair starts blank');
+  app.State.session = {...app.State.session, work_package_id:'harvest:77',
+    harvest_item:{id:77, operator_max_numbers:{mario:20}}};
+  app.State.reference.harvest_plan = {id:99, name:'Another plan', items:[]};
+  eq(await app.computeNextNumberDefault([]), 21, 'a paused operation can use its captured reference maximum');
+  delete app.State.session.work_package_id;
+  delete app.State.session.harvest_item;
+  eq(await app.computeNextNumberDefault([]), null, 'legacy work without intervention does not acquire a counter');
+  eq(await app.computeNextNumberDefault([{numero:7}]), 8, 'legacy work still continues its own local numbers');
+  app.State.session.mode = 'free_survey';
+  context.IpsoModes.get('free_survey').firstNumber = 1;
+  context.document.getElementById('in-preserved').checked = false;
+  eq(await app.computeNextNumberDefault([]), 1, 'a fresh ordinary free survey starts at 1');
+  eq(await app.computeNextNumberDefault([{numero:500,preserved:true}]), 1,
+     'PAI identifiers do not start an ordinary free-survey counter');
+  eq(await app.computeNextNumberDefault([{numero:3,preserved:false,particella:'1'},
+    {numero:7,preserved:false,particella:'2'}, {numero:500,preserved:true}]), 8,
+     'ordinary numbering spans parcels in its session and ignores PAI numbers');
+}
+
+// Structured numbering keeps the local-area, downloaded-area, then 1 priority.
+{
+  const {context, app} = recordingHarness();
+  app.State.session.mode = 'samples';
+  app.State.session.work_package_id = 'sampling_survey:9';
+  context.IpsoModes.get('samples').firstNumber = 1;
+  app.State.sampleAreaId = 12;
+  app.State.override = {getMode:()=> 'manual', getManual:()=> '12'};
+  app.State.reference.sampling = {surveys:[{survey_id:9,sample_grid_id:7,
+    sample_area_max_numbers:{12:40}}], sample_areas:[{sample_area_id:12,sample_grid_id:7,
+      compresa:'Serra',particella:'1',region_id:1,parcel_id:100,number:'1'}]};
+  eq(await app.computeNextNumberDefault([{sample_area_id:13,numero:99}]), 41,
+     'a fresh area continues its downloaded maximum, ignoring another local area');
+  eq(await app.computeNextNumberDefault([{sample_area_id:12,numero:5}]), 6,
+     'existing local area numbers retain their current priority');
+  app.State.reference.sampling.surveys[0].sample_area_max_numbers = {};
+  eq(await app.computeNextNumberDefault([]), 1, 'a new structured area starts at 1');
+}
+
+// Old reference bundles remain usable; malformed optional number maxima do not.
+for (const maxima of [null, {}, {mario:9}, {mario:'9'}, {mario:0}, {mario:-1}, []]) {
+  const {app} = recordingHarness();
+  app.State.reference.harvest_plan.items[0].operator_max_numbers = maxima;
+  let rejected = false;
+  try { app.validateReference(app.State.reference); } catch { rejected = true; }
+  eq(rejected, Array.isArray(maxima) || (maxima?.mario != null &&
+    (!Number.isInteger(maxima.mario) || maxima.mario <= 0)), 'reference maxima have positive canonical numbers');
+}
+
 // Free-survey preserved rows use the same per-parcel next-number source as PAI.
 {
   const { context } = makeHarness();
@@ -1536,6 +1614,7 @@ for (const storedToken of ['', 'existing-secret']) {
   context.Store.listTrees = async () => [
     { numero: 9, particella: '1', parcel_id: 100, preserved: true },
     { numero: 14, particella: '2', parcel_id: 101, preserved: true },
+    { numero: 999, particella: '1', parcel_id: 100, preserved: false },
   ];
 
   await app.prefillNumber();

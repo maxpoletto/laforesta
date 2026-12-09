@@ -391,6 +391,10 @@ already exist in the survey's grid; the schema-level trigger (see
 
 ### Manual tree + sample entry
 
+This section describes Abies manual entry. Ipso's field starting defaults and
+counter scopes are defined in its
+[tree-number contract](ipso-abies.md#tree-number-contract).
+
 "+ Nuovo albero" opens an overlay modal. Read-only header: compresa,
 particella, area di saggio.
 
