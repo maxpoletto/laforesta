@@ -1,5 +1,46 @@
 /* Bosco page — full-viewport map with right sidebar. */
 
+.bosco-road-detail {
+  --road-grade-0: #2e7d32;
+  --road-grade-1: #8aa13c;
+  --road-grade-2: #e69f00;
+  --road-grade-3: #f28e2b;
+  --road-grade-4: #e15759;
+  --road-grade-5: #a44a3f;
+  --road-grade-unknown: #7f7f7f;
+}
+.bosco-road-profile {
+  position: relative;
+  height: 260px;
+  margin-top: 8px;
+}
+.bosco-road-detail .bosco-metadata-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.bosco-road-detail [data-target="altitude"] { margin-top: 10px; }
+.bosco-road-detail [data-target="altitude"] .bosco-metadata-grid { margin-bottom: 12px; }
+.bosco-road-gradient-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  list-style: none;
+  padding: 0;
+  margin: 10px 0;
+}
+.bosco-road-gradient-legend li::before {
+  content: '';
+  display: inline-block;
+  width: 18px;
+  height: 4px;
+  margin-right: 5px;
+  vertical-align: middle;
+  background: var(--road-grade);
+}
+.road-grade-0 { --road-grade: var(--road-grade-0); }
+.road-grade-1 { --road-grade: var(--road-grade-1); }
+.road-grade-2 { --road-grade: var(--road-grade-2); }
+.road-grade-3 { --road-grade: var(--road-grade-3); }
+.road-grade-4 { --road-grade: var(--road-grade-4); }
+.road-grade-5 { --road-grade: var(--road-grade-5); }
+
 #content.bosco-content {
   padding: 0;
   overflow: hidden;

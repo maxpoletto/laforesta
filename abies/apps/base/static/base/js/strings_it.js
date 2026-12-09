@@ -342,7 +342,13 @@ export const TOOLTIP_SAMPLE_AREA = area =>
 export const TOOLTIP_SAMPLE_AREA_VISITED = (area, treesLabel) =>
   `${area.regionName} ${area.parcelName} / adc ${area.number} / ${treesLabel}`;
 
-// Bosco placeholder page
+// Bosco
+export const BOSCO_ROAD_NO_TERRAIN = 'Dati altimetrici non disponibili per questa strada.';
+export const BOSCO_ROAD_LOAD_ERROR = 'Impossibile caricare i dettagli della strada. Chiudi e riprova.';
+export const BOSCO_ROAD_TERRAIN_SOURCE = resolution => `Quote da DTM LiDAR ${resolution}x${resolution} m.`;
+export const BOSCO_ROAD_DISTANCE = 'Distanza (m)';
+export const BOSCO_ROAD_ELEVATION = 'Quota (m)';
+export const BOSCO_ROAD_GRADIENT = (start, end, gradient) => `Tratto ${start}–${end} m: pendenza media ${gradient}%`;
 export const BOSCO_PLACEHOLDER_MESSAGE =
   'La visualizzazione del bosco sarà disponibile in una prossima versione.';
 export const BOSCO_OPEN_BOSCOSCOPIO = 'Apri Boscoscopio';

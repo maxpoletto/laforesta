@@ -320,6 +320,10 @@ snapping tolerance is in screen pixels.
 
 `geo.distanceMeters()` returns the shortest ellipsoidal surface distance.
 The ruler adds the distances between successive clicked locations.
+Bosco road details use server-side GeographicLib for length and profile
+chainage along the road's vertices. The profile's gradient denominator is
+that horizontal ellipsoidal distance, while elevations come from the local
+numerical DTM and retain its vertical reference.
 Its points, lines and labels do not intercept later pointer events.
 Polygon areas follow geodesic edges, ignore ring winding, subtract holes,
 and sum MultiPolygon components. They are horizontal reference-ellipsoid

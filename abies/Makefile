@@ -212,6 +212,8 @@ test-js:
 	node apps/bosco/static/bosco/js/bosco-position.test.mjs
 	node apps/bosco/static/bosco/js/bosco-pai.test.mjs
 	node apps/bosco/static/bosco/js/bosco-observations.test.mjs
+	node apps/bosco/static/bosco/js/bosco-roads.test.mjs
+	node apps/bosco/static/bosco/js/bosco-road-detail.test.mjs
 	node apps/bosco/static/bosco/js/observation-pdf.test.mjs
 	node apps/mannesi/static/squadre/js/pdf.test.mjs
 	node apps/mannesi/static/squadre/js/squadre.test.mjs

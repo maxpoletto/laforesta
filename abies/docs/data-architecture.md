@@ -174,6 +174,10 @@ See [Bosco](page-bosco.md). Migrations `0033_refresh_calendar_digest` and
 
 Data is cached client-side in memory, keyed by `data_id` (one per
 server-side JSON file). Page reloads clear all cache state.
+Computed snapshots such as road details use an object-specific data ID and
+the same client cache and conditional-GET protocol without a precomputed file.
+Road modal snapshots revalidate once per opening and retain that result for
+the lifetime of the modal.
 
 On every domain switch the app renders from cache immediately, then
 fires background conditional GETs (If-None-Match for digests) for every visible

@@ -33,6 +33,7 @@ import {
 import { cloneTemplate } from '../../base/js/templates.js';
 import { findContainingParcel, sortFeaturesByArea, parcelIdentity } from '../../base/js/geo.js';
 import { BoscoRoads } from './bosco-roads.js';
+import { showRoadDetail } from './bosco-road-detail.js';
 import { FIT_PADDING, ParcelMap, parcelTooltipContent } from '../../base/js/parcel-map.js';
 import { mapColor, observationMarkerStyle, parcelBoundaryStyle, parcelStyle, preservedTreeStyle } from '../../base/js/map-palette.js';
 import { createPage, navigateWithParams } from '../../base/js/page-sync.js';
@@ -138,6 +139,7 @@ const PRELIEVI_URL = '/api/prelievi/data/';
 const ROADS_ID = 'roads';
 let roadFeatures = [];
 let roadOverlay = null;
+let closeRoadDetail = null;
 const TERRENI_ID = 'terreni';
 const TERRENI_GEOJSON_URL = '/api/geo/map.geojson';
 const BOSCO_DATA_IDS = [
@@ -934,6 +936,12 @@ function renderMap(state) {
     if (hidden.size) params.set('ns', [...hidden].join(','));
     else params.delete('ns');
     navigateWithParams(PAGE_PATH, params);
+  }, {
+    capturesClicks: () => map.capturesClicks(),
+    onSelect: feature => {
+      closeRoadDetail?.();
+      closeRoadDetail = showRoadDetail(feature);
+    },
   });
   if (!features.length) {
     setStatus(region.name);
@@ -1000,6 +1008,8 @@ function displayAreaHa(entry, state) {
 }
 
 function destroyMap() {
+  closeRoadDetail?.();
+  closeRoadDetail = null;
   roadOverlay = null;
   if (map) {
     clearSatelliteRasterOverlay();

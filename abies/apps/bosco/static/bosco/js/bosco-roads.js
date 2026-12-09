@@ -2,7 +2,7 @@ import { roadStyle } from '../../base/js/map-palette.js';
 
 /** Published roads for one compresa, independently switchable by type. */
 export class BoscoRoads {
-  constructor(map, features, panel, onToggle) {
+  constructor(map, features, panel, onToggle, {onSelect, capturesClicks = () => false} = {}) {
     this.map = map;
     this.groups = new Map();
     const controls = panel.querySelector('[data-target="road-types"]');
@@ -27,7 +27,11 @@ export class BoscoRoads {
       const tip = document.createElement('span');
       tip.textContent = name + ' · ' + road_type;
       L.geoJSON(feature, {
-        style,
+        style, bubblingMouseEvents: false,
+        onEachFeature: (_, layer) => layer.on('click', event => {
+          if (capturesClicks() || !onSelect) map.fire('click', event);
+          else onSelect(feature);
+        }),
       }).bindTooltip(tip, {sticky: true}).addTo(this.groups.get(road_type_id).layer);
     }
   }

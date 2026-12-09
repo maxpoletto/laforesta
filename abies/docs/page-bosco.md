@@ -65,6 +65,51 @@ parcels opens on its roads.
 - In Osservazioni mode, **hover** on an observation dot shows its text, date,
   categories, and photo count. **Click** opens a standard detail modal with
   the full text, coordinates, operator, categories, and any photos.
+- **Click** on a published road opens a read-only modal in every map mode.
+  It shows the road's name, type and horizontal length along its vertices.
+  A road click does not also select the parcel beneath it. While the ruler
+  is active, the same click places a measurement point instead.
+
+### Road details
+
+The road modal is available to every reader. **Chiudi** and Escape return to
+the unchanged map. Altitude details load when the published terrain data for
+the compresa cover the road and reflect its current map and terrain models.
+They use local data and never initiate downloads or terrain processing.
+Each road's details are loaded lazily into the shared client cache. Reopening
+shows the cached result immediately while a conditional request checks for
+changes. This check runs once per opening; subsequent terrain changes appear
+the next time the modal opens. Road details remain cached between openings.
+
+A 10 m DTM supplies the sampled minimum and maximum ground elevation along
+the road. A 1 m DTM takes precedence and also supplies an elevation profile.
+Missing 1 m elevations remain gaps; they are not filled with 10 m values.
+Partial coverage is identified explicitly, and extrema refer to the covered
+parts. Roads without usable terrain still show their basic metadata.
+
+The profile follows the road's stored vertex order. Its horizontal axis is
+distance along the road in meters and its vertical axis is ground elevation
+in meters in the DTM's vertical reference. Samples are normally 5 m apart.
+Section boundaries at 250 m also receive samples, including the final endpoint.
+The last section may be shorter. Average gradient is the signed elevation
+difference between a section's ends divided by its horizontal length, in
+percent. A section containing missing samples has no gradient estimate.
+
+**Asse verticale da zero**, immediately below the profile heading, starts
+checked. Clearing it fits the vertical axis to the available elevations;
+checking it includes zero again. Negative elevations remain visible in both
+modes. Roads at least 1 km long use a distance axis ending at the next whole
+kilometer, with every kilometer labeled. Shorter roads use 100 m intervals.
+The plotted line still ends at the road's actual length. The DTM source note
+appears in the paragraph below the profile; without a profile, it stays below
+the elevation range.
+
+Profile colors indicate the absolute average gradient in the bands 0–3%,
+3–6%, 6–9%, 9–12%, 12–15% and ≥15%; each upper limit is exclusive. Gray
+indicates an unavailable gradient. Tooltips show elevation, section distances
+and signed gradient. Colors encode steepness independently of whether a
+section ascends or descends. For unusually long roads, sampling and section
+spacing increase to bound request size and processing time.
 
 ### Mode panels
 
@@ -662,6 +707,16 @@ mode-switch.
   the selected report years.
 
 ### Map data
+
+- **Road details** — `/api/bosco/roads/<road_id>/detail/` reads one published
+  road. The JSON response contains `name`, `road_type`, `length_m`, nullable
+  `altitude` and nullable `profile`. Altitude supplies `min_m`, `max_m`, nominal
+  `resolution_m` and `complete`. Profile `points` are `[distance_m, elevation_m]`
+  pairs, with `null` for missing elevations; `segments` carry `start_m`,
+  `end_m` and nullable `gradient_pct`. The authenticated GET is compressed
+  when supported. The shared client cache uses `road_detail_<road-id>` and a
+  content ETag; unchanged responses return 304 without a body. The browser's
+  HTTP cache is not used. Unpublished roads and parcel features return 404.
 
 - **Printable-map context** — `/api/bosco/map-context/<region_id>/` serves the
   local `MAP_CONTEXT_DIR/<map_key>/context.json.gz` to authenticated readers,

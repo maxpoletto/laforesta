@@ -10,7 +10,7 @@ from PIL import Image
 from rasterio.enums import Resampling
 from rasterio.features import geometry_mask
 from rasterio.shutil import copy as copy_raster
-from rasterio.transform import from_bounds, xy
+from rasterio.transform import from_bounds, rowcol, xy
 from rasterio.vrt import WarpedVRT
 from rasterio.warp import transform, transform_bounds, transform_geom
 from rasterio.windows import Window, bounds as window_bounds, get_data_window, union
@@ -91,10 +91,41 @@ def metric_crs(bounds):
     return f'EPSG:{(32600 if latitude >= 0 else 32700) + zone}'
 
 
-def mosaic(items, bounds):
+def mosaic_path(items, bounds):
     from django.conf import settings
     key = cache_key(['mosaic', items, bounds, PIPELINE])
-    path = settings.TERRAIN_DIR / 'prepared' / f'{key}.tif'
+    return settings.TERRAIN_DIR / 'prepared' / f'{key}.tif'
+
+
+def sample_elevations(items, bounds, positions):
+    """Bounded local reads; never build a raster or fetch data in a web request."""
+    path = mosaic_path(items, bounds)
+    sources = ([{'path': path}] if path.is_file() else
+               [{**item, 'path': storage.source_path(item['source'])} for item in sorted(
+                   items, key=lambda item: item.get('metadata', {}).get('priority', 0), reverse=True)])
+    values = np.full(len(positions), np.nan)
+    for item in sources:
+        missing = np.flatnonzero(~np.isfinite(values))
+        if not missing.size:
+            break
+        with rasterio.open(item['path']) as source:
+            lon, lat = zip(*(positions[index] for index in missing))
+            x, y = transform('EPSG:4326', item.get('crs') or source.crs, lon, lat)
+            rows, cols = (np.asarray(axis) for axis in rowcol(source.transform, x, y))
+            inside = (rows >= 0) & (rows < source.height) & (cols >= 0) & (cols < source.width)
+            if not inside.any():
+                continue
+            samples = np.ma.concatenate(list(source.sample(zip(np.asarray(x)[inside], np.asarray(y)[inside]),
+                                                          indexes=1, masked=True)))
+            incoming = samples.astype('float64').filled(np.nan)
+            if item.get('nodata') is not None:
+                incoming[incoming == item['nodata']] = np.nan
+            values[missing[inside]] = incoming
+    return values
+
+
+def mosaic(items, bounds):
+    path = mosaic_path(items, bounds)
     spacing = min(min(item['spacing']) for item in items)
     if path.is_file():
         return path, spacing

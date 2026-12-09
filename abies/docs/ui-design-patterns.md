@@ -217,7 +217,9 @@ do not calculate these CSS measurements.
 
 All graphs and charts are implemented in Chart.js.
 
-All charts have y-axes that begin at 0.
+Charts have y-axes that begin at 0. Road elevation profiles also offer an
+**Asse verticale da zero** checkbox to fit the vertical range to the terrain
+when unchecked.
 
 Dendrometric summaries share `base/js/dendrometry.js` and
 `base/css/dendrometry.css` between Abies and Ipso. `common.css` imports the
@@ -233,6 +235,9 @@ not a per-species setting; changing the species catalog can shift colors.
 
 Continuous value scales range from yellow-green (for low values) to dark green
 (for high values).
+Road elevation profiles use green through yellow and orange to red for
+increasing steepness, with gray for an unavailable gradient. Their six
+steepness colors are named CSS variables in the Bosco stylesheet.
 
 Graphs occupy the full screen width and legends appear below the graph (on both
 desktop and mobile).
