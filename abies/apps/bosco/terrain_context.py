@@ -83,7 +83,9 @@ def build(region, captured, groups, progress=lambda: None):
     expected = TerrainRevision.objects.filter(manifest__contours=contour_key).values_list(
         'manifest__contour_sha256', flat=True).first()
     if not contours_ready(contour_key, expected):
-        if groups:
+        if captured.get('adopt_contours') and previous and previous.get('bbox') == bounds:
+            lines = [feature for feature in previous['features'] if feature['properties']['layer'] == 'contours']
+        elif groups:
             lines = contours(finest, bounds, progress=progress)
         else:
             data, transform_ = map_context.elevation_grid(bounds, None)

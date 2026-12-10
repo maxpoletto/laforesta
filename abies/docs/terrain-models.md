@@ -22,8 +22,10 @@ and renamed before a SQLite transaction advances their publication references.
 The numerical publication check compares source interpretation and coverage;
 the print check also compares editable map versions and presentation metadata.
 A stale print candidate cannot replace the current context, even when its
-numerical products remain valid. Complete older installations can adopt their
-tile directories in place when their stored inputs prove numerical equivalence.
+numerical products remain valid. When stored inputs prove numerical
+equivalence, complete older installations adopt their tiles using hard links
+into separate resolution directories. This duplicates no raster bytes and
+lets the older combined directory expire independently.
 
 Superseded terrain products have a ten-minute grace period. The worker checks
 cleanup every five minutes, including progress callbacks during a build.

@@ -186,8 +186,7 @@ def layers_current(region):
 
 
 def layer_root(product):
-    return (storage.revision_path(product.region.map_key, product.legacy_revision_id) if product.legacy_revision_id
-            else storage.layer_path(product.region.map_key, product.pk))
+    return storage.layer_path(product.region.map_key, product.pk)
 
 
 def layer_ready(product, *, check_tiles=False):
@@ -227,8 +226,7 @@ def publish_layer(region, stage, key, items, bounds, descriptor):
 def prune(now):
     cutoff = now - RETENTION
     for revision in TerrainRevision.objects.filter(superseded_at__lte=cutoff,
-                                                   terrainrefresh__isnull=True,
-                                                   terrainlayer__isnull=True).select_related('region'):
+                                                   terrainrefresh__isnull=True).select_related('region'):
         path = storage.revision_path(revision.region.map_key, revision.pk)
         if path.is_dir():
             rmtree(path)
@@ -238,10 +236,9 @@ def prune(now):
     for product in TerrainLayer.objects.filter(active=False, superseded_at__lte=cutoff).select_related('region'):
         if str(product.pk) in referenced:
             continue
-        if not product.legacy_revision_id:
-            path = layer_root(product)
-            if path.is_dir():
-                rmtree(path)
+        path = layer_root(product)
+        if path.is_dir():
+            rmtree(path)
         product.delete()
     known = {str(pk) for pk in TerrainRevision.objects.values_list('pk', flat=True)}
     for path in settings.TERRAIN_DIR.glob('regions/*/revisions/*'):

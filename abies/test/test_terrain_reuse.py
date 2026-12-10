@@ -1,6 +1,7 @@
 """Geometry edits must not duplicate numerical products or forget prepared coverage."""
 import gzip
 import json
+from datetime import timedelta
 from io import BytesIO
 
 import pytest
@@ -200,3 +201,37 @@ def test_missing_or_corrupt_contours_are_repaired_without_new_tiles(terrain_case
     assert json.loads(gzip.decompress(path.read_bytes()))['type'] == 'FeatureCollection'
     assert calls['tiles'] == 1
     assert calls['contours'] == 2
+
+
+def test_complete_legacy_products_are_adopted_without_reprocessing(terrain_case, settings):
+    import hashlib
+    from apps.base.models import TerrainLayer, TerrainRevision
+    region, feature, dataset, item, calls = terrain_case
+    captured = products.inputs(region)
+    lines = [{'type': 'Feature', 'geometry': {'type': 'LineString', 'coordinates': [[16, 38], [16.001, 38.001]]},
+              'properties': {'layer': 'contours', 'elevation': 100}}]
+    with storage.staging() as stage:
+        layer = terrain_builder.rasters.build_layer(captured['rasters'], captured['bounds'], stage, '10m', lambda: None)
+        payload = {'type': 'FeatureCollection', 'available': True, 'features': lines, 'bbox': captured['bounds']}
+        (stage / 'print-context.json.gz').write_bytes(gzip.compress(json.dumps(payload).encode()))
+        old = products.publish(region, stage, captured, {'layers': [layer]})
+    original = {key: value for key, value in captured.items() if key not in ('region', 'fingerprint', 'rasters')}
+    old.fingerprint = hashlib.sha256(json.dumps(original, sort_keys=True).encode()).hexdigest()
+    old.manifest.pop('sources')
+    old.save(update_fields=['fingerprint', 'manifest'])
+    current = terrain_builder.build(region)
+    adopted = TerrainLayer.objects.get(active=True)
+    assert calls['tiles'] == 1 and calls['contours'] == 0
+    assert len(list(settings.TERRAIN_DIR.glob('regions/*/layers/*'))) == 1
+    previous_tile = storage.revision_path(region.map_key, old.pk) / 'hillshade/10m/0/0/0.png'
+    adopted_tile = storage.layer_path(region.map_key, adopted.pk) / 'hillshade/10m/0/0/0.png'
+    assert previous_tile.stat().st_ino == adopted_tile.stat().st_ino, 'Adoption duplicates no raster bytes'
+    assert json.loads(gzip.decompress(storage.contour_path(current.manifest['contours']).read_bytes()))['features'] == lines
+    products.prune(timezone.now() + timedelta(minutes=11))
+    assert not previous_tile.exists(), 'A small active resolution cannot retain unrelated old products'
+    assert adopted_tile.is_file()
+    MapFeature.objects.filter(parcel__region=region).delete()
+    region.parcel_set.all().delete()
+    region.delete()
+    assert not TerrainLayer.objects.exists()
+    assert not TerrainRevision.objects.exists()

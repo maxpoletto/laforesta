@@ -1,6 +1,8 @@
 """Run automatic and imported DTMs through one regional publication."""
 import gzip
 import json
+import os
+from shutil import copytree
 from collections import defaultdict
 from io import BytesIO
 
@@ -50,8 +52,10 @@ def build(region, progress=lambda: None):
     for item in products.inputs(region, prepared)['rasters']:
         groups[f'{max(1, round(item["resolution"]))}m'].append(item)
     active = {row.key: row for row in previous}
+    adopted = {}
     # Existing complete installations can adopt their numerical products in
-    # place. The old input signature proves the sources only before an edit;
+    # separate directories using hard links. The old input signature proves
+    # the sources only before an edit;
     # newer manifests retain the numerical source snapshot explicitly.
     if not previous and job and products.ready(job.terrain_revision, region.map_key, check_tiles=True):
         old = job.terrain_revision
@@ -70,9 +74,17 @@ def build(region, progress=lambda: None):
                 continue
             if not products.contains(old_bounds, captured['bounds']):
                 continue
-            active[key] = TerrainLayer.objects.create(region=region, key=key, legacy_revision=old,
-                fingerprint=products.numerical_fingerprint(current_items, old_bounds),
-                manifest={'layer': descriptor, 'sources': current_items})
+            root = storage.revision_path(region.map_key, old.pk)
+            with storage.staging() as adopted_stage:
+                destination = adopted_stage / 'hillshade' / key
+                destination.parent.mkdir()
+                copytree(root / 'hillshade' / key, destination, copy_function=os.link)
+                os.link(root / f'thumbnail-{key}.png', adopted_stage / f'thumbnail-{key}.png')
+                active[key] = products.publish_layer(region, adopted_stage, key, current_items, old_bounds,
+                    {**descriptor, **rasters.source_credits(current_items)})
+            if active[key] is None:
+                return None
+            adopted[key] = active[key].pk
     usable, product_ids = {}, []
     for key, items in sorted(groups.items()):
         product = active.get(key)
@@ -92,14 +104,22 @@ def build(region, progress=lambda: None):
             product.manifest = {**product.manifest, 'sources': items,
                                 'layer': {**product.manifest['layer'], **rasters.source_credits(items)}}
             product.save(update_fields=['manifest'])
+        active[key] = product
         product_ids.append(str(product.pk))
         if product.manifest['layer']['coverage'] > 0:
             usable[key] = items
     obsolete = TerrainLayer.objects.filter(region=region, active=True).exclude(key__in=groups)
     from django.utils import timezone
     obsolete.update(active=False, superseded_at=timezone.now())
+    adopt_contours = False
+    if usable and job and job.terrain_revision:
+        finest = min(usable, key=lambda key: min(item['resolution'] for item in usable[key]))
+        old_layers = job.terrain_revision.manifest.get('layers', [])
+        adopt_contours = bool(old_layers and active[finest].pk == adopted.get(finest)
+                              and finest == min(old_layers, key=lambda layer: layer['resolution'])['key'])
     with storage.staging() as stage:
-        payload = terrain_context.build(region, {**captured, 'prepared_bounds': prepared}, usable, progress)
+        payload = terrain_context.build(region, {**captured, 'prepared_bounds': prepared,
+                                                 'adopt_contours': adopt_contours}, usable, progress)
         with gzip.open(stage / 'print-context.json.gz', 'wt') as stream:
             json.dump(payload, stream, ensure_ascii=False, allow_nan=False)
         return products.publish(region, stage, captured, {'layers': [], 'products': product_ids,

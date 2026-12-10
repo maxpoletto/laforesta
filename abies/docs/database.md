@@ -62,9 +62,9 @@ tree heights, volumes and masses remain unchanged by reference edits.
   manifest, active flag, creation and supersession times. At most one active
   product exists per compresa/resolution (a partial unique constraint).
   The manifest records immutable numerical sources and prepared coverage.
-  A nullable protected `legacy_revision` reference allows reuse of an older
-  complete tile directory without copying its contents. Derived products have
-  no domain edit version or audit history.
+  Older complete tile directories are adopted with hard links, so each
+  resolution has independent retention without duplicating raster bytes.
+  Derived products have no domain edit version or audit history.
 - `terrain_import`: private staging UUID, owner, lifecycle state, file offsets,
   inspection results, options and timestamps. Staging is not a domain edit
   and has no audit history; accepted datasets have their own audited record.

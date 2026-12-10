@@ -31,14 +31,6 @@ class Migration(migrations.Migration):
                 ("created_at", models.DateTimeField(auto_now_add=True)),
                 ("superseded_at", models.DateTimeField(null=True)),
                 (
-                    "legacy_revision",
-                    models.ForeignKey(
-                        null=True,
-                        on_delete=django.db.models.deletion.RESTRICT,
-                        to="base.terrainrevision",
-                    ),
-                ),
-                (
                     "region",
                     models.ForeignKey(
                         on_delete=django.db.models.deletion.CASCADE, to="base.region"

@@ -316,7 +316,6 @@ class TerrainLayer(models.Model):
     fingerprint = models.CharField(max_length=64)
     manifest = models.JSONField(default=dict)
     active = models.BooleanField(default=True)
-    legacy_revision = models.ForeignKey(TerrainRevision, on_delete=models.RESTRICT, null=True)
     created_at = models.DateTimeField(auto_now_add=True)
     superseded_at = models.DateTimeField(null=True)
 
