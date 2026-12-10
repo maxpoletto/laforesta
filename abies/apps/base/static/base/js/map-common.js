@@ -12,8 +12,9 @@ import * as S from './strings.js';
 import { fmtCoord } from './format.js';
 
 const $ = id => document.getElementById(id);
-const PANES = {roads: 420, drawings: 430, editing: 450, measure: 690};
+const PANES = {editing: 450, measure: 690};
 const renderers = new WeakMap();
+const hitTolerancePrototypes = new WeakSet();
 
 /** Shared geographic ordering; Leaflet's marker/tooltip panes are 600/650. */
 export function mapPane(map, kind) {
@@ -26,13 +27,28 @@ export function mapPane(map, kind) {
 
 /** Reuse Canvas per map and semantic pane; only roads need wider picking. */
 export function vectorOptions(map, kind) {
+    // Leaflet's stock tolerance is Canvas-wide. Keep published geometry on
+    // one canvas so empty pixels do not intercept a lower renderer's hits,
+    // and extend the vendored Polyline hook only for paths that opt in.
+    const prototype = L.Polyline.prototype;
+    if (!hitTolerancePrototypes.has(prototype)) {
+        const tolerance = prototype._clickTolerance;
+        prototype._clickTolerance = function() {
+            return tolerance.call(this) + (this.options.abiesHitTolerance || 0);
+        };
+        hitTolerancePrototypes.add(prototype);
+    }
+    const role = kind === 'editing' ? kind : 'geography';
     let entries = renderers.get(map);
     if (!entries) renderers.set(map, entries = new Map());
-    if (!entries.has(kind)) {
-        const pane = mapPane(map, kind);
-        entries.set(kind, {pane, renderer: L.canvas({pane, tolerance: kind === 'roads' ? 6 : 0})});
+    if (!entries.has(role)) {
+        const pane = role === 'geography' ? 'overlayPane' : mapPane(map, role);
+        const options = map.options ||= {};
+        const renderer = role === 'geography' ? options.renderer || map._renderer || L.canvas({pane}) : L.canvas({pane});
+        if (role === 'geography') options.renderer = renderer;
+        entries.set(role, {pane, renderer});
     }
-    return entries.get(kind);
+    return {...entries.get(role), abiesHitTolerance: kind === 'roads' ? 6 : 0};
 }
 const attributionText = value => String(value || '').replace(/[&<>"']/g,
     character => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[character]));

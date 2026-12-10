@@ -101,10 +101,13 @@ the geographic click to the map instead of selecting or editing the feature.
 Layers with disabled event bubbling forward the click explicitly once.
 
 Geographic paths use Canvas. `vectorOptions(map, kind)` in `map-common.js`
-reuses one renderer per map and semantic pane: roads, drawings and editing
-previews appear above parcel fills. Roads have six additional CSS pixels of
+reuses one renderer for published parcels, roads and drawings, and a higher
+renderer for editing previews. This prevents empty Canvas pixels from blocking
+hits on another published layer. Roads have six additional CSS pixels of
 click tolerance without changing their visible stroke. Abies and Ipso use
-these same options. Draggable handles remain Leaflet markers. The shared
+these same options. The shim extends the vendored Polyline `_clickTolerance`
+hook for paths with `abiesHitTolerance`; tests cover opt-in and ordinary paths.
+Draggable handles remain Leaflet markers. The shared
 ruler places its lines, points and labels together in the noninteractive
 measurement pane above geographic paths, handles and tooltips.
 

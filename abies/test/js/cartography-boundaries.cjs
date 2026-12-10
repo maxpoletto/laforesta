@@ -1,5 +1,6 @@
 // Run via test_cartography_browser.py against the published parcel fixtures.
 const assert = require('node:assert/strict');
+const {observeMaps} = require('./map-browser.cjs');
 const { chromium } = require(process.env.ABIES_PLAYWRIGHT_MODULE);
 
 async function run(browser) {
@@ -9,6 +10,7 @@ async function run(browser) {
   await context.addCookies([{name: 'sessionid', value: process.env.TEST_SESSION, url}]);
   await context.route(/^https?:\/\//, route => new URL(route.request().url()).origin === url
     ? route.continue() : route.abort());
+  await observeMaps(context);
   const page = await context.newPage();
   page.setDefaultTimeout(7000);
   const errors = [];
@@ -42,7 +44,7 @@ async function run(browser) {
     await follow.click();
     const end = target('Ovest').nth(1);
     await end.hover();
-    await page.locator('.cartography-trace-preview').waitFor();
+    await page.waitForFunction(() => window.testEditor.tracePreview?.getLatLngs().length > 0);
     await end.click();
     assert.ok(await follow.isDisabled());
     assert.equal(await shared.count(), 3);

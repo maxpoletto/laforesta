@@ -14,6 +14,7 @@ globalThis.getComputedStyle = () => ({getPropertyValue: () => '#123456'});
 let layer, selected, captured = false;
 const clicks = [];
 globalThis.L = {
+  Polyline: class { _clickTolerance() { return 0; } },
   canvas: options => ({options}), featureGroup: () => ({addTo() {}, remove() {}}),
   geoJSON: (feature, options) => {
     layer = {options, on(type, fn) { this.click = fn; return this; },
@@ -31,7 +32,7 @@ const roads = new BoscoRoads({fire: (type, event) => clicks.push([type, event]),
   onSelect: road => { selected = road; }, capturesClicks: () => captured,
 });
 assert.equal(layer.options.bubblingMouseEvents, false);
-assert.ok(layer.options.style.renderer.options.tolerance > 0, 'Roads share the wider Canvas hit target');
+assert.ok(layer.options.style.abiesHitTolerance > 0, 'Roads share the wider Canvas hit target');
 layer.click({latlng: {lat: 38, lng: 16}});
 assert.equal(selected, feature);
 assert.equal(clicks.length, 0, 'Opening road details cannot also select a parcel');

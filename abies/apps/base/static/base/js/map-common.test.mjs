@@ -81,12 +81,18 @@ const canvasMap = {getPane: name => panes.get(name), createPane(name) {
   return pane;
 }};
 L.canvas = options => { const renderer = {options}; renderers.push(renderer); return renderer; };
+L.Polyline = function() {};
+L.Polyline.prototype._clickTolerance = function() { return this.options.weight / 2; };
 const roads = vectorOptions(canvasMap, 'roads');
 check(roads.renderer === vectorOptions(canvasMap, 'roads').renderer,
       'one Canvas renderer is reused for all road features on a map');
-check(roads.renderer.options.tolerance > 0, 'road hit tolerance widens picking without changing the stroke');
+check(L.Polyline.prototype._clickTolerance.call({options: {...roads, weight: 4}}) === 8,
+      'road hit tolerance widens picking without changing the stroke');
+check(vectorOptions(canvasMap, 'drawings').renderer === roads.renderer,
+      'published paths share one Canvas so empty drawing pixels do not block roads or parcels');
 const editing = vectorOptions(canvasMap, 'editing');
-check(editing.renderer.options.tolerance === 0, 'road hit tolerance does not spread to editing paths');
+check(L.Polyline.prototype._clickTolerance.call({options: {...editing, weight: 4}}) === 2,
+      'road hit tolerance does not spread to editing paths');
 const measurePane = mapPane(canvasMap, 'measure');
 check(Number(panes.get(measurePane).style.zIndex) > 650,
       'measurements appear above geographic paths, vertex markers and tooltips');
