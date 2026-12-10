@@ -46,6 +46,7 @@ export class CartographyMap {
     this.layers = new Map();
     this.preview = L.featureGroup().addTo(this.map);
     this.editRenderer = vectorOptions(this.map, 'editing').renderer;
+    this.editPane = this.map.getPane(this.editRenderer.options.pane);
     Object.assign(this.styles.road, vectorOptions(this.map, 'roads'));
     Object.assign(this.styles.drawing, vectorOptions(this.map, 'drawings'));
     this.hiddenLayers = new Set();
@@ -199,6 +200,7 @@ export class CartographyMap {
 
   edit(draft, callbacks) {
     this.stopEdit();
+    this.editPane.classList.add('cartography-editing');
     this.handles.clearLayers();
     this.preview.clearLayers();
     if (draft.kind === 'parcel') {
@@ -510,6 +512,7 @@ export class CartographyMap {
   }
 
   stopEdit() {
+    this.editPane.classList.remove('cartography-editing');
     if (this.refreshHandles) this.map.off('moveend', this.refreshHandles);
     this.refreshHandles = null;
     this.showTrace(null);

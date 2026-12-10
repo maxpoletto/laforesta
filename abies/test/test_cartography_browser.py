@@ -9,6 +9,39 @@ from pathlib import Path
 import pytest
 
 
+@pytest.fixture
+def road_editor_data(parcels):
+    from shapely.geometry import box, mapping
+    from apps.base.models import MapDrawing, MapFeature, RoadType
+
+    parcel = parcels[0]
+    MapFeature.objects.create(parcel=parcel, geometry=mapping(box(16, 38, 16.01, 38.01)), members={'type': 'Feature'})
+    kind = RoadType.objects.create(name='Pista di prova', sort_order=30)
+    roads = [MapFeature.objects.create(region=parcel.region, road_type=kind, name=name, members={'type': 'Feature'},
+        geometry={'type': 'LineString', 'coordinates': coordinates}) for name, coordinates in [
+            ('Prima strada', [[16.001, 38.002], [16.004, 38.003], [16.006, 38.002]]),
+            ('Seconda strada', [[16.002, 38.008], [16.006, 38.008]]),
+        ]]
+    drawing = MapDrawing.objects.create(region=parcel.region, name='Punto di riferimento',
+                                        parts=[{'type': 'Point', 'coordinates': [16.009, 38.005]}])
+    return parcel, roads, drawing
+
+
+@pytest.mark.skipif(not os.environ.get('ABIES_PLAYWRIGHT_MODULE'), reason='requires Playwright and Chromium')
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize('width', [1280, 390])
+def test_feature_selection_after_edit_exit(live_server, client, writer_user, road_editor_data, settings, width):
+    parcel, roads, drawing = road_editor_data
+    client.force_login(writer_user)
+    result = subprocess.run(['node', str(Path(__file__).with_name('js') / 'cartography-edit-exit.cjs')],
+                            env={**os.environ, 'TEST_URL': live_server.url, 'TEST_WIDTH': str(width),
+                                 'TEST_REGION': str(parcel.region_id), 'TEST_PARCEL': str(parcel.pk),
+                                 'TEST_ROADS': json.dumps([road.pk for road in roads]), 'TEST_DRAWING': str(drawing.pk),
+                                 'TEST_SESSION': client.cookies[settings.SESSION_COOKIE_NAME].value},
+                            capture_output=True, text=True, timeout=70)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
 @pytest.mark.skipif(not os.environ.get('ABIES_PLAYWRIGHT_MODULE'), reason='requires Playwright and Chromium')
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize('width', [1280, 390])

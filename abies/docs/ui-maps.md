@@ -103,7 +103,9 @@ Layers with disabled event bubbling forward the click explicitly once.
 Geographic paths use Canvas. `vectorOptions(map, kind)` in `map-common.js`
 reuses one renderer for published parcels, roads and drawings, and a higher
 renderer for editing previews. This prevents empty Canvas pixels from blocking
-hits on another published layer. Roads have six additional CSS pixels of
+hits on another published layer. Cartografia enables pointer events on the
+editing pane only while a draft is active, so its empty Canvas cannot block
+selection after saving or canceling. Roads have six additional CSS pixels of
 click tolerance without changing their visible stroke. Abies and Ipso use
 these same options. The shim extends the vendored Polyline `_clickTolerance`
 hook for paths with `abiesHitTolerance`; tests cover opt-in and ordinary paths.

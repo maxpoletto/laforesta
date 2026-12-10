@@ -282,6 +282,10 @@ details.cartography-section > .cartography-list-header {
 .cartography-import-result .form-error { margin-top: 0; }
 .cartography-import-result .form-actions { justify-content: center; }
 
+/* An empty editing Canvas must not intercept the published map below it. */
+.leaflet-abies-editing-pane { pointer-events: none; }
+.leaflet-abies-editing-pane.cartography-editing { pointer-events: auto; }
+
 .cartography-insert-vertex {
   background: var(--map-marker-background);
   border: 1px solid var(--map-drawing);
