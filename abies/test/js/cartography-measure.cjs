@@ -71,6 +71,7 @@ const {chromium} = require(process.env.ABIES_PLAYWRIGHT_MODULE);
     await ruler.click();
     await togglePanel();
     await action('edit').click();
+    await action('save').waitFor();
     await togglePanel();
     const geometry = () => page.evaluate(() => JSON.stringify(window.testEditor.activeLayer.toGeoJSON().geometry));
     const before = await geometry();

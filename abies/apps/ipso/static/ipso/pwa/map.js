@@ -9,9 +9,6 @@ if (typeof module !== 'undefined' && typeof require !== 'undefined' &&
   Object.assign(globalThis, require('./strings_it.js'));
 }
 
-const PAI_PANE = 'ipsoPaiPane';
-const PAI_PANE_Z_INDEX = 625;
-
 function recordLatLng(record) {
   if (!record || record.lat == null || record.lon == null) return null;
   const latType = typeof record.lat;
@@ -111,7 +108,6 @@ function createOrientationMap(opts) {
       });
       const scale = L.control.scale({ metric: true, imperial: false }).addTo(leaflet);
       setupColorCaption(scale.getContainer());
-      setupPaiPane();
       parcelsLayer = L.geoJSON(null, {
         style: featureStyle,
         onEachFeature: bindFeature,
@@ -165,16 +161,12 @@ function createOrientationMap(opts) {
     for (const element of [container, scale, attribution, caption]) observer.observe(element);
   }
 
-  function setupPaiPane() {
-    const pane = leaflet.getPane(PAI_PANE) || leaflet.createPane(PAI_PANE);
-    pane.style.zIndex = String(PAI_PANE_Z_INDEX);
-  }
-
   function renderParcels(features) {
     if (!parcelsLayer) return;
     parcelsLayer.clearLayers();
     if (!features || !features.length) return;
     parcelsLayer.addData({ type: 'FeatureCollection', features });
+    raisePai();
   }
 
   function setParcelsVisible(show) {
@@ -199,6 +191,7 @@ function createOrientationMap(opts) {
   function renderOverlays({roads, drawings}) {
     roadsLayer.clearLayers().addData(roads);
     drawingsLayer.clearLayers().addData(drawings);
+    raisePai();
   }
 
   function featureStyle(feature) {
@@ -252,6 +245,7 @@ function createOrientationMap(opts) {
         marker.bindTooltip(label, { sticky: true });
       }
     }
+    raisePai();
   }
 
   function setRecordColors(colorForRecord) {
@@ -266,6 +260,7 @@ function createOrientationMap(opts) {
     sampleAreasLayer.clearLayers();
     if (!enabled || !areas || !areas.length) return;
     for (const area of areas) addSampleArea(area);
+    raisePai();
   }
 
   function addSampleArea(area) {
@@ -299,7 +294,7 @@ function createOrientationMap(opts) {
     if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
     const marker = L.circleMarker([lat, lon], {
       ...mapPalette.preservedTreeStyle(speciesColors?.get(rec?.[FIELD_SPECIES_ID])),
-      pane: PAI_PANE,
+      ...wrapper.vectorOptions('geography'),
     }).addTo(paiLayer);
     const label = formatPaiLabel ? formatPaiLabel(rec) : '';
     if (label) marker.bindTooltip(label, { sticky: true });
@@ -334,12 +329,17 @@ function createOrientationMap(opts) {
     if (paiControlEl) paiControlEl.style.display = showControl ? '' : 'none';
     if (showControl && paiVisible) {
       if (!leaflet.hasLayer(paiLayer)) paiLayer.addTo(leaflet);
+      raisePai();
     } else if (leaflet.hasLayer(paiLayer)) {
       leaflet.removeLayer(paiLayer);
     }
     if (paiControlEl) {
       paiControlEl.classList.toggle('off', !paiVisible || !showControl);
     }
+  }
+
+  function raisePai() {
+    paiLayer?.eachLayer(marker => marker.bringToFront());
   }
 
   function updatePosition(fix) {
