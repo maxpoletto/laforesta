@@ -10,6 +10,7 @@ from django.shortcuts import get_object_or_404
 from django.views.decorators.http import require_GET, require_POST
 
 from apps.base.auth import require_writer
+from apps.base import cartography_leases as leases
 from apps.base.digests import mark_stale, mark_stale_prefixes
 from apps.base.idempotency import begin_nonce_write
 from apps.base.map_import_v1 import parcel_key
@@ -95,6 +96,7 @@ def invalidate_map_labels():
 @login_required
 @require_writer
 @require_POST
+@leases.lease_errors
 def save(request, region_id=None, delete=False):
     body, error = parse_json_body(request)
     if error:
@@ -114,6 +116,7 @@ def save(request, region_id=None, delete=False):
             if not Region.objects.filter(pk=region_id).update(version=F('version')):
                 return JsonResponse({'status': 'not_found', 'message': S.ERROR_CONFLICT}, status=404)
             region = Region.objects.get(pk=region_id)
+            leases.guard(region_id, request.user, body.get('cartography_lease'))
             if region.version != submitted_version(body):
                 return conflict_response(data_id='regions', row_id=region.pk, record=[region.pk, region.version])
         if delete:
@@ -147,6 +150,8 @@ def save(request, region_id=None, delete=False):
             region.description = description.strip()
             region.version += 1
             region.save()
+            if body.get('cartography_lease'):
+                leases.release(region.pk, request.user, body['cartography_lease'])
             if renamed:
                 return success_response(request, body, extra={'region_id': region.pk},
                                         invalidates=invalidate_map_labels())

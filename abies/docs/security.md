@@ -174,6 +174,15 @@ use `textContent`, never `innerHTML`, to prevent XSS.
 
 ## Auditing
 
+Cartography editing leases require an authenticated writer or administrator,
+normal CSRF protection and an owner/token match for renewal, release and edits.
+Tokens are scoped to a compresa and editing session; two tabs of one account
+cannot acquire independent active ownership of the same compresa. All web
+cartography writes, including Bosco parcel properties and compresa deletion,
+check ownership under the database write lock. Leases complement row versions
+and geometry validation. Ordinary viewing, field recording and derived terrain
+processing do not acquire editing leases.
+
 The app records audited domain writes using django-simple-history.
 High-volume tree observation rows and selected child/junction tables are
 excluded from history by design; see `docs/page-controllo.md` for the

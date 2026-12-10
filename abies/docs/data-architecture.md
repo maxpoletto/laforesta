@@ -456,6 +456,25 @@ exception.
 
 ## Domain edit tokens and row clocks
 
+Cartographic writes additionally check a per-compresa edit lease within the
+domain transaction. A long-lived editor supplies `cartography_lease`; a wrong
+or expired token returns HTTP 409 with `status: "cartography_locked"` and a
+localized message. Tokenless one-shot writes can proceed only when no active
+lease exists. Row versions and parcel-boundary review tokens remain required.
+Bosco parcel metadata and compresa changes use the same guard.
+
+`POST /api/impostazioni/cartography/<id>/lease/acquire/` accepts a UUID `token`
+and optional `baseline` for resuming a draft. It atomically acquires ownership
+and returns current workspace/GeoJSON plus its baseline and expiry. Renew and
+release use the corresponding `/lease/renew/` and `/lease/release/` endpoints.
+These operational requests use live tokens, have no domain nonce receipt and
+reject a `nonce` field: replaying an old success cannot establish ownership.
+Heartbeat responses omit geometry and do not advance the draft's baseline.
+
+Successful final cartographic writes release supplied ownership in their own
+transaction. Validation failures retain it. Lease bookkeeping has no domain
+history and does not invalidate digests.
+
 `version` identifies an accepted editable state; `modified_at` records the last
 write to that row, including derived totals. TimestampedModel adds its clock
 to nonempty partial saves and preserves empty saves as no-ops. It never infers

@@ -11,11 +11,12 @@ from uuid import UUID
 
 import numpy as np
 import rasterio
+from apps.base import cartography_leases as leases
 
 from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
-from django.db.models import Count, Q
+from django.db.models import Count, F, Q
 from django.shortcuts import get_object_or_404
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.template.loader import render_to_string
@@ -177,6 +178,7 @@ def parcel_metadata_form_view(request, parcel_id: int):
 @login_required
 @require_writer
 @require_POST
+@leases.lease_errors
 def parcel_metadata_save_view(request):
     body, error = parse_json_body(request)
     if error:
@@ -186,11 +188,14 @@ def parcel_metadata_save_view(request):
         raise Http404
     begin_nonce_write(request)
     with transaction.atomic():
+        # Reserve the region writer before reading the parcel's editable state.
+        Region.objects.filter(parcel__pk=row_id).update(name=F('name'))
         parcel = (Parcel.objects.select_for_update()
                   .select_related('region', 'eclass')
                   .filter(id=row_id).first())
         if parcel is None:
             raise Http404
+        leases.guard(parcel.region_id, request.user, body.get('cartography_lease'))
         values, errors = parse_parcel_metadata(body)
         if errors:
             return validation_error(
@@ -206,6 +211,8 @@ def parcel_metadata_save_view(request):
             setattr(parcel, field, value)
         parcel.version += 1
         parcel.save(update_fields=[*values.keys(), VERSION])
+        if body.get('cartography_lease'):
+            leases.release(parcel.region_id, request.user, body['cartography_lease'])
         # Area and governance are denormalized into plan-item and future-
         # production rows (including region-wide aggregate area).
         mark_stale(

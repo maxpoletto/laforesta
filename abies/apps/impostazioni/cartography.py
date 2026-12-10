@@ -9,6 +9,7 @@ from django.shortcuts import get_object_or_404
 from django.views.decorators.http import require_GET, require_POST
 
 from apps.base.auth import require_writer
+from apps.base import cartography_leases as leases
 from apps.base.digests import mark_stale
 from apps.base.idempotency import begin_nonce_write
 from apps.base.models import MapDrawing, MapFeature, MapPointSet, Parcel, Region, RoadType, Survey
@@ -167,7 +168,11 @@ def pending_uploads(region_id):
 @transaction.atomic
 def workspace(request, region_id):
     region = get_object_or_404(Region, pk=region_id)
-    return JsonResponse({
+    return JsonResponse(workspace_data(region))
+
+
+def workspace_data(region):
+    return {
         'terrain': job_status(region.pk),
         'uploads': pending_uploads(region.pk),
         'sources': list(MapPointSet.objects.filter(region=region).order_by('-date', '-pk')
@@ -178,7 +183,7 @@ def workspace(request, region_id):
             'id', 'name', 'road_type_id', 'road_type__name', 'geometry', 'published', 'version')),
         'parcels': list(Parcel.objects.filter(region=region).annotate(in_use=parcel_usage())
                         .values('id', 'name', 'version', 'in_use')),
-    })
+    }
 
 
 @login_required
@@ -287,6 +292,7 @@ def edit_workspace(region_id, action, body):
 @login_required
 @require_writer
 @require_POST
+@leases.lease_errors
 def change(request, region_id, action):
     body, error = parse_json_body(request)
     if error:
@@ -302,6 +308,7 @@ def change(request, region_id, action):
             # Reserve the SQLite writer before checking the editor's snapshot.
             if not Region.objects.filter(pk=region_id).update(name=F('name')):
                 raise Http404
+            leases.guard(region_id, request.user, body.get('cartography_lease'))
             if action == 'import':
                 upload, error = lock_prepared_upload(prepared)
                 if error:
@@ -329,6 +336,8 @@ def change(request, region_id, action):
                 invalidates = {'data_ids': [DATA_ID_IPSO_UPLOADS, 'audit']}
             else:
                 invalidates = {}
+            if body.get('cartography_lease'):
+                leases.release(region_id, request.user, body['cartography_lease'])
             return success_response(request, body, extra=extra, invalidates=invalidates)
 
     except ValueError as exc:
