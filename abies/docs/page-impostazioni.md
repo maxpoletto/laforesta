@@ -79,6 +79,16 @@ where shared edges meet other edges. **Salva** publishes the edit and
 **Annulla** discards it after confirmation. The unsaved edit survives switching
 tabs within a browser session.
 
+Entering a geometry or properties edit acquires ownership of the compresa and
+loads current server data before editing starts. Another editing session,
+including another tab of the same user, sees who holds the compresa and cannot
+open a conflicting edit. Browsing remains available. Ownership renews every
+30 seconds and expires after five minutes without renewal. Saving or canceling
+releases it. An unsaved draft keeps its ownership during in-app navigation;
+network failures preserve local geometry and display an error. Resuming an
+expired edit requires an unchanged baseline. The map view and individual
+visibility choices survive the freshness check.
+
 In **Confini**, a hollow marker on a nearby parcel is a destination for the
 selected vertex. Dragging near a marker also snaps to it. In **Poligono**,
 tapping the marker places the next vertex at the same coordinates. A thick

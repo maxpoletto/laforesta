@@ -13,6 +13,7 @@ import { mapTypeName, mapTypeToken } from '../../base/js/map-common.js';
 import { showRegionForm } from './region-form.js';
 import { CartographyMap } from './cartography-map.js';
 import { MapListState } from './map-list-state.js';
+import { MapEditSession } from '../../base/js/map-edit-session.js';
 import { wireDrawingImportTabs } from './cartography-import.js';
 import { showTerrainData } from './terrain-data.js';
 import {
@@ -257,8 +258,8 @@ export class CartographyEditor {
     return !this.life.signal.aborted && this.generation === generation;
   }
 
-  async reload(generation, selection) {
-    const {data} = await fetchJSON(API + this.regionId + '/');
+  async reload(generation, selection, data = null) {
+    if (!data) ({data} = await fetchJSON(API + this.regionId + '/'));
     if (!this.current(generation)) return;
     this.state = data;
     this.map.setParcelCatalog(data.parcels);
@@ -444,9 +445,72 @@ export class CartographyEditor {
   }
 
   startEdit(draft) {
+    const restoring = draft.lease && draft.lease !== this.lease;
+    draft.lease ??= this.lease;
+    if (draft.lease) this.bindLease(draft.lease);
     this.draft = draft;
     drafts.set(this.regionId, draft);
     this.refreshEdit();
+    if (restoring) draft.lease.ensure().catch(() => {});
+  }
+
+  bindLease(lease) {
+    this.lease = lease;
+    let showedError = !!lease.error;
+    lease.onChange = () => {
+      if (this.life.signal.aborted || this.lease !== lease) return;
+      if (lease.error || showedError) {
+        this.status.classList.toggle('form-error', !!lease.error);
+        this.status.textContent = lease.error || S.CARTOGRAPHY_DRAG;
+      }
+      showedError = !!lease.error;
+    };
+  }
+
+  async acquireEdit() {
+    const generation = this.generation;
+    const selection = {kind: this.kind, id: this.selected?.id};
+    const lease = new MapEditSession(this.regionId);
+    this.busy = true;
+    this.updateButtons();
+    try {
+      const snapshot = await lease.acquire();
+      if (!this.current(generation)) { await lease.close(); return false; }
+      this.bindLease(lease);
+      const geo = sortFeaturesByArea(snapshot.geo);
+      const region = this.catalog.regions.find(region => region.id === this.regionId);
+      Object.assign(region, snapshot.workspace.region);
+      this.catalog.road_types = snapshot.workspace.road_types;
+      fill(this.region, this.catalog.regions);
+      this.region.value = String(this.regionId);
+      if (JSON.stringify(geo) !== JSON.stringify(this.geo)) this.map.updateParcels(geo, region.name);
+      this.geo = geo;
+      await this.reload(generation, selection, snapshot.workspace);
+      if (selection.id != null && !this.selected) {
+        await lease.close();
+        this.lease = null;
+        this.status.textContent = S.CARTOGRAPHY_STALE;
+        return false;
+      }
+      return true;
+    } catch (error) {
+      await lease.close();
+      if (this.current(generation)) modals.showError(error.userMessage || S.ERROR_NETWORK);
+      return false;
+    } finally {
+      if (this.current(generation)) { this.busy = false; this.updateButtons(); }
+    }
+  }
+
+  trackModalLease() {
+    const lease = this.lease;
+    modals.onDismiss(reason => {
+      if (reason === 'confirm') return;
+      if (!this.draft && this.lease === lease) {
+        this.lease = null;
+        lease?.close();
+      }
+    });
   }
 
   selectPart(index, vertex = null) {
@@ -548,7 +612,7 @@ export class CartographyEditor {
     if (d.returnSelection) {
       d.completedSketch = part;
       this.refreshEdit();
-      this.form('tmpl-cartography-drawing', body => this.write('create', {...body, parts: [part]}));
+      this.form('tmpl-cartography-drawing', (body, form) => this.write('create', {...body, parts: [part]}, form));
       modals.onDismiss(() => {
         delete d.completedSketch;
         if (this.draft === d && !this.life.signal.aborted) this.refreshEdit();
@@ -593,6 +657,10 @@ export class CartographyEditor {
       insert: (r, i, pt) => this.editVertex('insert', r, i, pt),
     });
     this.updateButtons();
+    if (this.lease?.error) {
+      this.status.textContent = this.lease.error;
+      this.status.classList.add('form-error');
+    }
   }
 
   editVertex(operation, ring, index, point, snapped = false) {
@@ -705,6 +773,7 @@ export class CartographyEditor {
   }
 
   wireProperties(form, kind, id, version) {
+    this.trackModalLease();
     const name = form.elements.name;
     const oldName = name.value;
     const rename = form.elements.confirm_rename;
@@ -758,14 +827,17 @@ export class CartographyEditor {
     const select = form.querySelector('select');
     if (select) fill(select, this.catalog.road_types);
     form.querySelector('[data-action=cancel]').onclick = modals.dismiss;
-    form.onsubmit = event => {
+    form.onsubmit = async event => {
       event.preventDefault();
       if (!form.reportValidity()) return;
       const body = Object.fromEntries(new FormData(form));
-      modals.dismiss();
-      submit(body);
+      const button = form.querySelector('[type=submit]');
+      button.disabled = true;
+      try { await submit(body, form); }
+      finally { if (form.isConnected) button.disabled = false; }
     };
     modals.show(form);
+    this.trackModalLease();
     form.querySelector('input').focus();
   }
 
@@ -777,17 +849,17 @@ export class CartographyEditor {
       const {data} = await fetchJSON(API + this.regionId + '/parcel-form/');
       if (!this.current(generation)) return;
       const form = renderModalForm(data.html);
+      this.trackModalLease();
       wireParcelMetadataGovernance(form);
       const select = form.elements.parcel_id;
       const fields = form.querySelector('fieldset');
       if (select) select.onchange = () => { fields.hidden = fields.disabled = !!select.value; };
       form.querySelector('[data-action=cancel]').onclick = modals.dismiss;
-      form.onsubmit = event => {
+      form.onsubmit = async event => {
         event.preventDefault();
         const body = Object.fromEntries(new FormData(form));
-        modals.dismiss();
-        this.write('parcel', {...body, id: drawing.id, version: drawing.version, parts: drawing.parts,
-          parcel_version: select?.selectedOptions[0]?.dataset.version});
+        await this.write('parcel', {...body, id: drawing.id, version: drawing.version, parts: drawing.parts,
+          parcel_version: select?.selectedOptions[0]?.dataset.version}, form);
       };
       (select || form.elements.name).focus();
     } catch {
@@ -839,7 +911,12 @@ export class CartographyEditor {
   async act(button) {
     const {action} = button.dataset;
     const target = button.closest('[data-kind]')?.dataset;
-    const row = this.selected;
+    let row = this.selected;
+    if (!this.draft && ['edit-region', 'parcel-properties', 'road-properties', 'boundaries',
+      'points', 'new-drawing', 'edit', 'promote'].includes(action)) {
+      if (!await this.acquireEdit()) return;
+      row = this.selected;
+    }
     switch (action) {
       case 'open-help':
         showHelpModal('tmpl-cartography-help', button);
@@ -875,7 +952,7 @@ export class CartographyEditor {
         this.updateButtons();
         try {
           await showRegionForm(API, action === 'new-region' ? null : this.regionId,
-            () => this.current(generation), id => this.regionChanged(id));
+            () => this.current(generation), id => { this.lease = null; return this.regionChanged(id); }, this.lease);
         } finally {
           if (this.current(generation)) { this.busy = false; this.updateButtons(); }
         }
@@ -948,7 +1025,13 @@ export class CartographyEditor {
           }
           drafts.delete(this.regionId);
           this.draft = null;
+          this.busy = true;
+          await this.lease?.close();
+          this.lease = null;
+          this.busy = false;
+          if (this.life.signal.aborted) return;
           this.map.render(this.state);
+          this.applyVisibility();
           this.select(selection.kind, selection.id);
           this.status.textContent = '';
           if (d.refreshOnCancel) {
@@ -981,9 +1064,9 @@ export class CartographyEditor {
           await this.promoteParcel(drawing);
           break;
         }
-        this.form('tmpl-cartography-road', body => this.write('road', {
+        this.form('tmpl-cartography-road', (body, form) => this.write('road', {
           ...body, id: drawing.id, version: drawing.version, parts: drawing.parts,
-        }));
+        }, form));
         break;
       }
       case 'remove-item': {
@@ -1082,7 +1165,10 @@ export class CartographyEditor {
       // A lost response can follow a successful commit. Keep its receipt
       // token available until the editor has processed a definite outcome.
       this.pendingWrite = {key, nonce};
-      const {data, status} = await postJSON(API + path + '/', {...body, nonce});
+      const lease = this.lease;
+      const {data, status} = lease && !lease.closed
+        ? await lease.postMutation(API + path + '/', {...body, nonce})
+        : await postJSON(API + path + '/', {...body, nonce});
       if (status >= 400) {
         if (status < 500) this.pendingWrite = null;
         if (this.current(generation)) {
@@ -1097,6 +1183,7 @@ export class CartographyEditor {
         return;
       }
       cache.applyResponseChanges(data);
+      if (lease?.closed && this.lease === lease) this.lease = null;
       if (action === 'import') updateInboxDot(data);
       if (['adjust', 'road', 'create', 'parcel', 'road-points', 'parcel-boundaries',
         'remove-drawing', 'remove-road'].includes(action) && drafts.get(regionId) === submitted) {
@@ -1127,8 +1214,8 @@ export class CartographyEditor {
       this.pendingWrite = null;
     } catch (error) {
       if (this.current(generation)) {
-        if (form?.isConnected) showFormError(form, S.ERROR_NETWORK);
-        else modals.showError(S.ERROR_NETWORK);
+        if (form?.isConnected) showFormError(form, error.userMessage || S.ERROR_NETWORK);
+        else modals.showError(error.userMessage || S.ERROR_NETWORK);
       }
     } finally {
       if (this.current(generation)) { this.busy = false; this.updateButtons(); }
@@ -1138,6 +1225,8 @@ export class CartographyEditor {
   destroy() {
     clearTimeout(this.terrainPoll);
     this.life.abort();
+    if (this.lease && !this.draft) this.lease.close();
+    if (this.lease) this.lease.onChange = null;
     this.map?.destroy();
   }
 }

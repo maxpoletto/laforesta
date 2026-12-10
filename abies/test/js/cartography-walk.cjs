@@ -274,6 +274,7 @@ async function walk(browser) {
   assert.ok(await action('edit').isDisabled());
   await drawings.first().locator('[data-action=select-item]').click();
   await action('edit').click();
+  await action('save').waitFor();
   const editParts = {count: () => page.evaluate(() => window.testEditor.preview.getLayers().filter(layer => layer.options.className === 'cartography-draft-part').length)};
   const selectEditPart = part => clickPath(page, {part});
   assert.equal(await loc('#cartography-parts').count(), 0);
@@ -474,6 +475,7 @@ async function walk(browser) {
   await drawings.first().waitFor({state: 'attached'});
   if (width < 800) await sidebarToggle.click();
   await action('edit').click();
+  await action('save').waitFor();
   if (width < 800) await sidebarToggle.click();
   await removeFirstVertex();
   assert.equal(await vertices.count(), 1);
@@ -483,6 +485,7 @@ async function walk(browser) {
   await action('save').click();
   await action('save').waitFor({state: 'hidden'});
   await action('edit').click();
+  await action('save').waitFor();
   if (width < 800) await sidebarToggle.click();
   await removeFirstVertex();
   assert.equal(await vertices.count(), 0);
@@ -519,6 +522,7 @@ async function walk(browser) {
   await modal.locator('[type=submit]').click();
   if (width < 800) await sidebarToggle.click();
   await action('edit').click();
+  await action('save').waitFor();
   if (width < 800) await sidebarToggle.click();
   assert.equal(await trash.getAttribute('title'), 'Elimina poligono');
   await removeFirstVertex();
@@ -788,6 +792,7 @@ async function walk(browser) {
 
   await drawings.getByRole('button', {name: 'Traccia.geojson', exact: true}).click();
   await action('edit').click();
+  await action('save').waitFor();
   if (width < 800) await sidebarToggle.click();
   const tools = await page.locator('.cartography-map-tools button:visible')
     .evaluateAll(buttons => buttons.map(button => button.dataset.action));

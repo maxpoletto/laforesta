@@ -12,6 +12,33 @@ import pytest
 @pytest.mark.skipif(not os.environ.get('ABIES_PLAYWRIGHT_MODULE'), reason='requires Playwright and Chromium')
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize('width', [1280, 390])
+def test_two_editors_get_fresh_geometry(live_server, client, writer_user, parcels, settings, width):
+    from django.test import Client
+    from shapely.geometry import box, mapping
+    from apps.base.models import MapFeature, RoadType, Role, User
+
+    region = parcels[0].region
+    MapFeature.objects.create(parcel=parcels[0], members={'type': 'Feature'},
+                              geometry=mapping(box(16, 38, 16.01, 38.01)))
+    kind = RoadType.objects.create(name='Pista di prova', sort_order=30)
+    MapFeature.objects.create(region=region, road_type=kind, name='Strada', members={'type': 'Feature'},
+                              geometry={'type': 'LineString', 'coordinates': [[16.002, 38.003], [16.004, 38.005], [16.007, 38.006]]})
+    second_user = User.objects.create_user(username='second-editor', first_name='Secondo', last_name='operatore', role=Role.WRITER)
+    second = Client()
+    second.force_login(second_user)
+    client.force_login(writer_user)
+    result = subprocess.run(['node', str(Path(__file__).with_name('js') / 'cartography-leases.cjs')],
+                            env={**os.environ, 'TEST_URL': live_server.url, 'TEST_WIDTH': str(width),
+                                 'TEST_REGION': str(region.pk),
+                                 'TEST_SESSION': client.cookies[settings.SESSION_COOKIE_NAME].value,
+                                 'TEST_SECOND_SESSION': second.cookies[settings.SESSION_COOKIE_NAME].value},
+                            capture_output=True, text=True, timeout=70)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+@pytest.mark.skipif(not os.environ.get('ABIES_PLAYWRIGHT_MODULE'), reason='requires Playwright and Chromium')
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize('width', [1280, 390])
 def test_large_sidebar_lists(live_server, client, writer_user, parcels, settings, width):
     from shapely.geometry import box, mapping
     from apps.base.models import MapDrawing, MapFeature

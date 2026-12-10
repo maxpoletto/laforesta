@@ -173,6 +173,8 @@ def workspace(request, region_id):
 
 def workspace_data(region):
     return {
+        'region': {'id': region.pk, 'name': region.name, 'description': region.description, 'version': region.version},
+        'road_types': list(RoadType.objects.filter(active=True).values('id', 'name')),
         'terrain': job_status(region.pk),
         'uploads': pending_uploads(region.pk),
         'sources': list(MapPointSet.objects.filter(region=region).order_by('-date', '-pk')

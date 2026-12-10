@@ -168,7 +168,7 @@ export function showConfirmModal(message, onConfirm, { confirmLabel, intent = 'd
   frag.querySelector('[data-action="cancel"]')
     .addEventListener('click', () => dismissModal());
   okBtn.addEventListener('click', async () => {
-    dismissModal();
+    dismissModal('confirm');
     await onConfirm();
   });
   showModal(frag);

@@ -220,6 +220,22 @@ class TestRateLimitMiddleware:
         settings.API_WRITE_RATE_LIMIT = 60
         settings.API_RATE_WINDOW_S = 60
 
+    def test_lease_control_has_a_separate_bounded_quota(self, admin_user, settings):
+        settings.API_LEASE_RATE_LIMIT = 2
+        settings.API_WRITE_RATE_LIMIT = 1
+        mw = RateLimitMiddleware(ok_response)
+
+        def send(path):
+            request = RequestFactory().post(path)
+            request.user = admin_user
+            return mw(request).status_code
+
+        path = '/api/impostazioni/cartography/1/lease/renew/'
+        assert [send(path) for _ in range(3)] == [200, 200, 429]
+        assert send('/api/impostazioni/cartography/1/road-points/') == 200
+        assert send('/api/impostazioni/cartography/1/road-points/') == 429
+        assert send('/api/impostazioni/cartography/1/lease/unknown/') == 429
+
     def test_under_limit_passes(self, admin_user):
         mw = RateLimitMiddleware(ok_response)
         for _ in range(5):

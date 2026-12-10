@@ -14,6 +14,12 @@ async function observeMaps(context) {
         window.testEditor = this;
         return renderForTest.apply(this, args);
       };`],
+    ['**/static/impostazioni/js/cartography.js', `
+      const openForTest = CartographyEditor.prototype.open;
+      CartographyEditor.prototype.open = function(...args) {
+        window.testController = this;
+        return openForTest.apply(this, args);
+      };`],
   ]) {
     await context.route(pattern, async route => {
       const response = await route.fetch();

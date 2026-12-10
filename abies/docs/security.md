@@ -172,7 +172,11 @@ The shell page sets a Content-Security-Policy header that blocks inline scripts.
 All user-provided content (notes, descriptions, etc.) rendered into the DOM must
 use `textContent`, never `innerHTML`, to prevent XSS.
 
-## Auditing
+## Cartography edit ownership
+
+Lease-control POSTs have a separate per-user quota of 120 requests per minute,
+configured by `ABIES_API_LEASE_RATE_LIMIT`. They do not consume the ordinary
+mutation quota. Unknown paths retain ordinary mutation limits.
 
 Cartography editing leases require an authenticated writer or administrator,
 normal CSRF protection and an owner/token match for renewal, release and edits.
@@ -182,6 +186,8 @@ cartography writes, including Bosco parcel properties and compresa deletion,
 check ownership under the database write lock. Leases complement row versions
 and geometry validation. Ordinary viewing, field recording and derived terrain
 processing do not acquire editing leases.
+
+## Auditing
 
 The app records audited domain writes using django-simple-history.
 High-volume tree observation rows and selected child/junction tables are

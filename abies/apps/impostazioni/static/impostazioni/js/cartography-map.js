@@ -37,12 +37,7 @@ export class CartographyMap {
         sidebar: {sidebarId: 'cartography-sidebar', mapId: 'cartography-map'},
       },
     });
-    this.parcelLayers = new Map();
-    this.parcels.parcelLayer.eachLayer(layer => {
-      const {parcelName} = parcelIdentity(layer.feature);
-      if (!this.parcelLayers.has(parcelName)) this.parcelLayers.set(parcelName, []);
-      this.parcelLayers.get(parcelName).push(layer);
-    });
+    this.indexParcels();
     this.map = this.parcels.leaflet;
     if (!features.length && !initialView) this.map.fitWorld();
     this.onSelect = onSelect;
@@ -59,6 +54,22 @@ export class CartographyMap {
 
   isVisible(kind, id) {
     return !this.hiddenLayers.has(kind + id);
+  }
+
+  indexParcels() {
+    this.parcelLayers = new Map();
+    this.parcels.parcelLayer.eachLayer(layer => {
+      const {parcelName} = parcelIdentity(layer.feature);
+      if (!this.parcelLayers.has(parcelName)) this.parcelLayers.set(parcelName, []);
+      this.parcelLayers.get(parcelName).push(layer);
+    });
+  }
+
+  updateParcels(geo, regionName) {
+    const features = geo.features.filter(feature => parcelIdentity(feature).regionName === regionName);
+    this.parcels.geojson = {type: 'FeatureCollection', features};
+    this.parcels.parcelLayer.clearLayers().addData(this.parcels.geojson);
+    this.indexParcels();
   }
 
   setParcelCatalog(rows) {

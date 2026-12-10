@@ -1,4 +1,5 @@
 import { wireParcelMetadataGovernance } from './parcel-metadata.js';
+import { MapEditSession } from '../../base/js/map-edit-session.js';
 /**
  * Bosco page: map shell, URL-backed controls, and parcel characteristic styling.
  */
@@ -2013,15 +2014,26 @@ function downloadAllMetadataExport() {
 
 
 async function showParcelMetadataForm(parcelId) {
-  const form = await fetchModalForm(`${PARCEL_METADATA_FORM_URL}${parcelId}/`);
-  if (!form) return;
-  wireParcelMetadataForm(form);
+  const host = root, regionId = currentState?.regionId;
+  const lease = new MapEditSession(regionId);
+  try {
+    await lease.acquire();
+    const {data} = await fetchJSON(`${PARCEL_METADATA_FORM_URL}${parcelId}/`);
+    if (root !== host || currentState?.regionId !== regionId) { await lease.close(); return; }
+    const form = renderModalForm(data[HTML]);
+    wireParcelMetadataForm(form, lease);
+    onModalDismiss(() => lease.close());
+  } catch (error) {
+    await lease.close();
+    if (root === host) showError(error.userMessage || S.ERROR_NETWORK);
+  }
 }
 
-function wireParcelMetadataForm(form) {
+function wireParcelMetadataForm(form, lease) {
   wireParcelMetadataGovernance(form);
   wireCancelButtons(form, dismissModal);
   interceptSubmit(form, PARCEL_METADATA_SAVE_URL, {
+    post: (url, body) => lease.postMutation(url, body),
     onSuccess: (data) => {
       applyParcelMetadataResponse(data);
       dismissModal();
@@ -2030,7 +2042,7 @@ function wireParcelMetadataForm(form) {
     onHtml: (html, data) => {
       const newForm = renderModalForm(html);
       if (newForm) {
-        wireParcelMetadataForm(newForm);
+        wireParcelMetadataForm(newForm, lease);
         showFormError(newForm, data[MESSAGE] || S.ERROR_GENERIC);
       }
     },

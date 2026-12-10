@@ -69,11 +69,11 @@ export function onDismiss(callback) {
 /**
  * Dismiss the currently open modal.
  */
-export function dismiss() {
+export function dismiss(reason = 'dismiss') {
   const el = getContainer();
   el.classList.remove('open');
   el.replaceChildren();
   document.removeEventListener('keydown', onKeyDown);
   const cbs = dismissCallbacks.splice(0);
-  for (const cb of cbs) cb();
+  for (const cb of cbs) cb(reason);
 }

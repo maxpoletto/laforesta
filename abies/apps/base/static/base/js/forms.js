@@ -102,9 +102,9 @@ export function interceptSubmit(form, postUrl, callbacks) {
     try {
       let data, status;
       try {
-        ({ data, status } = await postJSON(postUrl, body));
-      } catch {
-        showFormError(form, S.ERROR_NETWORK);
+        ({ data, status } = await (callbacks.post || postJSON)(postUrl, body));
+      } catch (error) {
+        showFormError(form, error.userMessage || S.ERROR_NETWORK);
         return;
       }
 

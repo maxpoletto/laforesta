@@ -471,6 +471,13 @@ These operational requests use live tokens, have no domain nonce receipt and
 reject a `nonce` field: replaying an old success cannot establish ownership.
 Heartbeat responses omit geometry and do not advance the draft's baseline.
 
+The client `MapEditSession` shares acquisition, heartbeat and final-save retry
+handling across Cartografia and Bosco property forms. Before a new save it
+checks live ownership. After a response is lost it retries the exact saved
+nonce/payload first: the original commit may already have released the lease.
+The generic form handler accepts an optional `post` callback for this transport
+while preserving its ordinary validation, conflict and cache-update handling.
+
 Successful final cartographic writes release supplied ownership in their own
 transaction. Validation failures retain it. Lease bookkeeping has no domain
 history and does not invalidate digests.

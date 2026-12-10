@@ -6,7 +6,10 @@ import * as S from '../../base/js/strings.js';
 import { cloneTemplate } from '../../base/js/templates.js';
 import { showConfirmModal } from '../../base/js/ui-widgets.js';
 
-export async function showRegionForm(api, id, isCurrent, onChange) {
+export async function showRegionForm(api, id, isCurrent, onChange, lease = null) {
+  const trackLease = () => {
+    if (lease) modals.onDismiss(reason => { if (reason !== 'confirm') lease.close(); });
+  };
   const base = api + 'regions/';
   let region;
   try {
@@ -42,7 +45,8 @@ export async function showRegionForm(api, id, isCurrent, onChange) {
     submit.disabled = remove.disabled = true;
     try {
       const path = id ? base + id + '/' + action + '/' : base;
-      const {data, status} = await postJSON(path, {...body, nonce: crypto.randomUUID()});
+      const payload = {...body, nonce: crypto.randomUUID()};
+      const {data, status} = lease && !lease.closed ? await lease.postMutation(path, payload) : await postJSON(path, payload);
       if (status < 400) {
         applyResponseChanges(data);
         if (isCurrent()) {
@@ -52,20 +56,21 @@ export async function showRegionForm(api, id, isCurrent, onChange) {
       } else if (isCurrent()) {
         if (form.isConnected && data.status !== 'conflict') showFormError(form, data.message || S.ERROR_GENERIC);
         else if (form.isConnected && data.status === 'conflict') {
-          await showRegionForm(api, id, isCurrent, onChange);
+          await showRegionForm(api, id, isCurrent, onChange, lease);
           const current = document.getElementById('cartography-region-name')?.form;
           if (current) showFormError(current, data.message);
-        } else modals.showError(data.message || S.ERROR_GENERIC);
+        } else { modals.showError(data.message || S.ERROR_GENERIC); trackLease(); }
       }
-    } catch {
+    } catch (error) {
       if (isCurrent()) {
-        if (form.isConnected) showFormError(form, S.ERROR_NETWORK);
-        else modals.showError(S.ERROR_NETWORK);
+        if (form.isConnected) showFormError(form, error.userMessage || S.ERROR_NETWORK);
+        else { modals.showError(error.userMessage || S.ERROR_NETWORK); trackLease(); }
       }
     } finally {
       submit.disabled = remove.disabled = false;
     }
   }
   modals.show(card);
+  trackLease();
   form.elements.name.focus();
 }

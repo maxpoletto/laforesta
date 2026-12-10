@@ -172,6 +172,7 @@ class InputValidationMiddleware:
 SAFE_METHODS = frozenset({'GET', 'HEAD', 'OPTIONS'})
 TERRAIN_TILE_PATH = re.compile(r'/api/bosco/terrain/\d+/[0-9a-f-]{36}/(?:hillshade/[a-z0-9-]+/\d+/\d+/\d+\.png|thumbnail-[a-z0-9-]+\.png)')
 TERRAIN_CHUNK_PATH = re.compile(r'/api/impostazioni/terrain/imports/[0-9a-f-]{36}/files/[0-9a-f-]{36}/')
+CARTOGRAPHY_LEASE_PATH = re.compile(r'/api/impostazioni/cartography/\d+/lease/(?:acquire|renew|release)/')
 
 
 class RateLimitMiddleware:
@@ -197,8 +198,11 @@ class RateLimitMiddleware:
             bucket = 'tile'
         elif request.method == 'PUT' and TERRAIN_CHUNK_PATH.fullmatch(request.path):
             bucket = 'upload'
+        elif request.method == 'POST' and CARTOGRAPHY_LEASE_PATH.fullmatch(request.path):
+            bucket = 'lease'
         limit = {'read': settings.API_READ_RATE_LIMIT, 'write': settings.API_WRITE_RATE_LIMIT,
-                 'tile': settings.API_TILE_RATE_LIMIT, 'upload': settings.API_UPLOAD_RATE_LIMIT}[bucket]
+                 'tile': settings.API_TILE_RATE_LIMIT, 'upload': settings.API_UPLOAD_RATE_LIMIT,
+                 'lease': settings.API_LEASE_RATE_LIMIT}[bucket]
         key = (request.user.pk, bucket)
         now = time.monotonic()
         cutoff = now - settings.API_RATE_WINDOW_S
