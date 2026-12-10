@@ -3,16 +3,50 @@ import * as cache from '../../base/js/cache.js';
 import { PDFDocument } from '../../base/js/pdf.js';
 import { fmtInt } from '../../base/js/format.js';
 import * as S from '../../base/js/strings.js';
+import {loadTerrainCatalog} from '../../base/js/terrain-catalog.js';
 
 const measure = new PDFDocument();
 export const CONTEXT_LAYERS = ['roads', 'water', 'contours'];
 const COLORS = { road: [.45, .45, .45], water: [.2, .46, .66], contour: [.62, .47, .32] };
 
-export async function loadPrintContext(regionId, revision = null) {
+export async function loadPrintContext(regionId, descriptor) {
   if (!regionId) return { available: false };
-  const key = `map_context_${regionId}${revision ? '_' + revision : ''}`;
-  cache.register(key, `/api/bosco/map-context/${regionId}/${revision ? '?revision=' + revision : ''}`);
-  return cache.load(key);
+  if (descriptor === undefined) {
+    const catalog = await loadTerrainCatalog(regionId);
+    if (catalog.revision && !catalog.print) return {available: false, stale: true};
+    descriptor = catalog.print;
+  }
+  const key = `map_context_${regionId}_${descriptor?.id || 'legacy'}`;
+  cache.register(key, descriptor?.url || `/api/bosco/map-context/${regionId}/`);
+  const context = await cache.load(key);
+  if (!context.available || !descriptor?.contours) return context;
+  const contours = descriptor.contours;
+  const contourKey = `map_contours_${regionId}_${contours.id}`;
+  cache.register(contourKey, contours.url);
+  // Immutable contours are shared by many print snapshots. Catalog changes
+  // do not revalidate the same numerical product on every print operation.
+  const lines = cache.get(contourKey) || await cache.load(contourKey);
+  return {...context, features: [...context.features, ...lines.features]};
+}
+
+export async function preparePrintContext(regionId, refreshSources) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const validators = await refreshSources();
+    const catalog = await loadTerrainCatalog(regionId);
+    const print = catalog.print;
+    if (catalog.revision && !print) return {available: false, stale: true};
+    if (print && (print.geometry !== validators.geometry || print.roads !== validators.roads)) continue;
+    try {
+      const context = await loadPrintContext(regionId, print);
+      if (context.stale && attempt === 0) continue;
+      return context;
+    } catch (error) {
+      if (error.status !== 404 || attempt) throw error;
+      // A retained revision expired between the catalog and file request.
+      // Retry with fresh geometry and catalog; never combine partial snapshots.
+    }
+  }
+  return {available: false, stale: true};
 }
 
 export function contextCredits(data, selected) {

@@ -223,6 +223,7 @@ test-js:
 	node apps/base/static/base/js/prelievi-columns.test.mjs
 	node apps/base/static/base/js/map-palette.test.mjs
 	node apps/base/static/base/js/map-common.test.mjs
+	node apps/base/static/base/js/terrain-catalog.test.mjs
 	node apps/base/static/base/js/parcel-map.test.mjs
 	node apps/base/static/base/js/tree-points-map.test.mjs
 	node apps/base/static/base/js/map-tools.test.mjs

@@ -769,6 +769,7 @@ export const SATELLITE_REMOVE_CONFIRM = 'Eliminare le credenziali Copernicus sal
 export const TERRAIN_REFRESH_NO_PARCELS = 'La compresa deve avere almeno una particella con confini pubblicati.';
 export const TERRAIN_AREA_EMPTY = 'Nessuna geometria pubblicata: perimetro non disponibile.';
 export const BASEMAP_HILLSHADE = (key, source) => `Rilievo ombreggiato (${key.replace('m', ' m')}) · ${source}`;
+export const TERRAIN_LAYER_UNAVAILABLE = 'Lo strato LiDAR non è disponibile. Selezionato lo sfondo Topo.';
 export const BASEMAP_RESOLUTION = key => `LiDAR ${key.replace('m', '')}x${key.replace('m', '')}`;
 export const TERRAIN_IMPORT_PROGRESS = percent => `Caricamento in corso… ${percent}%`;
 export const TERRAIN_IMPORT_STATES = {

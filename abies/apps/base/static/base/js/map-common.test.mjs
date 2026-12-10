@@ -47,7 +47,9 @@ global.L = {
     };
     return leaflet;
   },
-  tileLayer(url, options) { return { url, options, addTo(map) { map.basemap = this; return this; } }; },
+  tileLayer(url, options) { return { url, options, handlers: {},
+    on(name, fn) { this.handlers[name] = fn; return this; },
+    addTo(map) { map.basemap = this; return this; } }; },
   layerGroup(layers) { return {layers, addTo(map) { map.basemap = this; return this; }}; },
   control: { zoom: () => ({ addTo() {} }) },
   Control: {
@@ -139,6 +141,14 @@ check(leaflet.basemap.layers[0].options.maxNativeZoom === 17
 check(leaflet.basemap.layers[1].options.maxNativeZoom === 20, 'one-metre hillshade is native through zoom 20');
 check(leaflet.basemap.layers[1].options.attribution.startsWith('&lt;img')
       && !leaflet.basemap.layers[1].options.attribution.includes('<'), 'operator-supplied attribution remains plain text');
+const selectedRelief = leaflet.basemap;
+const currentLayer = {key: '1m', url: '/terrain/{z}/{x}/{y}.png', nativeZoom: 20,
+                     thumbnail: '/thumbnail.png', resolution: 1, bounds: [16, 38, 17, 39]};
+wrapper.setTerrainLayers([{...currentLayer, source: 'Corrected credit'},
+  {key: '10m', url: '/changed-10m/{z}/{x}/{y}.png', nativeZoom: 16, bounds: [16, 38, 17, 39]}]);
+check(leaflet.basemap === selectedRelief, 'metadata and another resolution cannot discard selected tiles');
+wrapper.setTerrainLayers([{...currentLayer, url: '/new-1m/{z}/{x}/{y}.png'}]);
+check(leaflet.basemap !== selectedRelief, 'a new selected numerical product replaces just its basemap');
 wrapper.setTerrainLayers([]);
 check(wrapper.getBasemap() === 'topo', 'unavailable hillshade falls back to Topo');
 const {mapTypeName, mapTypeToken} = await import('./map-common.js');
@@ -150,6 +160,46 @@ check(leaflet.basemap.options.maxZoom === 20 && leaflet.basemap.options.maxNativ
 restored.setTerrainLayers([]);
 check(leaflet.basemap.options.maxZoom === 17,
       'a completed catalog without hillshade restores the standalone Topo limit');
+
+const asyncWrapper = MapCommon.create('async', {basemap: 'osm'});
+const asyncMap = leaflet;
+let resolveOld;
+const response = (id, status = 200) => ({ok: true, status, headers: {get: () => '"' + id + '"'},
+  json: async () => ({layers: [{key: '1m', id, url: '/' + id + '/{z}/{x}/{y}.png',
+    nativeZoom: 20, bounds: [16, 38, 17, 39]}], print: {id: 'print-' + id}})});
+globalThis.fetch = async url => url.includes('/52/')
+  ? new Promise(resolve => { resolveOld = resolve; }) : response('new');
+const oldRequest = asyncWrapper.loadTerrain(52);
+for (let i = 0; !resolveOld && i < 100; i++) await new Promise(resolve => setImmediate(resolve));
+if (!resolveOld) throw new Error('Catalog request did not start');
+await asyncWrapper.loadTerrain(53);
+asyncWrapper.syncBasemap('hillshade-1m');
+const newest = asyncMap.basemap;
+resolveOld(response('old'));
+await oldRequest;
+check(asyncMap.basemap === newest && newest.layers[1].url.startsWith('/new/'),
+      'a delayed catalog for the previous region cannot replace current tiles');
+globalThis.fetch = async () => response('new', 304);
+await asyncWrapper.loadTerrain(53);
+check(asyncMap.basemap === newest, 'conditional 304 does not reconstruct the selected basemap');
+globalThis.fetch = async () => { throw new Error('offline'); };
+await asyncWrapper.loadTerrain(53);
+check(asyncMap.basemap === newest, 'a catalog outage keeps already displayed terrain');
+let pendingResponse, pendingCalls = 0;
+globalThis.fetch = async () => ++pendingCalls === 1
+  ? new Promise(resolve => { pendingResponse = resolve; }) : response('newer');
+const ordinaryCheck = asyncWrapper.loadTerrain(53);
+for (let i = 0; !pendingResponse && i < 100; i++) await new Promise(resolve => setImmediate(resolve));
+newest.layers[1].handlers.tileerror();
+pendingResponse(response('new', 304));
+await ordinaryCheck;
+for (let i = 0; pendingCalls < 2 && i < 100; i++) await new Promise(resolve => setImmediate(resolve));
+check(pendingCalls === 2, 'a tile failure during another catalog check is retried after that check');
+asyncMap.fire('unload');
+const callsAfterUnload = [];
+globalThis.fetch = async url => { callsAfterUnload.push(url); return response('unused'); };
+await asyncWrapper.loadTerrain(54);
+check(callsAfterUnload.length === 0, 'destroyed maps cannot revalidate or replace terrain');
 
 console.log('map-common.js');
 if (failures.length) {

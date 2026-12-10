@@ -52,6 +52,11 @@ export function get(dataId) {
   return entry ? entry.data : null;
 }
 
+/** Validator of the loaded representation, for coordinating related snapshots. */
+export function getETag(dataId) {
+  return store.get(dataId)?.etag ?? null;
+}
+
 /**
  * Manually replace the entire cached dataset for a data ID.
  */

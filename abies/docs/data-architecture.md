@@ -9,12 +9,19 @@ rasters and summaries from the published database map. SQLite tracks the
 current revision, and the corresponding immutable files live under
 `SATELLITE_DIR`. [Satellite refresh](satellite-refresh.md)
 The terrain worker also builds hillshade and printable-map vectors. Accepted
-DTM sources and immutable geographic revisions live under `TERRAIN_DIR`. A
-separate SQLite pointer publishes hillshade tiles and gzip print context
-together. Legacy standalone context snapshots use `MAP_CONTEXT_DIR`.
+DTM sources and immutable geographic products live under `TERRAIN_DIR`.
+Each hillshade resolution has its own active product; print context has a
+separate publication pointer and references reusable contour coordinates.
+The regional terrain catalog revalidates by ETag and lists these independent
+identities. Map clients keep unchanged products and replace only changed
+ones. Legacy standalone context snapshots use `MAP_CONTEXT_DIR`.
 The read endpoint checks the parcel-geometry fingerprint and never fetches
 external data.
-The browser revalidates the snapshot through the shared conditional cache.
+The browser revalidates the catalog and print metadata through the shared
+conditional cache. Immutable contour coordinates are cached by numerical
+identity. Print preparation checks the source GeoJSON validators against its
+catalog snapshot and retries once if geometry or retained files changed
+between requests. It never clears unrelated caches or reloads the page.
 
 To reduce latency, tabular digests are served as compressed precomputed JSON.
 The mapping of relational tables to JSON files is specified in the detailed

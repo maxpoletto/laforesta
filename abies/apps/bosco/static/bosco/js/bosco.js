@@ -8,6 +8,7 @@ import * as cache from '../../base/js/cache.js';
 import * as S from '../../base/js/strings.js';
 import { wirePlanSource, futureDataForPlan } from './bosco-plan-source.js';
 import { showMetricPrint } from './bosco-print-ui.js';
+import {preparePrintContext} from './bosco-print-context.js';
 import { printAvailability } from './bosco-metric-print.js';
 import { Q_CUTTING_CALENDAR, usesPlanSource } from './bosco-metrics.js';
 import {
@@ -604,16 +605,26 @@ function currentPrintAvailability(state) {
 }
 
 function wireControls() {
-  root.querySelector('[data-action="print-map"]').addEventListener('click', () => {
+  root.querySelector('[data-action="print-map"]').addEventListener('click', async event => {
     if (!currentState || currentPrintAvailability(currentState).disabled) return;
-    const region = regionById.get(currentState?.regionId);
+    const regionId = currentState.regionId, currentRoot = root;
+    const button = event.currentTarget;
+    button.disabled = true;
     try {
+      const printContext = await preparePrintContext(regionId, async () => {
+        await loadPageData();
+        return {geometry: cache.getETag(TERRENI_ID), roads: cache.getETag(ROADS_ID)};
+      });
+      if (root !== currentRoot || currentState?.regionId !== regionId) return;
+      const region = regionById.get(regionId);
       showMetricPrint({ geojson: parcelsGeo, region, metricId: currentState.q,
-        terrainRevision: map?.wrapper.getTerrainRevision(),
-        entries: mapEntries, planEntries: buildParcelEntries(parcelsData), data: futureData,
+        printContext, entries: geographicParcelEntries(currentState),
+        planEntries: buildParcelEntries(parcelsData), data: futureData,
         context: characteristicContext(currentState.q), useCadastralArea: currentState.useCadastralArea });
     } catch (error) {
       showError(error.message || S.BOSCO_PRINT_DOWNLOAD_ERROR);
+    } finally {
+      button.disabled = currentPrintAvailability(currentState || {}).disabled;
     }
   });
   regionSelect?.addEventListener('change', () => {
@@ -959,10 +970,7 @@ function renderMap(state) {
 
 function buildMapParcelEntries(state) {
   if (!map || !parcelsData) return;
-  const region = regionById.get(state.regionId);
-  const entries = buildParcelEntries(parcelsData)
-    .filter(e => e.regionId === state.regionId || e.region === region?.name)
-    .map(e => ({ ...e, layers: [], geoAreaHa: 0, displayAreaHa: null }));
+  const entries = geographicParcelEntries(state).map(entry => ({...entry, layers: []}));
   const byKey = new Map(entries.map(e => [e.key, e]));
 
   map.parcelLayer.eachLayer(layer => {
@@ -970,13 +978,28 @@ function buildMapParcelEntries(state) {
     const entry = byKey.get(parcelKey(regionName, parcelName));
     if (!entry) return;
     entry.layers.push(layer);
-    entry.geoAreaHa += (layer.feature?.properties?._areaM2 || 0) / M2_PER_HA;
     bindRasterTooltipHandlers(layer, entry);
   });
 
   mapEntries = entries;
   mapEntriesByKey = byKey;
   updateMapDisplayAreas(state);
+}
+
+function geographicParcelEntries(state) {
+  const region = regionById.get(state.regionId);
+  const areas = new Map();
+  for (const feature of parcelsGeo.features) {
+    const {regionName, parcelName} = parcelIdentity(feature);
+    const key = parcelKey(regionName, parcelName);
+    areas.set(key, (areas.get(key) || 0) + (feature.properties?._areaM2 || 0) / M2_PER_HA);
+  }
+  return buildParcelEntries(parcelsData).filter(e => e.regionId === state.regionId || e.region === region?.name)
+    .map(entry => {
+      const result = {...entry, geoAreaHa: areas.get(entry.key) || 0};
+      result.displayAreaHa = displayAreaHa(result, state);
+      return result;
+    });
 }
 
 function bindRasterTooltipHandlers(layer, entry) {

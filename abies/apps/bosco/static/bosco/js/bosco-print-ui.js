@@ -87,7 +87,7 @@ export function showMetricPrint({ date = new Date(), loadContext = loadPrintCont
     } else contextStatus.textContent = data?.stale ? S.BOSCO_PRINT_CONTEXT_STALE : S.BOSCO_PRINT_CONTEXT_MISSING;
     update();
   };
-  Promise.resolve().then(() => loadContext(options.region.id, options.terrainRevision)).then(complete).catch(() => {
+  Promise.resolve().then(() => options.printContext ?? loadContext(options.region.id)).then(complete).catch(() => {
     if (closed) return;
     complete(null);
     contextStatus.textContent = S.BOSCO_PRINT_CONTEXT_ERROR;

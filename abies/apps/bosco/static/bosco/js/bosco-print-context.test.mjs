@@ -81,15 +81,49 @@ assert.ok(M.printMapPDF(vectorLayout).includes('(300 m)'));
 
 let calls = [];
 const data = { available: true, schema_version: 1, features };
+const urls = new Set();
 globalThis.fetch = async (url, options) => {
   calls.push({ url, options });
-  return { ok: true, status: calls.length === 1 ? 200 : 304,
-    headers: { get: key => key === 'ETag' ? '"context-v1"' : null }, json: async () => data };
+  const status = urls.has(url) ? 304 : 200;
+  urls.add(url);
+  return { ok: true, status, headers: { get: key => key === 'ETag' ? '"context-v1"' : null },
+    json: async () => url.endsWith('/layers/') ? {revision: 'print-1', print: {id: 'print-1', url: '/context-1/'}, layers: []} : data };
 };
 assert.equal((await C.loadPrintContext(1)).features, features);
 assert.equal((await C.loadPrintContext(1)).features, features, 'a 304 retains the cached vectors');
-assert.equal(calls[1].options.headers['If-None-Match'], '"context-v1"');
-assert.equal(calls[0].url, '/api/bosco/map-context/1/');
+assert.equal(calls[3].options.headers['If-None-Match'], '"context-v1"');
+assert.equal(calls[0].url, '/api/bosco/terrain/1/layers/');
+assert.equal(calls[1].url, '/context-1/');
 assert.deepEqual(await C.loadPrintContext(null), { available: false });
-assert.equal(calls.length, 2);
+assert.equal(calls.length, 4);
+
+const descriptor = {id: 'print-2', url: '/context-2/', contours: {id: 'contour-a', url: '/contours-a/'}};
+const combined = await C.loadPrintContext(1, descriptor);
+assert.equal(combined.features.length, features.length * 2);
+await C.loadPrintContext(1, {...descriptor, id: 'print-3', url: '/context-3/'});
+assert.equal(calls.filter(call => call.url === '/contours-a/').length, 1,
+  'Print metadata revisions share cached immutable contour coordinates');
+
+let snapshots = 0, catalogs = 0, missing = true;
+globalThis.fetch = async url => {
+  const catalog = url.endsWith('/layers/');
+  if (catalog) catalogs++;
+  const status = !catalog && missing ? 404 : 200;
+  if (!catalog) missing = false;
+  return {ok: status === 200, status, headers: {get: () => null}, json: async () => catalog
+    ? {revision: catalogs, print: {id: catalogs, url: '/coherent-context/', geometry: 'geo', roads: 'roads'}, layers: []} : data};
+};
+assert.equal((await C.preparePrintContext(42, async () => {
+  snapshots++;
+  return {geometry: 'geo', roads: 'roads'};
+})).available, true);
+assert.equal(snapshots, 2, 'An expired context retries geometry and catalog as one operation');
+assert.equal(catalogs, 2);
+snapshots = 0;
+const mismatch = await C.preparePrintContext(43, async () => {
+  snapshots++;
+  return {geometry: 'older geometry', roads: 'roads'};
+});
+assert.deepEqual(mismatch, {available: false, stale: true});
+assert.equal(snapshots, 2, 'A continuously changing map cannot cause an unbounded retry loop');
 console.log('Print context: vector clipping, holes, fixed scale, sources, styling and conditional cache passed.');

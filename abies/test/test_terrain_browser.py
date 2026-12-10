@@ -22,8 +22,12 @@ def test_terrain_upload_in_browser(live_server, client, writer_user, parcels, se
     from test.test_terrain_imports import dtm_bytes
 
     parcel = parcels[0]
-    MapFeature.objects.create(parcel=parcel, members={'type': 'Feature'},
-                              geometry=mapping(box(16, 37.99992, 16.00008, 38)))
+    region_parcels = [item for item in parcels if item.region_id == parcel.region_id]
+    width_degrees = .00008 / len(region_parcels)
+    for index, item in enumerate(region_parcels):
+        MapFeature.objects.create(parcel=item, members={'type': 'Feature'},
+                                  geometry=mapping(box(16 + index * width_degrees, 37.99992,
+                                                       16 + (index + 1) * width_degrees, 38)))
     path = tmp_path / 'terrain.tif'
     path.write_bytes(dtm_bytes())
     monkeypatch.setattr(terrain_builder, 'ensure_ingv', lambda *args: None)

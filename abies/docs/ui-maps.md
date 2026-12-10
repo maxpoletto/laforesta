@@ -551,8 +551,18 @@ ContourPy interpolates 20 m isolines from heights at pixel centers. Missing
 elevations remain gaps. Reprojection changes horizontal coordinates while
 labels retain the elevation model's vertical reference and meter units.
 
-Hillshade and `print-context.json.gz` share an immutable terrain revision
-and one SQLite publication pointer. The API checks schema, region and current
+Hillshade resolutions and print context have independent publication IDs.
+Print metadata references a separately cached numerical contour file, so
+geometry and label edits do not copy or regenerate tiles and contours.
+The small regional catalog has a content ETag; an unchanged catalog returns
+304. A changed catalog replaces only the affected selected basemap, keeping
+other tiles, map view and local edit state. Entry, return to a visible tab,
+edit entry and printing revalidate at their respective use points. A tile
+failure triggers a throttled catalog check. Expired products are replaced
+in place; an unchanged broken product falls back to Topo with an explanation.
+Network failures preserve already displayed terrain.
+
+The print API checks schema, region and current
 parcel geometry on the open file it streams with ETag/gzip. Missing or stale
 context yields a plain parcel map. Errors preserve the complete preceding
 revision and enter the terrain retry schedule.
@@ -565,11 +575,15 @@ revision, the API can serve a matching standalone snapshot. Its public
 Copernicus GLO-30 fallback has one arc-second grid spacing and heights above
 EGM2008. [Copernicus DEM handbook](https://dataspace.copernicus.eu/sites/default/files/media/files/2024-06/geo1988-copernicusdem-spe-002_producthandbook_i5.0.pdf)
 
-`bosco-print-context.js` loads the local dataset through the shared conditional
-cache, provides consistent styles, and supplies projected vector paths and
+`bosco-print-context.js` revalidates the catalog and source geometry before
+printing, then loads print metadata and contours through the shared cache.
+Geometry validators must agree with the catalog snapshot. An expired context
+or a concurrent geometry change retries this preparation once. A continuing
+mismatch leaves context unavailable rather than combining unrelated snapshots.
+The module provides consistent styles and supplies projected vector paths and
 index elevation labels to both renderers. `bosco-print-ui.js` freezes that
-dataset once loaded. When the map has loaded a terrain revision, its print
-request pins that same revision. Switching checkboxes regenerates the same-scale layout;
+dataset once loaded. Print requests use their own revision independently of
+the displayed hillshade. Switching checkboxes regenerates the same-scale layout;
 credits describe only selected sources. Background vectors do not influence
 the parcel extent or projection origin, but their source credits participate
 in footer height and paper sizing. Nearby context can fill spare map space.

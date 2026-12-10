@@ -133,20 +133,30 @@ appears in the basemap selector in Bosco and Cartografia, over Topo.
 
 The hourly check queues comprese whose terrain is missing or outdated,
 including those waiting for Copernicus credentials. INGV needs no credentials.
-Matching numerical sources and complete revisions are reused. Failed updates
+Matching numerical sources, prepared coverage and complete products are reused.
+Shrinking parcel bounds retains the prepared rectangle. Feature names and
+versions do not invalidate numerical hillshade or contours. Failed updates
 preserve the previous complete revision and enter the retry schedule.
 [Terrain storage and publication](terrain-models.md#accepted-terrain-storage)
 
 ## Printable-map context
 
-The same job publishes print context and hillshade as one terrain revision.
-Changes to accepted DTMs or published parcel/road geometry invalidate it.
-The worker reuses matching road and water vectors and generates contours
-from the finest accepted DTM resolution. File corruption or missing products
-also queues regeneration. Failed builds retain the previous complete revision.
+The same job updates print context and hillshade through separate publication
+references. Published parcel/road edits refresh print metadata while numerical
+tiles and contours are reused whenever their sources, processing and retained
+coverage remain valid. The worker reuses matching road and water vectors;
+contours use the finest accepted DTM resolution. Missing products are repaired
+independently. Failed builds retain complete preceding products. Superseded
+terrain output has a ten-minute grace period, with lightweight cleanup every
+five minutes; satellite imagery retains its separate 24-hour grace period.
 [Print context and revision pinning](ui-maps.md#local-vector-context)
 
 ## Publishing satellite imagery
+
+When parcel geometry, the prepared grid, complete saved products and seasonal
+search outcomes are unchanged, a refresh reuses the satellite revision before
+rasterizing parcel masks or processing acquisition images. Changes to parcel
+geometry update masks and statistics separately from hillshade processing.
 
 Each compresa has a directory named for its immutable UUID (`map_key`).
 Under that directory, each published revision contains its own complete

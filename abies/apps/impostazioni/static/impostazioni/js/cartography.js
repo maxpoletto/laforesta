@@ -474,6 +474,7 @@ export class CartographyEditor {
     this.busy = true;
     this.updateButtons();
     try {
+      this.map?.parcels.wrapper.loadTerrain(this.regionId);
       const snapshot = await lease.acquire();
       if (!this.current(generation)) { await lease.close(); return false; }
       this.bindLease(lease);

@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const {chromium} = require(process.env.ABIES_PLAYWRIGHT_MODULE);
+const {observeMaps} = require('./map-browser.cjs');
 
 (async () => {
   const browser = await chromium.launch();
@@ -9,6 +10,7 @@ const {chromium} = require(process.env.ABIES_PLAYWRIGHT_MODULE);
     await context.addCookies([{name: 'sessionid', value: process.env.TEST_SESSION, url}]);
     await context.route(/^https?:\/\//, route => new URL(route.request().url()).origin === url
       ? route.continue() : route.abort());
+    await observeMaps(context);
     const page = await context.newPage(), errors = [], tileResponses = [], layerCatalogs = [];
     page.on('response', async response => {
       if (response.url().includes('/hillshade/')) tileResponses.push([new URL(response.url()).pathname, response.status()]);
@@ -148,8 +150,60 @@ const {chromium} = require(process.env.ABIES_PLAYWRIGHT_MODULE);
     await characteristic.selectOption('0');
     assert.equal(new URL(page.url()).searchParams.get('mt'), 'h1m');
     assert.equal(await page.locator('#modal-container.open').count(), 0);
+    await page.locator('[data-action=print-map]').click();
+    const printModal = page.locator('.bosco-map-print');
+    try { await printModal.locator('[data-action=download-map]:not([disabled])').waitFor({timeout: 10000}); }
+    catch (error) {
+      console.error(JSON.stringify({modal: await page.locator('#modal-container').innerText(), errors, layerCatalogs}));
+      throw error;
+    }
+    assert.equal(await printModal.locator('[data-field=print-context-status]').textContent(), '');
+    assert.ok(await printModal.locator('[data-target=print-preview] svg').count(), 'Print preview uses its independently loaded snapshot');
+    await page.keyboard.press('Escape');
     await page.goto(`${url}/impostazioni?scheda=cartografia&c=${region}&mt=h1m`);
     await page.locator('.mc-basemap-item.mc-active[title*="1 m"]').waitFor();
+    await page.locator('[data-action=new-drawing]').click();
+    if (Number(process.env.TEST_WIDTH) < 800)
+      await page.locator('#cartography-map [title="Mostra/nascondi pannello"]').click();
+    await page.locator('[data-action=line]').click();
+    await page.evaluate(() => {
+      const controller = window.testController;
+      controller.placeSketchPoint([16, 37.99995]);
+      controller.placeSketchPoint([16.00004, 37.99996]);
+      window.retainedDraft = controller.draft;
+      const map = window.testEditor.map;
+      window.retainedView = [map.getCenter().lat, map.getCenter().lng, map.getZoom()];
+    });
+    const terrainCatalog = `**/api/bosco/terrain/${region}/layers/`;
+    await page.route(terrainCatalog, async route => {
+      const headers = {...route.request().headers()};
+      delete headers['if-none-match'];
+      delete headers['if-modified-since'];
+      const response = await route.fetch({headers});
+      const data = await response.json();
+      data.layers = data.layers.map(layer => ({...layer, id: layer.id + '-rotated', url: layer.url + '?test-revision=2'}));
+      await route.fulfill({response, json: data});
+    });
+    await page.evaluate(() => {
+      const map = window.testEditor.map;
+      const relief = Object.values(map._layers).find(layer => layer instanceof L.TileLayer && layer._url.includes('/hillshade/1m/'));
+      relief.fire('tileerror');
+    });
+    await page.waitForFunction(() => Object.values(window.testEditor.map._layers)
+      .some(layer => layer instanceof L.TileLayer && layer._url.includes('?test-revision=2')));
+    const recovered = await page.evaluate(() => {
+      const controller = window.testController, map = window.testEditor.map;
+      return {same: controller.draft === window.retainedDraft, vertices: controller.draft.vertices,
+        view: [map.getCenter().lat, map.getCenter().lng, map.getZoom()], previous: window.retainedView};
+    });
+    assert.equal(recovered.same, true, 'Recovery preserves the same in-progress drawing');
+    assert.deepEqual(recovered.vertices, [[16, 37.99995], [16.00004, 37.99996]]);
+    assert.deepEqual(recovered.view, recovered.previous, 'Recovery preserves the viewport');
+    await page.unroute(terrainCatalog);
+    await page.locator('#cartography-map [data-action=cancel]').click();
+    await page.locator('#modal-container [data-action=confirm]').click();
+    if (Number(process.env.TEST_WIDTH) < 800)
+      await page.locator('#cartography-map [title="Mostra/nascondi pannello"]').click();
     await page.locator('[data-action=terrain-data]').click();
     await modal.getByRole('button', {name: 'Importa DTM LiDAR', exact: true}).click();
     await checkEmptyPicker();
@@ -171,7 +225,10 @@ const {chromium} = require(process.env.ABIES_PLAYWRIGHT_MODULE);
     assert.deepEqual(errors, []);
     assert.equal(restoredUploads, 0, 'New imports do not automatically restore server-side attempts');
     assert.ok(interrupted, 'Import polling recovers from a transient server failure');
-    assert.ok(catalogs <= 8, `Catalog requests must stay bounded: ${catalogs}`);
+    assert.ok(catalogs <= 14, `Catalog checks are per lifecycle operation, not per tile: ${catalogs}`);
+    const completedCatalogs = catalogs;
+    await page.waitForTimeout(500);
+    assert.equal(catalogs, completedCatalogs, 'Idle terrain maps do not poll or repeatedly reconstruct their tiles');
     console.log(`Terrain upload and tiled map selection passed at ${process.env.TEST_WIDTH}px`);
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

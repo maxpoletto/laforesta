@@ -93,7 +93,7 @@ const MapCommon = (function() {
         let terrainLayers = [];
         let terrainGeneration = 0;
         let terrainRegion = null;
-        let terrainRevision = null;
+        let activeRelief = null;
         const config = {
             basemap: options.basemap || 'satellite',
             coordsElement: options.coordsElement || 'coords',
@@ -131,8 +131,10 @@ const MapCommon = (function() {
                     attribution: attributionText(layer.attribution), maxNativeZoom: layer.nativeZoom, maxZoom: 20,
                     bounds: [[south, west], [north, east]],
                 });
+                activeRelief = relief;
                 relief.on?.('tileerror', () => {
-                    if (terrainRegion) loadTerrain(terrainRegion, activeBasemapName);
+                    if (terrainRegion && activeRelief === relief && activeBasemapName === name)
+                        loadTerrain(terrainRegion, activeBasemapName, {retry: true});
                 });
                 return L.layerGroup([background, relief]);
             }
@@ -247,6 +249,7 @@ const MapCommon = (function() {
             const wasPending = pendingHillshade;
             pendingHillshade = false;
             const before = terrainLayers;
+            if (!wasPending && desired === activeBasemapName && JSON.stringify(before) === JSON.stringify(layers)) return;
             terrainLayers = layers;
             basemaps = {...BASEMAPS};
             for (const layer of layers) {
@@ -257,46 +260,89 @@ const MapCommon = (function() {
                 };
             }
             const name = basemaps[desired] ? desired : 'topo';
+            const selected = collection => collection.find(layer => 'hillshade-' + layer.key === name);
+            const identity = layer => JSON.stringify(layer && [layer.id, layer.url, layer.bounds, layer.nativeZoom]);
             if (wasPending || name !== activeBasemapName || (name.startsWith('hillshade-')
-                    && JSON.stringify(before) !== JSON.stringify(layers))) {
+                    && identity(selected(before)) !== identity(selected(layers)))) {
                 activeBasemapName = name;
                 leafletMap.removeLayer(currentBasemap);
                 currentBasemap = createBasemapLayer(name);
                 currentBasemap.addTo(leafletMap);
                 applyBasemapAppearance(name);
+            } else if (name.startsWith('hillshade-') && activeRelief) {
+                const credit = attributionText(selected(layers)?.attribution);
+                if (activeRelief.options.attribution !== credit) {
+                    leafletMap.attributionControl?.removeAttribution(activeRelief.options.attribution);
+                    leafletMap.attributionControl?.addAttribution(credit);
+                    activeRelief.options.attribution = credit;
+                }
             }
             leafletMap.removeControl(basemapControlInstance);
             setupBasemapControl();
         }
 
-        let terrainPending = false, terrainRetryAfter = 0;
-        async function loadTerrain(regionId, desired = activeBasemapName) {
-            if (terrainPending) return;
-            const isRetry = terrainRegion === regionId;
-            if (isRetry && Date.now() < terrainRetryAfter) return;
+        let terrainPending = null, unloaded = false;
+        const terrainRetries = new Map();
+        async function loadTerrain(regionId, desired = activeBasemapName, {retry = false} = {}) {
+            if (unloaded) return;
+            const oldSelected = terrainLayers.find(layer => 'hillshade-' + layer.key === activeBasemapName);
+            if (terrainPending?.regionId === regionId) {
+                const pending = terrainPending.promise;
+                if (!retry) return pending;
+                return pending.then(() => {
+                    const current = terrainLayers.find(layer => 'hillshade-' + layer.key === activeBasemapName);
+                    if (activeBasemapName === desired && current?.url === oldSelected?.url)
+                        return loadTerrain(regionId, desired, {retry: true});
+                });
+            }
+            if (retry && Date.now() < (terrainRetries.get(oldSelected?.url) || 0)) return;
+            if (retry) terrainRetries.set(oldSelected?.url, Date.now() + 30000);
             terrainRegion = regionId;
             const generation = ++terrainGeneration;
             const initialBasemap = activeBasemapName;
-            terrainPending = true;
-            try {
-                const response = await fetch(`/api/bosco/terrain/${regionId}/layers/`);
-                if (!response.ok) throw new Error(response.status);
-                const data = await response.json();
-                if (generation === terrainGeneration) {
-                    terrainRevision = data.revision;
+            const promise = (async () => {
+              try {
+                // Ipso uses this shim offline without authenticated terrain.
+                // Load Abies's shared cache only when a catalog is requested.
+                const {loadTerrainCatalog} = await import('./terrain-catalog.js');
+                const data = await loadTerrainCatalog(regionId);
+                if (!unloaded && generation === terrainGeneration) {
                     setTerrainLayers(data.layers, initialBasemap === activeBasemapName ? desired : activeBasemapName);
+                    const updated = data.layers.find(layer => layer.key === oldSelected?.key);
+                    if (retry && activeBasemapName === initialBasemap && updated?.url === oldSelected?.url) {
+                        // A missing tile with an unchanged catalog is damaged
+                        // output, not a reason for an endless request loop.
+                        setBasemap('topo');
+                        leafletMap.fire('terrainunavailable', {message: S.TERRAIN_LAYER_UNAVAILABLE});
+                        const notice = L.DomUtil.create('p', '');
+                        notice.textContent = S.TERRAIN_LAYER_UNAVAILABLE;
+                        L.popup().setLatLng(leafletMap.getCenter()).setContent(notice).openOn(leafletMap);
+                    }
                 }
-            } catch {
+                return data;
+              } catch {
                 // Tile sources are optional; the ordinary basemaps remain usable.
-                if (generation === terrainGeneration && pendingHillshade) {
+                if (!unloaded && generation === terrainGeneration && pendingHillshade) {
                     setTerrainLayers([], initialBasemap === activeBasemapName ? desired : activeBasemapName);
                 }
-            } finally {
-                terrainPending = false;
-                terrainRetryAfter = Date.now() + 30000;
-            }
+              } finally {
+                if (generation === terrainGeneration) terrainPending = null;
+              }
+            })();
+            terrainPending = {regionId, promise};
+            return promise;
         }
-        leafletMap.on('unload', () => { ++terrainGeneration; });
+        const resume = () => {
+            if (terrainRegion && document.visibilityState !== 'hidden') loadTerrain(terrainRegion);
+        };
+        document.addEventListener?.('visibilitychange', resume);
+        globalThis.addEventListener?.('pageshow', resume);
+        leafletMap.on('unload', () => {
+            unloaded = true;
+            ++terrainGeneration;
+            document.removeEventListener?.('visibilitychange', resume);
+            globalThis.removeEventListener?.('pageshow', resume);
+        });
 
         return {
             getLeafletMap() { return leafletMap; },
@@ -306,7 +352,6 @@ const MapCommon = (function() {
             syncBasemap,
             setTerrainLayers,
             loadTerrain,
-            getTerrainRevision() { return terrainRevision; },
         };
     }
 
