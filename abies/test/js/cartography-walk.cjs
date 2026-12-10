@@ -181,8 +181,9 @@ async function walk(browser) {
     buttons.map(button => [button.offsetWidth, button.offsetHeight].join('×')));
   assert.equal(new Set(sidebarSizes).size, 1);
   const drawingList = loc('#cartography-drawings');
-  assert.ok(await drawingList.evaluate(list => list.previousElementSibling.previousElementSibling
-    .querySelector('[data-action=new-drawing]') && list.nextElementSibling.querySelector('[data-action=edit]')));
+  assert.ok(await drawingList.evaluate(list =>
+    (list.parentElement.querySelector('[data-action=new-drawing]').compareDocumentPosition(list)
+      & Node.DOCUMENT_POSITION_FOLLOWING) && list.nextElementSibling.querySelector('[data-action=edit]')));
   assert.equal(await action('new-drawing').evaluate(button => getComputedStyle(button.parentElement).marginBottom), '6px');
 
   await page.goto(url + '/ipso/#secret=cartography-browser-test');
@@ -315,9 +316,10 @@ async function walk(browser) {
   assert.ok(await action('remove-vertex').isEnabled());
   await action('break-link').click();
   assert.equal(await editParts.count(), 2);
-  assert.equal(await vertices.count(), 2);
+  assert.equal(await vertices.count(), 1);
+  assert.equal(await page.evaluate(() => new Set(window.testEditor.preview.getLayers().filter(layer => layer.options.className === 'cartography-draft-part').map(layer => layer.options.color)).size), 1, 'Both split parts remain the editing color');
   await page.getByRole('button', {name: 'Seleziona linea 2', exact: true}).last().click();
-  assert.equal(await vertices.count(), joinedVertexCount - 1);
+  assert.equal(await vertices.count(), joinedVertexCount - 2);
   if (width < 800) await sidebarToggle.click();
   assert.ok(await action('promote').isDisabled());
   assert.match(await action('promote').getAttribute('title'), /Unisci i tratti/);

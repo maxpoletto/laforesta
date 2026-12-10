@@ -143,8 +143,8 @@ export function removeVertex(part, ringIndex, index) {
 }
 
 function splitLine(part, i) {
-  return [[0, i + 1], [i, part.coordinates.length]].map(([start, end]) => ({
-    type: 'LineString', coordinates: part.coordinates.slice(start, end),
+  return [[0, i], [i + 1, part.coordinates.length]].map(([start, end]) => ({
+    ...handPart('LineString', part.coordinates.slice(start, end)),
     ...(part.fixes && {fixes: part.fixes.slice(start, end)}),
   }));
 }

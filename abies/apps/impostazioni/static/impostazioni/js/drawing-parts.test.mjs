@@ -8,10 +8,21 @@ import { boundaryVertexRemoval, removeBoundaryVertex } from './parcel-boundaries
 const track = {type: 'LineString', coordinates: [[16, 38], [16.1, 38], [16, 38.2]],
   fixes: [[2, ''], [3, 'Bivio'], [2, '']]};
 const pieces = breakPart(track, 0, 1);
-assert.deepEqual(pieces.map(p => p.coordinates.length), [2, 2]);
-assert.deepEqual(pieces[1].fixes[0], [3, 'Bivio']);
-joinEndpoints(pieces, {part: 1, index: 0}, {part: 0, index: 1});
-assert.deepEqual(pieces, [track]);
+assert.deepEqual(pieces, [
+  {type: 'Point', coordinates: [16, 38], fixes: [[2, '']]},
+  {type: 'Point', coordinates: [16, 38.2], fixes: [[2, '']]},
+]);
+joinEndpoints(pieces, {part: 1, index: 0}, {part: 0, index: 0});
+assert.deepEqual(pieces, [{type: 'LineString', coordinates: [[16, 38], [16, 38.2]], fixes: [[2, ''], [2, '']]}]);
+const longer = {type: 'LineString', coordinates: [[0, 0], [1, 1], [2, 2], [3, 3], [4, 4]],
+  fixes: [[1, 'a'], [2, 'b'], [3, 'remove'], [4, 'd'], [5, 'e']]};
+assert.deepEqual(breakPart(longer, 0, 2), [
+  {type: 'LineString', coordinates: [[0, 0], [1, 1]], fixes: [[1, 'a'], [2, 'b']]},
+  {type: 'LineString', coordinates: [[3, 3], [4, 4]], fixes: [[4, 'd'], [5, 'e']]},
+]);
+assert.equal(breakPart(longer, 0, 1)[0].type, 'Point');
+assert.equal(breakPart(longer, 0, 3)[1].type, 'Point');
+assert.equal(longer.coordinates.length, 5, 'Splitting does not mutate the original geometry');
 assert.equal(breakPart(track, 0, 0), null);
 assert.equal(breakPart(track, 0, 2), null);
 

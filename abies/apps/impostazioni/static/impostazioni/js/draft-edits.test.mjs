@@ -4,7 +4,7 @@ import { referenceVertices, traceBetween, traceInsertion, vertexKey } from './bo
 
 const outline = {type: 'Polygon', coordinates: [[[16, 38], [17, 38], [17, 39], [16, 38]]]};
 const draft = {parts: [outline], active: 0, edits: [], neighbors: [], added: [],
-  features: [{parts: [outline]}]};
+  vertex: {ring: 0, index: 1}, features: [{parts: [outline]}]};
 changeGeometry(draft, d => {
   d.parts[0].coordinates[0].splice(1, 0, [16.5, 38]);
   d.neighbors.push('Neighbor');
@@ -37,6 +37,7 @@ undoEdit(draft);
 assert.equal(draft.parts[0].coordinates[0].length, 4);
 assert.deepEqual(draft.neighbors, []);
 assert.equal(draft.dirty, undefined);
+assert.deepEqual(draft.vertex, {ring: 0, index: 1}, 'Undo restores the vertex selection');
 
 const sketch = {tool: 'LineString', vertices: []};
 for (let i = 0; i < 12; i++) addSketchPoint(sketch, [16 + i / 10, 38]);

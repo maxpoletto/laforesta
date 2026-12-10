@@ -30,10 +30,10 @@ export function addSketchRun(draft, points) {
 }
 
 export function changeGeometry(draft, change) {
-  const {parts, active, dirty, features, edits, added, neighbors, tool, vertices, traceReady, reduction} = draft;
+  const {parts, active, vertex, dirty, features, edits, added, neighbors, tool, vertices, traceReady, reduction} = draft;
   // Clone these together so a parcel's parts still refer to the same
   // objects as its boundary workspace and its pending additions.
-  const snapshot = structuredClone({parts, active, dirty, features, edits, added, neighbors, tool, vertices, traceReady, reduction});
+  const snapshot = structuredClone({parts, active, vertex, dirty, features, edits, added, neighbors, tool, vertices, traceReady, reduction});
   if (change(draft) === false) return false;
   delete draft.reduction;
   remember(draft, current => Object.assign(current, snapshot));

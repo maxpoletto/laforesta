@@ -77,6 +77,14 @@ const {chromium} = require(process.env.ABIES_PLAYWRIGHT_MODULE);
     const paths = () => page.evaluate(() => window.testEditor.preview.toGeoJSON());
     const beforePaths = await paths();
     const vertices = page.locator('.cartography-vertex');
+    await clickMap(16.005, 38.005);
+    assert.equal(await vertices.count(), 0, 'Background clears handles without discarding edited parts');
+    assert.deepEqual(await paths(), beforePaths);
+    await clickMap(16.007, 38.002);
+    assert.equal(await vertices.count(), 2, 'A component click shows only that component\'s vertices');
+    assert.equal(await page.evaluate(() => new Set(window.testEditor.preview.getLayers()
+      .filter(layer => layer.options.className === 'cartography-draft-part')
+      .map(layer => layer.options.color)).size), 1, 'Inactive components keep the editing color');
     await ruler.click();
     await clickMap(16.007, 38.007);
     await clickMap(16.002, 38.007);

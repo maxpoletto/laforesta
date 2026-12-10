@@ -204,9 +204,8 @@ export class CartographyMap {
     }
 
     draft.parts?.forEach((part, i) => {
-      const style = i === draft.active ? this.styles.selected : this.styles.drawing;
       const layer = this.partLayer(part, {
-        ...style, renderer: this.editRenderer, className: 'cartography-draft-part',
+        ...this.styles.selected, renderer: this.editRenderer, className: 'cartography-draft-part',
       }).addTo(this.preview);
       if (i === draft.active) this.activeLayer = layer;
       layer.on('click', this.featureClick(e => {
@@ -226,12 +225,12 @@ export class CartographyMap {
   drawSketch(draft, callbacks) {
     const {tool, vertices} = draft;
     if (draft.completedSketch) {
-      this.partLayer(draft.completedSketch, this.styles.selected).addTo(this.preview)
+      this.partLayer(draft.completedSketch, {...this.styles.selected, renderer: this.editRenderer}).addTo(this.preview)
         .on('click', this.featureClick(() => {}));
       return;
     }
     const path = handPart('LineString', vertices);
-    if (path) this.partLayer(path, this.styles.selected).addTo(this.preview)
+    if (path) this.partLayer(path, {...this.styles.selected, renderer: this.editRenderer}).addTo(this.preview)
       .on('click', this.featureClick(e => callbacks.place(e.latlng)));
     if (tool === 'Polygon') {
       this.watchHandles(() => {

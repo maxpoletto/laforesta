@@ -465,8 +465,9 @@ export class CartographyEditor {
   }
 
   place(ll) {
-    if (!this.draft?.tool) return false;
-    this.placeSketchPoint([ll.wrap().lng, ll.lat]);
+    if (!this.draft) return false;
+    if (this.draft.tool) this.placeSketchPoint([ll.wrap().lng, ll.lat]);
+    else if (!this.busy && !this.draft.join && !this.draft.following) this.selectPart(-1);
     return true;
   }
 
@@ -924,7 +925,7 @@ export class CartographyEditor {
         break;
       case 'undo': {
         const d = this.draft;
-        if (undoEdit(d)) this.selectPart(d.active);
+        if (undoEdit(d)) this.selectPart(d.active, d.vertex);
         break;
       }
       case 'cancel': {

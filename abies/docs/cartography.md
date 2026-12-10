@@ -318,10 +318,16 @@ or joined to another line at an endpoint.
   is one undoable action. A selected vertex that the shape needs leaves the
   trash button disabled.
 - **Interrompi al vertice** (broken link) splits a line at an interior vertex,
-  which becomes an endpoint of both pieces. Hollow endpoints let the operator
-  select the other line and show its editing handles. On a polygon, it removes the
+  removing that vertex and retaining both disconnected pieces. A single
+  remaining vertex becomes a Point, so a three-vertex line becomes two points.
+  Both parts stay yellow; clicking either shows its editing handles. On a polygon, it removes the
   selected vertex and leaves its neighbors as the two ends of an open line.
   Other rings remain visible as separate lines.
+
+Every part of an edited feature remains yellow, independently of which part
+has handles. A background click clears the component and vertex selection;
+clicking a component shows its vertices, and clicking a vertex selects it.
+Background clicks still place vertices while a sketch tool is active.
 - **Unisci estremi** (link) displays standalone points and line endpoints.
   Two points form a line, and a point can extend a line at either end.
   Selecting two endpoints joins their lines or closes one line into a polygon
