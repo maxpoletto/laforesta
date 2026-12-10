@@ -31,8 +31,11 @@ stay intact. Turning off the ruler restores the usual map interactions.
 
 The sidebar starts with **Compresa**, then shows **Particelle**, **Strade**,
 and **Disegni**. Only **Disegni** can be collapsed. Each list grows with its
-contents and scrolls after six rows. The eye icons control map visibility
-for individual rows or the entire list. The trash icon on a row deletes the
+contents and scrolls after six rows. Individual eyes choose a visible subset;
+the header eye hides or restores that group without changing those choices.
+**Tutti / Nessuno** changes all individual choices, including filtered-out rows.
+Reference visibility remains usable during editing; the edited preview stays
+visible independently. The trash icon on a row deletes the
 selected item after confirmation. **Disegni** also offers bulk deletion.
 
 Each list has a case-insensitive **Filtra** field that searches its names

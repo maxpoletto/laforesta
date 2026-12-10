@@ -72,7 +72,14 @@ stretch behavior, height, and font size, an Abies constant.]
 
 Every row of the parcel list contains a parcel name and an "eye" icon for
 hiding/unhiding that parcel from the map. Above the list, aligned with the eye
-icon, is another eye icon that hides/unhides all parcels.
+icon, is another eye icon that temporarily hides/restores the parcel group
+without changing its individual visibility choices.
+
+Each list has a name filter and **Tutti / Nessuno** controls. The filter only
+changes list rows. Tutti/Nessuno changes individual visibility choices for the
+whole group, including filtered-out items. The group eye preserves those
+choices while hiding/restoring its layers. These controls also work for reference
+layers during an edit, whose preview remains visible.
 
 The parcel list interacts with the map: clicking a parcel on the list selects
 the parcel on the map, and vice-versa.

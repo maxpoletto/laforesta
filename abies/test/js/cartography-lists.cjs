@@ -47,6 +47,25 @@ const {observeMaps} = require('./map-browser.cjs');
       const a = row.getBoundingClientRect(), b = row.parentElement.getBoundingClientRect();
       return a.top >= b.top && a.bottom <= b.bottom;
     }), true, 'Map selection reveals its row within the six-row scroll window');
+    const group = page.locator('.cartography-list-header[data-kind=drawing] [data-action=toggle-all]');
+    const visibleCount = () => page.evaluate(() => window.testEditor.objects.getLayers().length);
+    await filter.fill('Traccia 49');
+    await page.locator('[data-kind=drawing] [data-action=choose-none]').click();
+    assert.equal(await visibleCount(), 0, 'Nessuno covers the whole group despite the name filter');
+    await filter.clear();
+    for (const index of [1, 3, 17, 49]) await rows.nth(index).locator('[data-action=toggle-item]').click();
+    assert.equal(await visibleCount(), 4);
+    await group.click();
+    assert.equal(await visibleCount(), 0);
+    assert.equal(await page.locator('#cartography-drawings [data-action=toggle-item][aria-pressed=true]').count(), 4);
+    assert.equal(await rows.last().locator('[data-action=toggle-item]').isDisabled(), true);
+    await group.click();
+    assert.equal(await visibleCount(), 4, 'The group eye restores the four chosen drawings');
+    await page.locator('[data-action=edit]').click();
+    await group.click();
+    assert.equal(await visibleCount(), 0);
+    assert.equal(await page.evaluate(() => window.testEditor.preview.getLayers().length), 1,
+      'Hiding reference layers leaves the active editing preview visible');
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 })().catch(error => {console.error(error); process.exitCode = 1;});

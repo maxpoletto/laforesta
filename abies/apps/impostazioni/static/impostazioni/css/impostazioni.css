@@ -353,4 +353,5 @@ details.cartography-section > .cartography-list-header {
 
 .cartography-list-filter { display: flex; gap: 6px; margin-block: 6px; }
 .cartography-list-filter input { min-width: 0; width: 100%; }
+.cartography-list-filter .btn { flex: 0 0 auto; padding: 4px 6px; }
 .map-workspace-list-row[hidden] { display: none; }

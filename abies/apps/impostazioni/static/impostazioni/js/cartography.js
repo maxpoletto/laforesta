@@ -58,6 +58,7 @@ export class CartographyEditor {
       parcel: panel.querySelector('#cartography-parcels'),
       road: panel.querySelector('#cartography-roads'),
     };
+    this.listStates = Object.fromEntries(Object.keys(this.lists).map(kind => [kind, new MapListState()]));
     this.mapControls = panel.querySelector('[data-role=map-controls]');
     this.mapTools = this.mapControls.querySelector('[data-role=map-tools]');
     this.status = panel.querySelector('[role=status]');
@@ -225,22 +226,33 @@ export class CartographyEditor {
 
   updateLists(locked) {
     for (const [kind, list] of Object.entries(this.lists)) {
-      let anyVisible = false;
+      const state = this.listStates[kind];
       for (const item of list.children) {
         const id = item.dataset.id;
-        const visible = this.map.isVisible(kind, id);
-        anyVisible ||= visible;
         for (const button of item.querySelectorAll('button')) {
           button.disabled = locked || button.hasAttribute('data-unavailable');
         }
-        item.querySelector('[data-action=toggle-item]').setAttribute('aria-pressed', visible);
+        const eye = item.querySelector('[data-action=toggle-item]');
+        eye.disabled = !!this.busy || !state.groupVisible;
+        eye.setAttribute('aria-pressed', state.chosen(id));
         item.querySelector('[data-action=select-item]').setAttribute('aria-pressed',
           this.kind === kind && String(this.selected?.id) === id);
       }
       const toggle = this.panel.querySelector(`.cartography-list-header[data-kind=${kind}] [data-action=toggle-all]`);
-      toggle.disabled = locked || !list.children.length;
-      toggle.setAttribute('aria-pressed', anyVisible);
+      toggle.disabled = !!this.busy || !list.children.length;
+      toggle.setAttribute('aria-pressed', state.groupVisible);
+      for (const button of this.panel.querySelectorAll(`.cartography-list-filter[data-kind=${kind}] button`)) {
+        button.disabled = !!this.busy || !list.children.length;
+      }
     }
+  }
+
+  applyVisibility() {
+    for (const [kind, state] of Object.entries(this.listStates)) {
+      for (const row of state.rows) this.map.setVisible(kind, row.id, state.visible(row.id));
+    }
+    if (this.draft) this.refreshEdit();
+    else this.map.select(this.kind, this.selected);
   }
 
   current(generation) {
@@ -266,6 +278,7 @@ export class CartographyEditor {
     this.renderList('drawing', data.drawings.sort(byName));
     this.renderList('road', data.roads.sort(byName));
     this.map.render(data);
+    this.applyVisibility();
     const draft = drafts.get(this.regionId);
     this.draft = null;
     if (draft) {
@@ -835,12 +848,15 @@ export class CartographyEditor {
         this.select(target.kind, target.id.startsWith('unlinked:') ? target.id : Number(target.id), true);
         break;
       case 'toggle-item':
+      case 'choose-all':
+      case 'choose-none':
       case 'toggle-all': {
         const {kind, id} = target;
-        const show = button.getAttribute('aria-pressed') === 'false';
-        const items = id == null ? [...this.lists[kind].children].map(item => item.dataset.id) : [id];
-        for (const item of items) this.map.setVisible(kind, item, show);
-        this.map.select(this.kind, this.selected);
+        const state = this.listStates[kind];
+        if (action === 'toggle-item') state.setChosen(id, !state.chosen(id));
+        else if (action === 'toggle-all') state.groupVisible = !state.groupVisible;
+        else state.setAll(action === 'choose-all');
+        this.applyVisibility();
         this.updateButtons();
         break;
       }

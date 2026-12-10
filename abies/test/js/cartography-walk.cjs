@@ -262,6 +262,10 @@ async function walk(browser) {
   assert.match(await eyeImage(), /hide\.webp/);
   assert.equal(await visibleDrawing.getAttribute('aria-pressed'), 'false');
   await sidebar.locator('[data-kind=drawing] [data-action=toggle-all]').click();
+  assert.equal(await visibleDrawing.getAttribute('aria-pressed'), 'false');
+  assert.ok(await visibleDrawing.isDisabled());
+  await sidebar.locator('[data-kind=drawing] [data-action=toggle-all]').click();
+  await visibleDrawing.click();
   assert.equal(await visibleDrawing.getAttribute('aria-pressed'), 'true');
   await drawings.first().locator('[data-action=select-item]').click();
   await loc('#cartography-roads-label').click();
