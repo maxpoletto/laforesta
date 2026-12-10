@@ -73,6 +73,25 @@ global.L = {
 };
 
 const { default: MapCommon } = await import('./map-common.js');
+const {mapPane, vectorOptions} = await import('./map-common.js');
+const panes = new Map(), renderers = [];
+const canvasMap = {getPane: name => panes.get(name), createPane(name) {
+  const pane = {style: {}};
+  panes.set(name, pane);
+  return pane;
+}};
+L.canvas = options => { const renderer = {options}; renderers.push(renderer); return renderer; };
+const roads = vectorOptions(canvasMap, 'roads');
+check(roads.renderer === vectorOptions(canvasMap, 'roads').renderer,
+      'one Canvas renderer is reused for all road features on a map');
+check(roads.renderer.options.tolerance > 0, 'road hit tolerance widens picking without changing the stroke');
+const editing = vectorOptions(canvasMap, 'editing');
+check(editing.renderer.options.tolerance === 0, 'road hit tolerance does not spread to editing paths');
+const measurePane = mapPane(canvasMap, 'measure');
+check(Number(panes.get(measurePane).style.zIndex) > 650,
+      'measurements appear above geographic paths, vertex markers and tooltips');
+check(panes.get(measurePane).style.pointerEvents === 'none', 'measurement pane never owns pointer events');
+check(renderers.length === 2, 'only the two requested Canvas renderers are created');
 const S = await import('./strings.js');
 check(S.BASEMAP_RESOLUTION('1m') === 'LiDAR 1x1', 'one-metre badge names LiDAR');
 check(S.BASEMAP_RESOLUTION('10m') === 'LiDAR 10x10', 'ten-metre badge names LiDAR');

@@ -12,6 +12,28 @@ import * as S from './strings.js';
 import { fmtCoord } from './format.js';
 
 const $ = id => document.getElementById(id);
+const PANES = {roads: 420, drawings: 430, editing: 450, measure: 690};
+const renderers = new WeakMap();
+
+/** Shared geographic ordering; Leaflet's marker/tooltip panes are 600/650. */
+export function mapPane(map, kind) {
+    const name = 'abies-' + kind;
+    const pane = map.getPane(name) || map.createPane(name);
+    pane.style.zIndex = String(PANES[kind]);
+    if (kind === 'measure') pane.style.pointerEvents = 'none';
+    return name;
+}
+
+/** Reuse Canvas per map and semantic pane; only roads need wider picking. */
+export function vectorOptions(map, kind) {
+    let entries = renderers.get(map);
+    if (!entries) renderers.set(map, entries = new Map());
+    if (!entries.has(kind)) {
+        const pane = mapPane(map, kind);
+        entries.set(kind, {pane, renderer: L.canvas({pane, tolerance: kind === 'roads' ? 6 : 0})});
+    }
+    return entries.get(kind);
+}
 const attributionText = value => String(value || '').replace(/[&<>"']/g,
     character => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[character]));
 
@@ -262,6 +284,7 @@ const MapCommon = (function() {
 
         return {
             getLeafletMap() { return leafletMap; },
+            vectorOptions(kind) { return vectorOptions(leafletMap, kind); },
             getBasemap() { return activeBasemapName; },
             setBasemap,
             syncBasemap,

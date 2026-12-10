@@ -36,6 +36,8 @@ function makeFakeMap() {
     getCenter() { return { lat: 1, lng: 2 }; },
     getZoom() { return 12; },
     getContainer() { return { style: {} }; },
+    getPane() { return null; },
+    createPane() { return {style: {}}; },
     invalidateSize() { this.invalidated = (this.invalidated || 0) + 1; },
     addControl(c) { this.controlsAdded++; c.onAdd?.(this); return this; },
     removeControl() { this.controlsRemoved++; return this; },

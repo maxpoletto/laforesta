@@ -48,6 +48,11 @@ const {chromium} = require(process.env.ABIES_PLAYWRIGHT_MODULE);
       await page.mouse.click(position.x, position.y);
     }
     await ruler.click();
+    assert.equal(await page.evaluate(() => {
+      const map = window.testEditor.map;
+      return +map.getPane('abies-measure').style.zIndex > +getComputedStyle(map.getPane('markerPane')).zIndex
+        && map.getPane('abies-measure').style.pointerEvents === 'none';
+    }), true, 'Measurement canvas and labels stay above markers without owning clicks');
     const points = [[16.007, 38.002], [16.002, 38.007], [16.007, 38.007],
       [16.009, 38.009], [16.002, 38.002], [16.002, 38.005], [16.005, 38.005]];
     for (const [i, point] of points.entries()) {
@@ -69,8 +74,8 @@ const {chromium} = require(process.env.ABIES_PLAYWRIGHT_MODULE);
     await togglePanel();
     const geometry = () => page.evaluate(() => JSON.stringify(window.testEditor.activeLayer.toGeoJSON().geometry));
     const before = await geometry();
-    const parts = page.locator('.cartography-draft-part');
-    const paths = await parts.evaluateAll(paths => paths.map(path => path.getAttribute('d')));
+    const paths = () => page.evaluate(() => window.testEditor.preview.toGeoJSON());
+    const beforePaths = await paths();
     const vertices = page.locator('.cartography-vertex');
     await ruler.click();
     await clickMap(16.007, 38.007);
@@ -80,7 +85,7 @@ const {chromium} = require(process.env.ABIES_PLAYWRIGHT_MODULE);
     await vertices.first().press('Enter');
     assert.equal(await labels.count(), 4);
     assert.equal(await geometry(), before, 'ruler must not change the active part or insert a vertex');
-    assert.deepEqual(await parts.evaluateAll(paths => paths.map(path => path.getAttribute('d'))), paths);
+    assert.deepEqual(await paths(), beforePaths);
     assert.equal(await page.locator('.cartography-active-vertex').count(), 0);
     await ruler.click();
     await action('polygon').click();

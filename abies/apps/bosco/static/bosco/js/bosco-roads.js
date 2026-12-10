@@ -1,4 +1,5 @@
 import { roadStyle } from '../../base/js/map-palette.js';
+import { vectorOptions } from '../../base/js/map-common.js';
 
 /** Published roads for one compresa, independently switchable by type. */
 export class BoscoRoads {
@@ -8,8 +9,7 @@ export class BoscoRoads {
     const controls = panel.querySelector('[data-target="road-types"]');
     controls.replaceChildren();
     panel.hidden = !features.length;
-    const renderer = L.svg();
-    const style = {...roadStyle(), renderer, className: 'bosco-road'};
+    const style = {...roadStyle(), ...vectorOptions(map, 'roads')};
     for (const feature of [...features].sort((a, b) =>
       a.properties.sort_order - b.properties.sort_order ||
       a.properties.road_type.localeCompare(b.properties.road_type))) {

@@ -14,7 +14,7 @@ globalThis.getComputedStyle = () => ({getPropertyValue: () => '#123456'});
 let layer, selected, captured = false;
 const clicks = [];
 globalThis.L = {
-  svg: () => ({}), featureGroup: () => ({addTo() {}, remove() {}}),
+  canvas: options => ({options}), featureGroup: () => ({addTo() {}, remove() {}}),
   geoJSON: (feature, options) => {
     layer = {options, on(type, fn) { this.click = fn; return this; },
       bindTooltip() { return this; }, addTo() { return this; }};
@@ -26,10 +26,12 @@ const panel = new Element(), controls = new Element();
 controls.dataset.target = 'road-types';
 panel.append(controls);
 const feature = {id: 7, properties: {name: '<test>', road_type: 'Pista', road_type_id: 3, sort_order: 30}};
-const roads = new BoscoRoads({fire: (type, event) => clicks.push([type, event])}, [feature], panel, () => {}, {
+const roads = new BoscoRoads({fire: (type, event) => clicks.push([type, event]),
+  getPane: () => null, createPane: () => ({style: {}})}, [feature], panel, () => {}, {
   onSelect: road => { selected = road; }, capturesClicks: () => captured,
 });
 assert.equal(layer.options.bubblingMouseEvents, false);
+assert.ok(layer.options.style.renderer.options.tolerance > 0, 'Roads share the wider Canvas hit target');
 layer.click({latlng: {lat: 38, lng: 16}});
 assert.equal(selected, feature);
 assert.equal(clicks.length, 0, 'Opening road details cannot also select a parcel');

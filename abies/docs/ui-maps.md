@@ -100,6 +100,14 @@ features and editing handles. While a tool owns clicks, these listeners pass
 the geographic click to the map instead of selecting or editing the feature.
 Layers with disabled event bubbling forward the click explicitly once.
 
+Geographic paths use Canvas. `vectorOptions(map, kind)` in `map-common.js`
+reuses one renderer per map and semantic pane: roads, drawings and editing
+previews appear above parcel fills. Roads have six additional CSS pixels of
+click tolerance without changing their visible stroke. Abies and Ipso use
+these same options. Draggable handles remain Leaflet markers. The shared
+ruler places its lines, points and labels together in the noninteractive
+measurement pane above geographic paths, handles and tooltips.
+
 ```
 map-common.js (shim) ─┐
 map-tools.js  (tools) ─┴─► parcel-map.js (ParcelMap) ─► GriglieMap   (subclass)

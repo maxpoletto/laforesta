@@ -666,6 +666,8 @@ function installLeafletMock() {
       getCenter() { return { lat: 38.5, lng: 16.5 }; },
       getZoom() { return 12; },
       getContainer() { return { style: {} }; },
+      getPane() { return null; },
+      createPane() { return {style: {}}; },
       invalidateSize() {},
       locate() { return this; },
       stopLocate() { return this; },

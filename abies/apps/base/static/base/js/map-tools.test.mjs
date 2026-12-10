@@ -40,6 +40,8 @@ globalThis.L = {
   marker(_point, options) { measuredLabels.push(options.icon.html); return annotation(_point, options); },
 };
 const map = {
+  getPane: () => null,
+  createPane: () => ({style: {}}),
   addControl(control) { control.onAdd(); },
   on(_event, handler) { mapClick = handler; },
   getContainer: () => ({ style: {} }),
@@ -55,6 +57,8 @@ eq(measuredLabels[0].includes('3,60 km'), true, 'ruler measures the east–west 
 eq(measuredLabels[1].includes('8,61 km'), true, 'ruler sums the legs instead of measuring the diagonal');
 eq(annotations.every(options => options.interactive === false), true,
    'measurement annotations do not intercept later map or vertex clicks');
+eq(annotations.every(options => options.pane === 'abies-measure'), true,
+   'ruler points, lines and labels use the same topmost pane');
 
 if (failures.length) {
   for (const f of failures) console.error(`FAIL ${f}`);

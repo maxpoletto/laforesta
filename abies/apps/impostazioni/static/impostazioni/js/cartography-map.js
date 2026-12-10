@@ -3,6 +3,7 @@ import { drawingStyle, mapColor, parcelStyle, roadStyle } from '../../base/js/ma
 import { geometryPolygons, parcelIdentity } from '../../base/js/geo.js';
 import { fmtDecimal } from '../../base/js/format.js';
 import * as S from '../../base/js/strings.js';
+import { vectorOptions } from '../../base/js/map-common.js';
 
 import { handPart, isEndpoint, rings } from './drawing-parts.js';
 import { boundaryTargetMode, referenceVertices, vertexKey } from './boundary-targets.js';
@@ -49,8 +50,9 @@ export class CartographyMap {
     this.handles = L.layerGroup().addTo(this.map);
     this.layers = new Map();
     this.preview = L.featureGroup().addTo(this.map);
-    // Editable parts have independent pointer targets above the base canvas.
-    this.editRenderer = L.svg();
+    this.editRenderer = vectorOptions(this.map, 'editing').renderer;
+    Object.assign(this.styles.road, vectorOptions(this.map, 'roads'));
+    Object.assign(this.styles.drawing, vectorOptions(this.map, 'drawings'));
     this.hiddenLayers = new Set();
     this.editedParcels = [];
   }

@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const {observeMaps, roadCount, clickPath} = require('./map-browser.cjs');
 const {chromium} = require(process.env.ABIES_PLAYWRIGHT_MODULE);
 
 (async () => {
@@ -11,33 +12,19 @@ const {chromium} = require(process.env.ABIES_PLAYWRIGHT_MODULE);
     const context = await browser.newContext({viewport: {width: Number(process.env.TEST_WIDTH), height: 900}});
     await context.addCookies([{name: 'sessionid', value: process.env.TEST_SESSION, url}]);
     await context.route(/^https?:\/\//, route => new URL(route.request().url()).origin === url ? route.continue() : route.abort());
+    await observeMaps(context);
     const page = await context.newPage(), errors = [];
     let detailRequests = 0;
     page.on('request', request => { if (request.url().endsWith(detailPath)) detailRequests++; });
     page.on('pageerror', error => { errors.push(error.stack); console.error(error.stack); });
     page.setDefaultTimeout(15000);
     await page.goto(`${url}/bosco?c=${process.env.TEST_REGION}&q=0`);
-    const road = page.locator('.bosco-road');
-    await road.waitFor().catch(async error => {
-      await page.screenshot({path: `/tmp/abies-bosco-road-${process.env.TEST_WIDTH}.png`});
-      console.error(await page.locator('#content').innerText());
-      throw error;
-    });
-    // Work with a full map on mobile, independently of the sidebar's default state.
+    await page.waitForFunction(() => window.testMaps?.some(map => Object.values(map._layers).some(layer => layer.feature?.properties.road_type_id)));
+    assert.equal(await roadCount(page), 1);
     if (Number(process.env.TEST_WIDTH) < 700) await page.locator('.mc-menu').click();
-    const clickRoad = async fraction => {
-      const point = await road.evaluate((node, fraction) => {
-        const p = node.getPointAtLength(node.getTotalLength() * fraction);
-        const screen = new DOMPoint(p.x, p.y).matrixTransform(node.getScreenCTM());
-        return {x: screen.x, y: screen.y};
-      }, fraction);
-      await page.mouse.move(point.x, point.y);
-      await page.locator('.leaflet-tooltip').filter({hasText: 'Strada del bosco'}).waitFor({state: 'visible'});
-      await page.mouse.down();
-      await page.mouse.up();
-    };
+    const clickRoad = (fraction, offset = 0) => clickPath(page, {fraction, offset});
     const initialResponse = page.waitForResponse(detailResponse);
-    await clickRoad(.8); // This end is in a parcel hole: a leaked click would open the region.
+    await clickRoad(.8, 5); // Wider hit target in a parcel hole; no leaked region click.
     const modal = page.locator('.bosco-road-detail');
     await modal.locator('[data-target="profile"]').waitFor({state: 'visible'});
     const firstResponse = await initialResponse;

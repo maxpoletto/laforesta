@@ -1,5 +1,6 @@
 // Run via test_cartography_browser.py, which provisions an isolated site.
 const assert = require('node:assert/strict');
+const {observeMaps, roadCount, clickPath} = require('./map-browser.cjs');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { chromium } = require(process.env.ABIES_PLAYWRIGHT_MODULE);
@@ -15,6 +16,7 @@ async function walk(browser) {
   await context.addCookies([{ name: 'sessionid', value: process.env.TEST_SESSION, url }]);
   await context.route(/^https?:\/\//, route => new URL(route.request().url()).origin === url
     ? route.continue() : route.abort());
+  await observeMaps(context);
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', e => {
@@ -267,15 +269,8 @@ async function walk(browser) {
   assert.ok(await action('edit').isDisabled());
   await drawings.first().locator('[data-action=select-item]').click();
   await action('edit').click();
-  const editParts = loc('.cartography-draft-part');
-  async function selectEditPart(index) {
-    const {x, y} = await editParts.nth(index).evaluate(path => {
-      const point = path.getPointAtLength(path.getTotalLength() / 2);
-      const screen = point.matrixTransform(path.getScreenCTM());
-      return {x: screen.x, y: screen.y};
-    });
-    await page.mouse.click(x, y);
-  }
+  const editParts = {count: () => page.evaluate(() => window.testEditor.preview.getLayers().filter(layer => layer.options.className === 'cartography-draft-part').length)};
+  const selectEditPart = part => clickPath(page, {part});
   assert.equal(await loc('#cartography-parts').count(), 0);
   assert.equal(await editParts.count(), 4);
   if (width < 800) await sidebarToggle.click();
@@ -408,15 +403,15 @@ async function walk(browser) {
   assert.ok(await boscoHelp.evaluate(button => button === document.activeElement));
   assert.equal(page.url(), boscoUrl);
   assert.ok(await filter.isChecked());
-  assert.equal(await loc('path.bosco-road').count(), 1);
+  assert.equal(await roadCount(page), 1);
   await filter.uncheck();
-  await loc('path.bosco-road').waitFor({state: 'detached'});
+  assert.equal(await roadCount(page), 0);
   await page.reload();
   await filter.waitFor();
   assert.equal(await filter.isChecked(), false);
-  assert.equal(await loc('path.bosco-road').count(), 0);
+  assert.equal(await roadCount(page), 0);
   await filter.check();
-  await loc('path.bosco-road').waitFor({state: 'attached'});
+  assert.equal(await roadCount(page), 1);
 
   await page.goto(editor);
   await action('open-import').click();

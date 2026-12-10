@@ -116,8 +116,8 @@ function createOrientationMap(opts) {
         style: featureStyle,
         onEachFeature: bindFeature,
       }).addTo(leaflet);
-      roadsLayer = createOverlay('ipsoRoads', 390, mapPalette.roadStyle());
-      drawingsLayer = createOverlay('ipsoDrawings', 395, mapPalette.drawingStyle());
+      roadsLayer = createOverlay('roads', mapPalette.roadStyle());
+      drawingsLayer = createOverlay('drawings', mapPalette.drawingStyle());
       recordsLayer = L.layerGroup().addTo(leaflet);
       sampleAreasLayer = L.layerGroup().addTo(leaflet);
       paiLayer = L.layerGroup().addTo(leaflet);
@@ -182,11 +182,11 @@ function createOrientationMap(opts) {
     if (!show && leaflet.hasLayer(parcelsLayer)) parcelsLayer.remove();
   }
 
-  function createOverlay(pane, zIndex, style) {
-    leaflet.createPane(pane).style.zIndex = String(zIndex);
+  function createOverlay(kind, style) {
+    const options = wrapper.vectorOptions(kind);
     return L.geoJSON(null, {
-      pane, style,
-      pointToLayer: (_feature, point) => L.circleMarker(point, {pane, radius: 5, ...style}),
+      ...options, style: {...style, ...options},
+      pointToLayer: (_feature, point) => L.circleMarker(point, {...options, radius: 5, ...style}),
       onEachFeature(feature, layer) {
         if (!feature.properties.name) return;
         const label = document.createElement('span');
