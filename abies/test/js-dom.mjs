@@ -83,10 +83,14 @@ export class Element {
   addEventListener(event, fn) { (this.listeners[event] ||= []).push(fn); }
   removeEventListener(event, fn) { this.listeners[event] = (this.listeners[event] || []).filter(item => item !== fn); }
   focus() { this.focused = true; }
-  async dispatch(type = 'click') {
+  async dispatch(type = 'click', properties = {}) {
     if (this.disabled) return;
-    if (type === 'click' && this.type === 'checkbox') this.checked = !this.checked;
-    const event = { target: this, stopped: false, preventDefault() {}, stopPropagation() { this.stopped = true; } };
+    if (type === 'click' && this.type === 'checkbox') {
+      this.checked = !this.checked;
+      this.indeterminate = false;
+    }
+    const event = { target: this, stopped: false, ...properties,
+      preventDefault() {}, stopPropagation() { this.stopped = true; } };
     const pending = [];
     for (let node = this; node && !event.stopped; node = node.parentNode) {
       for (const fn of node.listeners[type] || []) pending.push(fn(event));

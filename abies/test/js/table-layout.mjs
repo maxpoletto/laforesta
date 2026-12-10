@@ -97,6 +97,7 @@ async function run() {
     inlineToolbar: true,
     rowsPerPage: view === 'samples' ? 20 : undefined,
     actions: reader ? {} : { onAdd() {}, onEdit() {}, onDelete() {},
+      ...(view === 'marks' ? { onEditSelected: async () => false } : {}),
       onDeleteSelected: async () => false },
     toolbar: { search: view !== 'harvests',
       actions: reader ? [] : [{ label: S.IMPORT_CSV, className: 'btn btn-import' }] },
@@ -143,9 +144,9 @@ async function run() {
         `${label} and its sort indicator fit on one line`);
     }
   }
-  const toggle = host.querySelector('.table-delete-toggle');
+  const toggle = () => host.querySelector('.table-selection-cancel, .table-delete-toggle');
   if (reader) {
-    check(!toggle, 'Readers have no selection toggle');
+    check(!toggle(), 'Readers have no selection toggle');
     check(!host.querySelector('.table-delete-bar'), 'Readers have no destructive toolbar');
     return;
   }
@@ -154,7 +155,7 @@ async function run() {
   const firstRow = () => host.querySelector('.sortable-table-row');
   const lastRow = () => [...host.querySelectorAll('.sortable-table-row')].at(-1);
   const normal = { headingHeight: rect(heading).height, tableTop: rect(grid).top,
-    tableWidth: rect(grid).width, toggleHeight: rect(toggle).height,
+    tableWidth: rect(grid).width, toggleHeight: rect(toggle()).height,
     rowHeight: rect(firstRow())?.height, lastRowOffset: firstRow() ? rect(lastRow()).top - rect(firstRow()).top : null };
   if (view === 'marks' || view === 'plan') {
     const dataHeader = heading.querySelector('.sortable-table-header:not(.col-actions)');
@@ -163,24 +164,44 @@ async function run() {
       'Data header uses the workspace wrapping rule');
   }
   const rowTrash = firstRow()?.querySelector('.action-delete');
-  const headerShowsTrash = () => toggle.textContent === ''
-    && /trash\.webp/.test(getComputedStyle(toggle, '::before').maskImage);
+  const headerShowsTrash = () => toggle().textContent === ''
+    && /trash\.webp/.test(getComputedStyle(toggle(), '::before').maskImage);
   check(headerShowsTrash(), 'Header trash uses the shared image');
-  if (rowTrash) near(centerX(toggle), centerX(rowTrash), 'Header trash aligns with row trash');
-  toggle.click();
+  if (rowTrash) near(centerX(toggle()), centerX(rowTrash), 'Header trash aligns with row trash');
+  const cancelCenter = centerX(toggle());
+  toggle().click();
   await paint();
   near(rect(heading).height, normal.headingHeight, 'Header height stays fixed in selection mode');
-  near(rect(toggle).height, normal.toggleHeight, 'Cancel and trash controls have equal heights');
+  near(rect(toggle()).height, normal.toggleHeight, 'Cancel and trash controls have equal heights');
+  near(centerX(toggle()), cancelCenter, 'Cancel keeps the header trash slot');
   near(rect(grid).width, normal.tableWidth, 'Table width stays fixed in selection mode');
+  const all = host.querySelector('.table-select-all-checkbox');
+  check(Boolean(all), 'Selection header has a select-all checkbox');
+  check(!host.querySelector('.table-delete-count'), 'No redundant selection-count label');
+  check(all.disabled === empty, 'Select-all is disabled only when there are no rows');
   if (firstRow()) {
     near(rect(firstRow()).height, normal.rowHeight, 'Data row height stays fixed in selection mode');
     near(rect(lastRow()).top - rect(firstRow()).top, normal.lastRowOffset,
       'Row-height changes do not accumulate down the table');
-    near(centerX(toggle), centerX(firstRow().querySelector('.table-delete-choice')),
-      'Header cancel aligns with row checkbox');
+    near(centerX(all), centerX(firstRow().querySelector('.table-delete-checkbox')),
+      'Header select-all aligns with row checkbox');
     firstRow().click();
     await paint();
     near(rect(firstRow()).height, normal.rowHeight, 'Selecting a row keeps its height');
+    check(all.indeterminate && !all.checked, 'One selected row gives a mixed header state');
+    const inputs = [...host.querySelectorAll('.table-delete-checkbox')];
+    inputs[3].dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }));
+    check(inputs.slice(0, 4).every(input => input.checked) && !inputs[4].checked,
+      'Native checkbox Shift-click selects the inclusive range');
+    all.click();
+    check(all.checked && !all.indeterminate, 'A mixed header click selects all');
+    check(host.querySelector('.table-delete-selected').textContent === S.TABLE_LABELS.deleteSelected.replace('{count}', 32),
+      'Select-all includes rows on other pages');
+    all.click();
+    check(!all.checked && !all.indeterminate && host.querySelector('.table-delete-selected').disabled,
+      'A checked header click clears selection');
+    check(table.deleteSelectionActive, 'Clearing all retains selection mode');
+    inputs[0].click();
   }
   // At phone widths controls may wrap; wide layouts must not acquire another row.
   if (!geometryOnly && innerWidth >= 1400) {
@@ -201,7 +222,7 @@ async function run() {
     check(Boolean(bar.closest('.sortable-table-controls')),
       'Selection controls use the existing pagination/action row');
   }
-  toggle.click();
+  toggle().click();
   await paint();
   check(headerShowsTrash(), 'Cancel restores the shared trash image');
   near(rect(heading).height, normal.headingHeight, 'Cancel restores the original header height');

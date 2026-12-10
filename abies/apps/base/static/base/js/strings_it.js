@@ -45,6 +45,8 @@ export const TABLE_LABELS = {
   selectForDelete: 'Seleziona elementi da eliminare',
   selectForEdit: 'Seleziona elementi da modificare',
   cancelSelection: 'Annulla selezione',
+  selectAll: 'Seleziona tutte le righe filtrate, su tutte le pagine',
+  deselectAll: 'Deseleziona tutte le righe',
   selectRow: 'Seleziona riga {id}',
   selectedCount: '{count} selezionati',
   deleteSelected: 'Elimina selezionati ({count})',

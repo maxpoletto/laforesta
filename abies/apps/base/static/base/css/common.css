@@ -685,7 +685,6 @@ input:focus, select:focus, textarea:focus {
   min-width: max-content;
   flex-wrap: nowrap;
 }
-.table-delete-count { white-space: nowrap; }
 
 @media (max-width: 768px) {
   .table-toolbar-selection-actions {
@@ -781,7 +780,7 @@ input:focus, select:focus, textarea:focus {
   background: #dbeee4;
 }
 
-/* Keep the header control, row trash icons and checkboxes in the last slot. */
+/* Keep header and row controls aligned in the same action slots. */
 .sortable-table .sortable-table-header.col-actions,
 .sortable-table .col-actions {
   text-align: right;
@@ -801,7 +800,10 @@ input:focus, select:focus, textarea:focus {
   line-height: 1.4;
   vertical-align: middle;
 }
-.table-delete-checkbox { width: 18px; height: 18px; margin: 0; cursor: pointer; }
+.table-delete-checkbox,
+.table-select-all-checkbox { width: 18px; height: 18px; margin: 0; cursor: pointer; }
+/* Reserve the header's cancel slot beside each row checkbox. */
+.sortable-table-row .table-delete-choice { margin-inline-end: 28px; }
 .table-delete-bar {
   display: flex;
   align-items: center;
@@ -812,7 +814,7 @@ input:focus, select:focus, textarea:focus {
 .table-delete-bar[hidden] { display: none; }
 .table-delete-notice { flex-basis: 100%; color: #555; }
 .table-delete-notice:empty { display: none; }
-.table-scroll-delete-selection .sortable-table-row { cursor: pointer; }
+.table-scroll-delete-selection .sortable-table-row { cursor: pointer; user-select: none; }
 .table-scroll-delete-selection .sortable-table-row.is-delete-selected,
 .table-scroll-delete-selection .sortable-table-row.is-delete-selected:hover {
   background: #dbeee4;

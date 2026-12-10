@@ -484,9 +484,13 @@ before the delete button is enabled.
 
 Deleting `tree_sample` rows leaves both their `sample` and underlying `tree`
 rows intact. The sampled-tree table's header trash can enters multi-row
-deletion mode. Select individual measurements across pages, review the listed
-records in one confirmation, and delete them together. Selecting replaces the
-pencil/trash icons with checkboxes and suspends row editing. Search and area
+deletion mode. Select individual measurements, Shift-click a range in the
+current sorted order, or use the header's tri-state checkbox to select all
+eligible measurements matching the current filters across every page. The
+**Elimina selezionati (N)** button shows the count; `×` exits selection mode.
+Review the listed records in one confirmation and delete them together.
+Selecting replaces the pencil/trash icons with checkboxes and suspends row
+editing. Search and area
 filter changes clear selection; sorting, pagination and unchanged background
 refreshes preserve it.
 

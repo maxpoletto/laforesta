@@ -132,10 +132,15 @@ Switching between trash, cancel and checkbox controls preserves header and row
 heights. Page-specific header wrapping/centering applies only to data columns;
 the shared table styles own action-column alignment.
 Clicking a row toggles its checkbox rather than opening its edit/detail view or
-following a parcel link. The header button becomes a cancel icon named
-`Annulla selezione`. There is no select-all checkbox or current-page selection
-command. The table controls show `N selezionati` and a red
-`Elimina selezionati (N)` button, disabled until at least one row is selected.
+following a parcel link. The header contains a tri-state checkbox aligned with
+the row checkboxes and a cancel icon named `Annulla selezione`. The checkbox is
+unchecked when none are selected, mixed when some are selected, and checked
+when all selectable rows matching the current filters are selected, across
+every page. Clicking an unchecked or mixed checkbox selects all those rows;
+clicking a checked checkbox clears selection. With no selectable rows it is
+disabled; cancel remains available. The table controls show a red
+`Elimina selezionati (N)` button, disabled until at least one row is selected,
+with no separate selected-count label.
 When there is room on one line, these controls align with Esporta/Aggiungi
 without changing the toolbar height. The wrapper always places them in its
 existing pagination/action row, including when search/export live in an
@@ -143,17 +148,25 @@ external page filter bar. Balanced start/end slots keep pagination centered
 when space permits; the action slot reserves a normal button's height even
 before selection mode starts. At narrow widths the shared row can wrap.
 
-Selection follows record IDs through sorting and pagination, and can span
-pages. Typing into search, changing an external filter, or refreshing a selected
-record whose version changed or which was removed clears the selection and
-shows an inline notice. An unchanged refresh preserves selection. Selection is
-local to the table instance and is discarded when that table is destroyed.
+Selection follows record IDs through sorting and pagination. Shift-clicking a
+row or its checkbox selects the inclusive range from the last clicked row in
+the current sorted, filtered order, including intermediate pages. Shift-clicking
+an already selected row deselects that range. Other selections are retained,
+and rows unavailable for the action are skipped. Sorting, filter changes,
+select-all/none and cancel reset the range anchor; pagination preserves it.
+
+Typing into search, changing an external filter, or refreshing a selected
+record whose version changed, which was removed, or which no longer matches
+the filter/action clears the selection and shows an inline notice. An
+unchanged refresh preserves selection; newly arriving rows are not silently
+selected. Selection is local to the table instance and is discarded when that
+table is destroyed.
 
 The delete button opens one confirmation listing the selected records, their
 identifying fields and IDs. The reviewed versions are captured before the
 confirmation opens. Canceling keeps the selection; successful deletion exits
-selection mode. Row checkboxes, the header toggle and the delete button are
-unavailable while confirmation/submission is pending. A server rejection keeps
+selection mode. Row checkboxes, the header checkbox/cancel and the delete
+button are unavailable while confirmation/submission is pending. A server rejection keeps
 all rows and permits adjusting the selection. When the table receives an
 updated record whose version changed, it clears the stale selection.
 
@@ -172,8 +185,9 @@ Marked-tree tables also opt into `actions.onEditSelected(rows)`. A header
 pencil enters the same selection mechanism, with a green
 **Modifica selezionati (N)** action. Pagination, version snapshots, selection
 invalidation and control locking follow the deletion rules. The domain form
-chooses the allowed fields; changing the selection action clears the previous
-selection. Successful edits exit selection mode, while cancellation retains it.
+chooses the allowed fields; cancel exits selection mode before choosing another
+action. Successful edits exit selection mode, while canceling the edit form
+retains it.
 
 ### Browser layout verification
 
@@ -204,7 +218,10 @@ action-button alignment, matching action edges above/below the workspace,
 nonoverlapping controls, and the export/import/new button order. Phone layouts
 may wrap toolbar controls; their row-height checks compare positions within
 the table so legitimate toolbar wrapping is separate
-from unintended data-row growth. Cancel must restore the original position.
+from unintended data-row growth. Header and row checkboxes must align; cancel
+keeps the trash slot. The fixture also checks native checkbox Shift-click,
+tri-state behavior, selection across pages, and the absence of a duplicate count
+label. Cancel must restore the original position.
 
 The page reports PASS or the measured failures, with a tolerance of 0.25 CSS
 pixels. `window.layoutFixtureResult` exposes the same structured result for

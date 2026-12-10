@@ -163,11 +163,14 @@ step that the plan-level delete has. The modal just shows the warning and
 header while dependent records still exist.
 
 The fustaia and coppice action-column headers also offer multi-row deletion.
-The header trash can enters checkbox selection mode; `Elimina selezionati (N)`
-opens one confirmation listing the selected interventions. Selection can span
-pages within the displayed section/plan. Changing the plan or search clears
-selection. A single protected or stale intervention blocks the entire batch;
-no selected intervention is removed. A protected-dependency error lists the
+The header trash icon enters checkbox selection mode without deleting anything.
+The header then shows a tri-state checkbox and `×`: the checkbox selects or
+deselects all eligible interventions matching the current filters across every
+page within this section/plan, and `×` exits selection mode. Shift-click selects
+a range in the current sorted order. `Elimina selezionati (N)` shows the count
+and opens one confirmation listing the selected interventions. Changing the
+plan or search clears selection. A single protected or stale intervention
+blocks the entire batch; no selected intervention is removed. A protected-dependency error lists the
 interventions that still have marks or harvests, including their IDs. Lifecycle
 transitions cascade with each accepted deletion. The plan itself keeps its separate export/delete flow.
 See [Multi-row deletion](ui-design-patterns.md#multi-row-deletion).
@@ -407,11 +410,19 @@ The modal displays:
    server exports all marks; the endpoint also accepts GET for integrations.
 
    **Editing and deleting marks.** Each row has pencil and trash icons for
-   editing or deleting that mark. Clicking the trash icon in the table header
-   enters multi-row deletion mode: checkboxes replace the row action icons,
-   and clicking a row selects or deselects it. Selections can span several
-   table pages. A single confirmation lists all selected marks before sending
-   the deletion request.
+   editing or deleting that mark. The action-column header has a pencil for
+   bulk editing and a trash icon for bulk deletion. Clicking the header trash
+   icon enters selection mode; it does not delete any marks.
+
+   In either mode, checkboxes replace the row action icons, and clicking a row
+   selects or deselects it. The header shows a tri-state checkbox and `×`. The
+   checkbox selects all eligible trees matching the current filters across
+   every page, or clears selection when all are selected. Shift-click selects
+   or deselects a range in the current sorted order. `×` exits selection mode.
+   The action button above the table alone shows the selected count.
+
+   In deletion mode, **Elimina selezionati (N)** opens one confirmation listing
+   all selected marks before sending the deletion request.
 
    The server verifies that every selected mark belongs to this intervention
    and that none has changed since it was selected. It refuses deletion in a
@@ -421,10 +432,9 @@ The modal displays:
    intervention's lifecycle state unchanged: deleting the last mark does not
    move a `marked` intervention back to `planned`.
 
-   The pencil in the action-column header enters bulk-edit selection mode.
-   **Modifica selezionati (N)** opens one form for the selected trees, including
-   selections spanning table pages. Checkboxes choose whether **Gruppo**,
-   **Operatore**, or both are changed. Unchecked fields retain their individual
+   In edit mode, **Modifica selezionati (N)** opens one form for the selected
+   trees. In this form, checkboxes choose whether **Gruppo**, **Operatore**, or
+   both are changed. Unchecked fields retain their individual
    values; **Nessun gruppo** explicitly clears grouping. No other tree fields
    are editable in this form. Cancel preserves the selection.
 

@@ -20,7 +20,8 @@ const wrapper = new TableWrapper({
 });
 const rows = () => container.querySelectorAll('.sortable-table-row');
 const toggle = () => container.querySelector('.table-delete-toggle');
-const checkboxes = () => container.querySelectorAll('input[type="checkbox"]');
+const checkboxes = () => container.querySelectorAll('.table-delete-checkbox');
+const selectAll = () => container.querySelector('.table-select-all-checkbox');
 const submit = () => container.querySelector('.table-delete-selected');
 
 assert.ok(toggle(), 'Header provides the selection control');
@@ -31,12 +32,17 @@ await rows()[0].dispatch();
 assert.deepEqual(edited, [1], 'Normal row click still edits');
 await toggle().dispatch();
 assert.equal(toggle().textContent, '×');
-assert.equal(checkboxes().length, 25, 'Only individual row checkboxes; no select-all box');
+assert.equal(checkboxes().length, 25);
+assert.ok(selectAll(), 'Selection mode has a header select-all checkbox');
+assert.equal(selectAll().checked, false);
+assert.equal(selectAll().indeterminate, false);
+assert.equal(container.querySelector('.table-delete-count'), null, 'The action button alone shows the count');
 assert.equal(container.querySelectorAll('.action-edit').length, 0);
 assert.equal(container.querySelectorAll('.action-delete').length, 0);
 assert.equal(submit().disabled, true, 'An empty selection cannot be submitted');
 await rows()[0].dispatch();
 assert.equal(checkboxes()[0].checked, true, 'Row click selects instead of editing');
+assert.equal(selectAll().indeterminate, true, 'A partial selection has a mixed header state');
 assert.deepEqual(edited, [1]);
 await checkboxes()[1].dispatch();
 assert.equal(checkboxes()[1].checked, true, 'Checkbox click toggles exactly once');
@@ -112,11 +118,13 @@ assert.equal(pendingToggle().disabled, true);
 assert.ok(pendingHost.querySelectorAll('input[type="checkbox"]').every(input => input.disabled));
 await pendingSubmit().dispatch();
 await pendingRows()[1].dispatch();
+await pendingHost.querySelector('.table-select-all-checkbox').dispatch();
+await pendingToggle().dispatch();
 assert.equal(pendingCalls, 1);
 completeDelete(false);
 await submitted;
 assert.equal(pendingSubmit().disabled, false);
-assert.equal(pendingHost.querySelectorAll('input[type="checkbox"]').filter(input => input.checked).length, 1);
+assert.equal(pendingHost.querySelectorAll('.table-delete-checkbox').filter(input => input.checked).length, 1);
 pendingTable.setExternalFilter(() => true, 'other');
 assert.equal(pendingSubmit().disabled, true, 'An actual filter configuration change clears selection');
 await pendingRows()[0].dispatch();
@@ -142,7 +150,7 @@ const protectedTable = new TableWrapper({
   actions: { onDelete() {}, onDeleteSelected() {}, deleteVisible: row => row[0] !== 2 },
 });
 await protectedHost.querySelector('.table-delete-toggle').dispatch();
-assert.equal(protectedHost.querySelectorAll('input[type="checkbox"]').length, 1);
+assert.equal(protectedHost.querySelectorAll('.table-delete-checkbox').length, 1);
 await protectedHost.querySelectorAll('.sortable-table-row')[1].dispatch();
 assert.equal(protectedHost.querySelector('.table-delete-selected').disabled, true,
   'Rows excluded from deletion cannot be selected through row clicks');
@@ -175,7 +183,7 @@ const editTable = new TableWrapper({
 const editToggle = editHost.querySelector('.table-edit-toggle');
 assert.ok(editToggle, 'Bulk editing has its own pencil in the action header');
 await editToggle.dispatch();
-assert.equal(editHost.querySelectorAll('input[type="checkbox"]').length, 25);
+assert.equal(editHost.querySelectorAll('.table-delete-checkbox').length, 25);
 await editHost.querySelectorAll('.sortable-table-row')[0].dispatch();
 await editHost.querySelector('[data-action="next"]').dispatch();
 await editHost.querySelectorAll('.sortable-table-row')[0].dispatch();
@@ -188,3 +196,112 @@ assert.equal(editTable.deleteSelectionActive, false);
 await editHost.querySelector('.table-delete-toggle').dispatch();
 assert.ok(editHost.querySelector('.table-delete-selected').classList.contains('btn-delete'));
 editTable.destroy();
+
+// All/range selection uses the complete sorted, filtered dataset, not just a page.
+const numbered = { columns: ['row_id', 'Number', 'version'],
+  rows: Array.from({ length: 60 }, (_, i) => [i + 1, i + 1, 1]) };
+function selectionTable(kind = 'delete') {
+  const host = new Element();
+  let batch = [];
+  const wrapper = new TableWrapper({ container: host, digest: numbered, canModify: true,
+    rowsPerPage: 20, columnDefs: { Number: { type: 'number' }, version: { hidden: true } },
+    sort: { column: 'Number', ascending: true }, labels: TABLE_LABELS,
+    actions: { [kind === 'edit' ? 'onEditSelected' : 'onDeleteSelected']: async rows => {
+      batch = rows; return false;
+    }, [kind === 'edit' ? 'editVisible' : 'deleteVisible']: row => row[0] !== 4 },
+  });
+  return { host, wrapper,
+    enter: () => host.querySelector(`.table-${kind}-toggle`).dispatch(),
+    all: () => host.querySelector('.table-select-all-checkbox'),
+    cancel: () => host.querySelector('.table-selection-cancel'),
+    row: id => host.querySelectorAll('.sortable-table-row').find(el => wrapper.rowForElement(el)[0] === id),
+    page: page => wrapper._restorePage(page),
+    async selected() {
+      await host.querySelector('.table-delete-selected').dispatch();
+      return batch.map(row => row[0]).sort((a, b) => a - b);
+    },
+  };
+}
+for (const kind of ['edit', 'delete']) {
+  const t = selectionTable(kind);
+  await t.enter();
+  await t.all().dispatch();
+  assert.equal(t.all().checked, true);
+  assert.equal(t.all().indeterminate, false);
+  assert.equal(t.all().getAttribute('aria-label'), TABLE_LABELS.deselectAll);
+  assert.deepEqual(await t.selected(), numbered.rows.map(row => row[0]).filter(id => id !== 4),
+    `${kind}: select-all spans every page and skips ineligible rows`);
+  t.page(3);
+  assert.ok(t.host.querySelectorAll('.table-delete-checkbox').every(input => input.checked));
+  await t.row(60).dispatch();
+  assert.equal(t.all().checked, false);
+  assert.equal(t.all().indeterminate, true);
+  await t.all().dispatch();
+  assert.equal(t.all().checked, true, 'Clicking a mixed checkbox selects all');
+  await t.all().dispatch();
+  assert.equal(t.wrapper.deleteSelectionActive, true, 'Deselect-all keeps selection mode open');
+  assert.equal(t.all().checked, false);
+  assert.equal(t.all().indeterminate, false);
+
+  t.wrapper.setExternalFilter(row => row[0] <= 12);
+  t.wrapper.setSearchText('1');
+  await t.all().dispatch();
+  assert.deepEqual(await t.selected(), [1, 10, 11, 12], 'All respects search and external filters');
+  t.wrapper.setSearchText('no matching rows');
+  assert.equal(t.all().disabled, true, 'No eligible rows disables select-all');
+  assert.equal(t.cancel().disabled, false, 'An empty selection can still be canceled');
+  await t.cancel().dispatch();
+  assert.equal(t.all(), null);
+  t.wrapper.destroy();
+}
+
+const range = selectionTable();
+await range.enter();
+await range.row(2).dispatch();
+await range.row(6).dispatch('click', { shiftKey: true });
+assert.deepEqual(await range.selected(), [2, 3, 5, 6], 'Ranges include both ends and skip protected rows');
+range.page(3);
+await range.row(43).dispatch('click', { shiftKey: true });
+assert.deepEqual(await range.selected(), Array.from({ length: 42 }, (_, i) => i + 2).filter(id => id !== 4),
+  'A range includes intermediate pages');
+await range.row(41).dispatch('click', { shiftKey: true });
+assert.deepEqual(await range.selected(), Array.from({ length: 39 }, (_, i) => i + 2).filter(id => id !== 4),
+  'Shift-clicking a selected row deselects the inclusive reverse range');
+range.wrapper.setSort({ column: 'Number', ascending: false });
+range.page(1);
+await range.row(60).dispatch('click', { shiftKey: true });
+assert.equal((await range.selected()).length, 39, 'Changing sort resets the range anchor');
+await range.row(55).dispatch('click', { shiftKey: true });
+assert.deepEqual((await range.selected()).slice(-6), [55, 56, 57, 58, 59, 60],
+  'Ranges follow the displayed descending numeric order, preserving outside selection');
+await range.all().dispatch();
+await range.all().dispatch();
+await range.row(51).dispatch('click', { shiftKey: true });
+assert.deepEqual(await range.selected(), [51], 'Select-all/none resets the range anchor');
+await range.cancel().dispatch();
+await range.enter();
+await range.row(60).dispatch('click', { shiftKey: true });
+assert.deepEqual(await range.selected(), [60], 'Cancel resets the range anchor');
+range.wrapper.setExternalFilter(row => row[0] >= 50);
+await range.row(51).dispatch('click', { shiftKey: true });
+assert.deepEqual(await range.selected(), [51], 'Changing filters resets the range anchor');
+range.wrapper.destroy();
+
+const refreshed = selectionTable();
+await refreshed.enter();
+await refreshed.all().dispatch();
+const added = { ...numbered, rows: [...numbered.rows, [61, 61, 1]] };
+refreshed.wrapper.setData(added);
+assert.equal(refreshed.all().indeterminate, true, 'New rows are not silently included in an existing all-selection');
+assert.equal((await refreshed.selected()).length, 59);
+await refreshed.all().dispatch();
+refreshed.wrapper.setData(numbered);
+assert.equal(refreshed.host.querySelector('.table-delete-selected').disabled, true,
+  'Removal of a selected row clears the entire selection');
+refreshed.wrapper.setExternalFilter(row => row[1] <= 10);
+await refreshed.all().dispatch();
+refreshed.wrapper.setData({ ...numbered, rows: numbered.rows.map(row => row[0] === 1 ? [1, 100, 1] : row) });
+assert.equal(refreshed.host.querySelector('.table-delete-selected').disabled, true,
+  'Refreshes that move selected rows outside the filter clear selection, even with unchanged versions');
+refreshed.wrapper.destroy();
+console.log('Table select-all and range integration tests passed');
