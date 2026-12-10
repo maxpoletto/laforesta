@@ -107,8 +107,9 @@ both ends of one line closes a polygon. **Promuovi** turns the resulting line
 into a classified road immediately. Canceling the promotion returns to the
 drawing with its edits intact. The road editor **Punti** offers Linea,
 splitting, component removal and Riduci vertici. Temporary edits may contain
-lines and points; saving requires one line. An inline validation error keeps
-incomplete edits available for correction.
+lines and points; saving requires one line. A blocking error modal explains
+an incomplete road and preserves its geometry and edit ownership for
+correction. The save button retains its ordinary label and tooltip.
 
 While editing a drawing or road, **Riduci vertici** thins its selected line
 or drawing polygon. Parcel thinning is unavailable.

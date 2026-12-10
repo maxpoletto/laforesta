@@ -336,11 +336,9 @@ export class CartographyEditor {
     b.promote.title = !draft?.kind && parts?.length && !promotableLine && !promotablePolygon
       ? (singleLine ? S.CARTOGRAPHY_PROMOTE_ROAD_TYPE
         : multipleLines ? S.CARTOGRAPHY_PROMOTE_MULTIPLE_LINES : S.CARTOGRAPHY_PROMOTE_GEOMETRY) : '';
-    const incompleteRoad = draft?.kind === 'road' && parts.length
-      && (parts.length !== 1 || parts[0].type !== 'LineString');
     b.save.hidden = !draft || !!draft.tool || !!draft.returnSelection;
     b.save.disabled = !!this.busy || (!!draft?.kind && !draft.dirty);
-    b.save.title = incompleteRoad ? S.CARTOGRAPHY_ROAD_NEEDS_LINE : S.SAVE;
+    b.save.title = S.SAVE;
     b.cancel.hidden = !draft;
     b.undo.hidden = !draft;
     b.undo.disabled = !!this.busy || !draft?.history?.length;
@@ -699,8 +697,7 @@ export class CartographyEditor {
   saveFeature(kind, action) {
     const {id, version, parts} = this.draft;
     if (kind === 'road' && parts.length && (parts.length !== 1 || parts[0].type !== 'LineString')) {
-      this.status.textContent = S.CARTOGRAPHY_ROAD_NEEDS_LINE;
-      this.status.classList.add('form-error');
+      modals.showError(S.CARTOGRAPHY_ROAD_NEEDS_LINE);
       return;
     }
     if (parts.length) {

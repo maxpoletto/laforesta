@@ -391,7 +391,9 @@ async function walk(browser) {
   await action('break-link').click();
   assert.equal(await editParts.count(), 2);
   await action('save').click();
-  assert.match(await loc('#cartography-sidebar [data-role=status]').innerText(), /una sola linea/);
+  await modal.locator('.modal-error').waitFor();
+  assert.match(await modal.locator('.modal-error').innerText(), /una sola linea/);
+  await modal.getByRole('button', {name: 'Chiudi', exact: true}).click();
   assert.equal(await editParts.count(), 2, 'An invalid road save preserves both fragments');
   await action('undo').click();
   await action('reduce-vertices').click();

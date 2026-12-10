@@ -45,6 +45,27 @@ def test_feature_selection_after_edit_exit(live_server, client, writer_user, roa
 @pytest.mark.skipif(not os.environ.get('ABIES_PLAYWRIGHT_MODULE'), reason='requires Playwright and Chromium')
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize('width', [1280, 390])
+def test_invalid_road_save_uses_modal(live_server, client, writer_user, road_editor_data, settings, width):
+    parcel, roads, drawing = road_editor_data
+    road = roads[0]
+    coordinates = [[16.001, 38.002], [16.0025, 38.0025], [16.004, 38.003],
+                   [16.005, 38.0025], [16.006, 38.002]]
+    road.geometry = {'type': 'LineString', 'coordinates': coordinates}
+    road.save()
+    client.force_login(writer_user)
+    result = subprocess.run(['node', str(Path(__file__).with_name('js') / 'cartography-road-validation.cjs')],
+                            env={**os.environ, 'TEST_URL': live_server.url, 'TEST_WIDTH': str(width),
+                                 'TEST_REGION': str(parcel.region_id), 'TEST_ROAD': str(road.pk),
+                                 'TEST_SESSION': client.cookies[settings.SESSION_COOKIE_NAME].value},
+                            capture_output=True, text=True, timeout=70)
+    assert result.returncode == 0, result.stdout + result.stderr
+    road.refresh_from_db()
+    assert road.geometry == {'type': 'LineString', 'coordinates': coordinates[-2:]}
+
+
+@pytest.mark.skipif(not os.environ.get('ABIES_PLAYWRIGHT_MODULE'), reason='requires Playwright and Chromium')
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize('width', [1280, 390])
 def test_two_editors_get_fresh_geometry(live_server, client, writer_user, parcels, settings, width):
     from django.test import Client
     from shapely.geometry import box, mapping
