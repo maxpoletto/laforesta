@@ -317,10 +317,11 @@ or joined to another line at an endpoint.
   neighbors. A polygon ring must keep at least three vertices. A line can lose
   an endpoint, and removing one end of a single segment leaves a point.
   Removing that point removes the part from the edit.
-- In **Disegni → Modifica**, selecting a line or polygon alone changes the
-  trash button to **Elimina linea** or **Elimina poligono**. Removing the part
-  is one undoable action. A selected vertex that the shape needs leaves the
-  trash button disabled.
+- Selecting a line or polygon alone changes the trash button to **Elimina
+  linea** or **Elimina poligono**, including parcel polygons in **Confini**.
+  The whole polygon and its holes are removed in one undoable action. With a
+  vertex selected, trash acts only on that vertex; a vertex that the shape
+  needs leaves the trash button disabled.
 - **Interrompi al vertice** (broken link) splits a line at an interior vertex,
   removing that vertex and retaining both disconnected pieces. A single
   remaining vertex becomes a Point, so a three-vertex line becomes two points.

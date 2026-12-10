@@ -44,6 +44,8 @@ function fill(select, rows, label = row => row.name) {
 }
 
 function removeActivePart(draft) {
+  const part = draft.parts[draft.active];
+  if (draft.kind === 'parcel' && part.type === 'Polygon') detachBoundary(draft, part);
   draft.parts.splice(draft.active, 1);
   draft.active = Math.min(draft.active, draft.parts.length - 1);
 }
@@ -348,8 +350,7 @@ export class CartographyEditor {
       ? !!boundaryVertexRemoval(draft, selectedVertex.ring, selectedVertex.index)
       : canRemoveVertex(activePart, selectedVertex.ring, selectedVertex.index));
     const drawingPath = hasActivePath(draft);
-    const canRemovePart = !selectedVertex && !draft?.join && !draft?.tool
-      && draft?.kind !== 'parcel' && !!activePart;
+    const canRemovePart = !selectedVertex && !draft?.join && !draft?.following && !draft?.tool && !!activePart;
     const remove = b['remove-vertex'];
     const editingVertices = draft && !draft.tool && !draft.returnSelection;
     const reduce = b['reduce-vertices'];
@@ -679,7 +680,7 @@ export class CartographyEditor {
   removeSelection() {
     const d = this.draft;
     if (!d.vertex) {
-      if (!d.join && !d.tool && d.kind !== 'parcel' && d.parts[d.active]) this.changeParts(removeActivePart);
+      if (!d.join && !d.tool && d.parts[d.active]) this.changeParts(removeActivePart);
       return;
     }
     const {ring, index} = d.vertex;

@@ -30,6 +30,44 @@ def road_editor_data(parcels):
 @pytest.mark.skipif(not os.environ.get('ABIES_PLAYWRIGHT_MODULE'), reason='requires Playwright and Chromium')
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize('width', [1280, 390])
+def test_whole_polygon_removal(live_server, client, writer_user, parcels, settings, width):
+    from shapely.geometry import box, mapping
+    from apps.base.models import HarvestPlan, HarvestPlanItem, MapDrawing, MapFeature
+
+    parcel, neighbor = parcels[:2]
+    main = mapping(box(16, 38, 16.004, 38.004).difference(box(16.0015, 38.0015, 16.0025, 38.0025)))
+    extra = {'type': 'Polygon', 'coordinates': [[[16.0075, 38], [16.0095, 38], [16.0085, 38.002], [16.0075, 38]]]}
+    outline = MapFeature.objects.create(parcel=parcel, members={'type': 'Feature'},
+        geometry={'type': 'MultiPolygon', 'coordinates': [main['coordinates'], extra['coordinates']]})
+    other = MapFeature.objects.create(parcel=neighbor, members={'type': 'Feature'},
+                                      geometry=mapping(box(16.004, 38, 16.006, 38.004)))
+    plan = HarvestPlan.objects.create(name='Piano di prova', year_start=2027, year_end=2030)
+    item = HarvestPlanItem.objects.create(harvest_plan=plan, parcel=parcel, year_planned=2028)
+    drawing_polygon = mapping(box(16.001, 38.006, 16.004, 38.009).difference(box(16.002, 38.007, 16.003, 38.008)))
+    point = {'type': 'Point', 'coordinates': [16.009, 38.009]}
+    drawing = MapDrawing.objects.create(region=parcel.region, name='Disegno di prova', parts=[drawing_polygon, point])
+    before_neighbor = json.loads(json.dumps(other.geometry))
+    client.force_login(writer_user)
+    result = subprocess.run(['node', str(Path(__file__).with_name('js') / 'cartography-polygon-delete.cjs')],
+                            env={**os.environ, 'TEST_URL': live_server.url, 'TEST_WIDTH': str(width),
+                                 'TEST_REGION': str(parcel.region_id), 'TEST_PARCEL': str(parcel.pk),
+                                 'TEST_DRAWING': str(drawing.pk),
+                                 'TEST_SESSION': client.cookies[settings.SESSION_COOKIE_NAME].value},
+                            capture_output=True, text=True, timeout=80)
+    assert result.returncode == 0, result.stdout + result.stderr
+    outline.refresh_from_db()
+    other.refresh_from_db()
+    drawing.refresh_from_db()
+    assert outline.geometry == json.loads(json.dumps(main))
+    assert other.geometry == before_neighbor
+    assert parcel.map_features.count() == 1
+    assert HarvestPlanItem.objects.filter(pk=item.pk, parcel=parcel).exists()
+    assert drawing.parts == [point]
+
+
+@pytest.mark.skipif(not os.environ.get('ABIES_PLAYWRIGHT_MODULE'), reason='requires Playwright and Chromium')
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize('width', [1280, 390])
 def test_feature_selection_after_edit_exit(live_server, client, writer_user, road_editor_data, settings, width):
     parcel, roads, drawing = road_editor_data
     client.force_login(writer_user)

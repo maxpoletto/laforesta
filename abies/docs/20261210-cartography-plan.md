@@ -151,7 +151,7 @@ without destroying the draft.
 | Unisci estremi | Points and line endpoints | Points and line endpoints; no polygon closure | Points and line endpoints |
 | Interrompi al vertice | Polygon vertex or interior line vertex | Interior line vertex | Polygon vertex or interior line vertex |
 | Trash with a selected vertex | Existing shared-boundary and vertex rules | Remove vertex | Remove vertex |
-| Trash with only a component selected | No whole-polygon deletion action | Remove the selected line or point | Remove the selected component |
+| Trash with only a component selected | Remove the selected polygon, line or point | Remove the selected line or point | Remove the selected component |
 | Undo | Last ten actions | Last ten actions | Last ten actions |
 
 The toolbar keeps the agreed order: line, polygon, thinning, join, split,
@@ -181,7 +181,8 @@ In road editing, selecting a component without selecting a vertex enables
 trash for that component. This makes cut-and-discard possible without removing
 every vertex individually. With a vertex selected, trash acts on that vertex.
 Line endpoints remain removable, a segment can become a point, and a point can
-be removed. No dedicated Elimina poligono control is added to parcel editing.
+be removed. Parcel polygons, including their holes, use the same trash tool
+when selected as a whole. Saving a parcel in use still requires a polygon.
 
 Splitting, removing a component, joining, moving, inserting and thinning each
 use the same ten-action undo history. Coordinates and associated GPS accuracy
