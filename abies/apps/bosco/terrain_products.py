@@ -14,19 +14,20 @@ from django.db.models import F
 from django.utils import timezone
 from shapely.geometry import box
 
-from apps.base.models import TerrainDataset, TerrainRefresh, TerrainRevision
+from apps.base.models import TerrainDataset, TerrainLayer, TerrainRefresh, TerrainRevision
 from apps.base.http import file_content_etag
 from apps.bosco import terrain_storage as storage
 from config.constants import TERRAIN_PIPELINE_VERSION
 
-RETENTION = timedelta(hours=24)
+RETENTION = timedelta(minutes=10)
 
 
-def inputs(region):
+def inputs(region, bounds=None):
     from apps.bosco.terrain_extent import area_catalog
     from apps.bosco.terrain_queue import map_signatures
 
-    bounds = next(row['bounds'] for row in area_catalog() if row['id'] == region.pk)
+    if bounds is None:
+        bounds = next(row['bounds'] for row in area_catalog() if row['id'] == region.pk)
     rasters, revisions = [], []
     if bounds:
         extent = box(*bounds)
@@ -39,7 +40,8 @@ def inputs(region):
                 revisions.append(str(revision.pk))
                 rasters.extend({**r, 'dataset': dataset.pk, 'metadata': revision.metadata} for r in matching)
     description = {'geometry': map_signatures(region.pk).get(region.pk), 'bounds': bounds,
-                   'datasets': revisions, 'pipeline': TERRAIN_PIPELINE_VERSION}
+                   'datasets': revisions, 'pipeline': TERRAIN_PIPELINE_VERSION,
+                   'region': [region.pk, region.name, region.version]}
     signature = hashlib.sha256(json.dumps(description, sort_keys=True).encode()).hexdigest()
     return {**description, 'fingerprint': signature, 'rasters': rasters}
 
@@ -56,20 +58,30 @@ def ready(revision, map_key, *, check_tiles=False):
         present = present and (not expected or file_content_etag(root / 'print-context.json.gz') == f'"{expected}"')
         if present and check_tiles:
             validate(root, revision.manifest)
+            for product_id in revision.manifest.get('products', []):
+                product = TerrainLayer.objects.filter(pk=product_id).first()
+                if product is None or not layer_ready(product, check_tiles=True):
+                    return False
         return present
     except (OSError, ValueError, EOFError):
         return False
 
 
 def validate(stage, manifest):
-    from apps.bosco.terrain_rasters import tile_range
-
     with gzip.open(stage / 'print-context.json.gz', 'rt') as stream:
         context = json.load(stream)
     if context.get('type') != 'FeatureCollection' or not isinstance(context.get('features'), list):
         raise ValueError('Invalid terrain print context')
+    validate_layers(stage, manifest.get('layers', []))
+
+
+def validate_layers(stage, layers):
+    from apps.bosco.terrain_rasters import tile_range
+
     keys = set()
-    for layer in manifest['layers']:
+    for layer in layers:
+        if layer.get('coverage') == 0:
+            continue
         key = layer['key']
         if not re.fullmatch('[a-z0-9-]+', key) or key in keys or not 0 <= layer['nativeZoom'] <= 20:
             raise ValueError('Invalid terrain layer')
@@ -97,7 +109,7 @@ def publish(region, stage, captured, manifest):
         context_hash = hashlib.file_digest(stream, 'sha256').hexdigest()
     manifest = {**manifest, 'revision': str(revision), 'region': str(region.map_key),
                 'fingerprint': captured['fingerprint'], 'bounds': captured['bounds'], 'schema': 1,
-                'context_sha256': context_hash}
+                'sources': captured['rasters'], 'context_sha256': context_hash}
     validate(stage, manifest)
     storage.write_json(stage / 'manifest.json', manifest)
     storage.promote(stage, storage.revision_path(region.map_key, revision))
@@ -118,18 +130,93 @@ def publish(region, stage, captured, manifest):
         return row
 
 
+def contains(outer, inner):
+    return bool(outer and inner and outer[0] <= inner[0] and outer[1] <= inner[1]
+                and outer[2] >= inner[2] and outer[3] >= inner[3])
+
+
+def expanded_bounds(previous, requested):
+    if not previous:
+        return requested
+    return [min(previous[0], requested[0]), min(previous[1], requested[1]),
+            max(previous[2], requested[2]), max(previous[3], requested[3])]
+
+
+def numerical_fingerprint(items, bounds):
+    from apps.bosco.terrain_rasters import cache_key, numerical_sources
+    return cache_key([numerical_sources(items), bounds, TERRAIN_PIPELINE_VERSION])
+
+
+def layer_root(product):
+    return (storage.revision_path(product.region.map_key, product.legacy_revision_id) if product.legacy_revision_id
+            else storage.layer_path(product.region.map_key, product.pk))
+
+
+def layer_ready(product, *, check_tiles=False):
+    try:
+        root = layer_root(product)
+        if not (root / 'manifest.json').is_file():
+            return False
+        descriptor = product.manifest['layer']
+        if check_tiles:
+            validate_layers(root, [descriptor])
+        return descriptor.get('coverage') == 0 or (root / f'thumbnail-{product.key}.png').is_file()
+    except (OSError, ValueError, KeyError):
+        return False
+
+
+def publish_layer(region, stage, key, items, bounds, descriptor):
+    """Only numerical changes or insufficient coverage can invalidate this work."""
+    product_id = uuid4()
+    fingerprint = numerical_fingerprint(items, bounds)
+    manifest = {'layer': descriptor, 'sources': items, 'fingerprint': fingerprint}
+    validate_layers(stage, [descriptor])
+    storage.write_json(stage / 'manifest.json', manifest)
+    storage.promote(stage, storage.layer_path(region.map_key, product_id))
+    with transaction.atomic():
+        TerrainRefresh.objects.get_or_create(region=region)
+        TerrainRefresh.objects.filter(pk=region.pk).update(state=F('state'))
+        current = inputs(region)
+        latest = [item for item in inputs(region, bounds)['rasters'] if f'{max(1, round(item["resolution"]))}m' == key]
+        if not contains(bounds, current['bounds']) or numerical_fingerprint(latest, bounds) != fingerprint:
+            TerrainRefresh.objects.filter(pk=region.pk).update(state=TerrainRefresh.State.QUEUED)
+            return None
+        TerrainLayer.objects.filter(region=region, key=key, active=True).update(active=False, superseded_at=timezone.now())
+        return TerrainLayer.objects.create(pk=product_id, region=region, key=key,
+                                            fingerprint=fingerprint, manifest=manifest)
+
+
 def prune(now):
     cutoff = now - RETENTION
     for revision in TerrainRevision.objects.filter(superseded_at__lte=cutoff,
-                                                   terrainrefresh__isnull=True).select_related('region'):
+                                                   terrainrefresh__isnull=True,
+                                                   terrainlayer__isnull=True).select_related('region'):
         path = storage.revision_path(revision.region.map_key, revision.pk)
         if path.is_dir():
             rmtree(path)
         revision.delete()
+    referenced = {pk for manifest in TerrainRevision.objects.values_list('manifest', flat=True)
+                  for pk in manifest.get('products', [])}
+    for product in TerrainLayer.objects.filter(active=False, superseded_at__lte=cutoff).select_related('region'):
+        if str(product.pk) in referenced:
+            continue
+        if not product.legacy_revision_id:
+            path = layer_root(product)
+            if path.is_dir():
+                rmtree(path)
+        product.delete()
     known = {str(pk) for pk in TerrainRevision.objects.values_list('pk', flat=True)}
     for path in settings.TERRAIN_DIR.glob('regions/*/revisions/*'):
         if path.is_dir() and not path.is_symlink() and path.name not in known and path.stat().st_mtime < cutoff.timestamp():
             rmtree(path)
+    known_layers = {str(pk) for pk in TerrainLayer.objects.values_list('pk', flat=True)}
+    for path in settings.TERRAIN_DIR.glob('regions/*/layers/*'):
+        if path.is_dir() and not path.is_symlink() and path.name not in known_layers and path.stat().st_mtime < cutoff.timestamp():
+            rmtree(path)
+    contours = {manifest.get('contours') for manifest in TerrainRevision.objects.values_list('manifest', flat=True)}
+    for path in settings.TERRAIN_DIR.glob('contours/*.json.gz'):
+        if path.name.removesuffix('.json.gz') not in contours and path.stat().st_mtime < cutoff.timestamp():
+            path.unlink()
 
 
 def recover():

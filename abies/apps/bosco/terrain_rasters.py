@@ -93,8 +93,21 @@ def metric_crs(bounds):
 
 def mosaic_path(items, bounds):
     from django.conf import settings
-    key = cache_key(['mosaic', items, bounds, PIPELINE])
+    key = cache_key(['mosaic', numerical_sources(items), bounds, PIPELINE])
     return settings.TERRAIN_DIR / 'prepared' / f'{key}.tif'
+
+
+def numerical_sources(items):
+    """Retain source interpretation and priority, excluding presentation metadata."""
+    return [{**{key: item.get(key) for key in ('source', 'crs', 'nodata', 'bounds', 'resolution', 'spacing')},
+             'metadata': {'priority': item.get('metadata', {}).get('priority', 0)}}
+            for item in sorted(items, key=lambda item: item.get('metadata', {}).get('priority', 0), reverse=True)]
+
+
+def source_credits(items):
+    return {'source': ', '.join(sorted({item.get('metadata', {}).get('provider', '') for item in items})),
+            'attribution': ', '.join(sorted({' · '.join(filter(None, (
+                item.get('metadata', {}).get('provider'), item.get('metadata', {}).get('reference')))) for item in items}))}
 
 
 def sample_elevations(items, bounds, positions):
@@ -270,8 +283,4 @@ def build_layer(items, bounds, stage, key, progress=lambda: None):
         write_thumbnail(shaded, stage / f'thumbnail-{key}.png')
     work.unlink()
     return {'key': key, 'resolution': resolution, 'nativeZoom': zoom, 'bounds': bounds,
-            'coverage': valid / total if total else 0, 'source': ', '.join(sorted({
-                item.get('metadata', {}).get('provider', '') for item in items})),
-            'attribution': ', '.join(sorted({' · '.join(filter(None, (
-                item.get('metadata', {}).get('provider'),
-                item.get('metadata', {}).get('reference')))) for item in items}))}
+            'coverage': valid / total if total else 0, **source_credits(items)}

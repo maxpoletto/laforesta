@@ -134,14 +134,15 @@ def test_fine_nodata_is_a_gap_not_a_coarse_fallback(client, reader_user, road):
     assert not data['altitude']['complete']
 
 
-def test_unpublished_sources_and_stale_publication_do_not_leak_into_profile(client, reader_user, road):
+def test_unpublished_sources_do_not_replace_published_profile(client, reader_user, road):
     storage.accept_dataset('Awaiting worker', [ramp()], {})
     client.force_login(reader_user)
     assert client.get(url(road)).json()['profile'] is None
     publish(road, [(1, ramp())])
-    assert client.get(url(road)).json()['profile']
+    original = client.get(url(road)).json()['profile']
+    assert original
     storage.accept_dataset('New heights', [ramp()], {'priority': 99})
-    assert client.get(url(road)).json()['profile'] is None
+    assert client.get(url(road)).json()['profile'] == original
 
 
 @pytest.mark.parametrize('prepare_new_mosaic', [False, True])
@@ -162,7 +163,7 @@ def test_replacing_lidar_recomputes_profile_and_extrema(client, reader_user, roa
     replacement = source(heights, from_origin(650000, 4250040, 1, 1), 'EPSG:32633')
     dataset = TerrainDataset.objects.select_related('current_revision').get(name='DTM 1')
     storage.accept_dataset(dataset.name, [replacement], dataset.current_revision.metadata, dataset=dataset)
-    assert client.get(url(road)).json()['profile'] is None, 'Unpublished terrain cannot reuse the old profile'
+    assert client.get(url(road)).json()['profile'] == before['profile'], 'Measurements retain the published source snapshot'
     current = products.inputs(road.region)
     assert current['fingerprint'] != previous['fingerprint']
     assert rasters.mosaic_path(current['rasters'], current['bounds']) != old_mosaic

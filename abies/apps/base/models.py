@@ -299,13 +299,30 @@ class TerrainDatasetRevision(models.Model):
 
 
 class TerrainRevision(models.Model):
-    """One complete hillshade and printable-context publication."""
+    """An immutable printable-context snapshot with reusable contour references."""
     id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
     region = models.ForeignKey(Region, on_delete=models.CASCADE)
     fingerprint = models.CharField(max_length=64)
     manifest = models.JSONField(default=dict)
     created_at = models.DateTimeField(auto_now_add=True)
     superseded_at = models.DateTimeField(null=True)
+
+
+class TerrainLayer(models.Model):
+    """Numerical hillshade products, independent of parcel and road revisions."""
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    region = models.ForeignKey(Region, on_delete=models.CASCADE)
+    key = models.CharField(max_length=30)
+    fingerprint = models.CharField(max_length=64)
+    manifest = models.JSONField(default=dict)
+    active = models.BooleanField(default=True)
+    legacy_revision = models.ForeignKey(TerrainRevision, on_delete=models.PROTECT, null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    superseded_at = models.DateTimeField(null=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['region', 'key'], condition=models.Q(active=True),
+                                                name='terrain_active_layer')]
 
 
 class TerrainImport(models.Model):

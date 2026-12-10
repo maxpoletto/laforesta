@@ -92,10 +92,14 @@ def road_geojson():
 
 @gzip_page
 def map_response(request, cache_control=CACHE_NO_CACHE, *, roads=False):
-    raw = json.dumps(road_geojson() if roads else map_geojson(), ensure_ascii=False, separators=(',', ':')).encode()
-    etag = 'W/"' + hashlib.sha256(raw).hexdigest() + '"'
+    raw, etag = map_representation(roads=roads)
     response = HttpResponse(raw, content_type='application/geo+json')
     response['ETag'] = etag
     apply_cache_control(response, cache_control)
     patch_vary_headers(response, ['Accept-Encoding'])
     return get_conditional_response(request, etag=etag, response=response)
+
+
+def map_representation(*, roads=False):
+    raw = json.dumps(road_geojson() if roads else map_geojson(), ensure_ascii=False, separators=(',', ':')).encode()
+    return raw, 'W/"' + hashlib.sha256(raw).hexdigest() + '"'

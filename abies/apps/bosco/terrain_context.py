@@ -1,4 +1,6 @@
-"""Printable vectors and DTM contours published with regional hillshade."""
+"""Printable metadata references contours independently of edited geography."""
+import gzip
+import json
 import numpy as np
 import rasterio
 from django.conf import settings
@@ -52,7 +54,10 @@ def build(region, captured, groups, progress=lambda: None):
         previous = read_context(path)
     except (OSError, ValueError, MapContextError):
         pass
-    bounds = captured['bounds']
+    bounds = captured.get('prepared_bounds', captured['bounds'])
+    if previous:
+        from apps.bosco.terrain_products import expanded_bounds
+        bounds = expanded_bounds(previous.get('bbox'), bounds)
     if previous and previous.get('bbox') == bounds:
         vectors = [item for item in previous['features'] if item['properties']['layer'] in ('roads', 'water')]
         timestamp = previous.get('osm_timestamp')
@@ -65,18 +70,31 @@ def build(region, captured, groups, progress=lambda: None):
     fingerprint, parcel_bounds = published_region_geometry(region)
     if groups:
         finest = min(groups.values(), key=lambda items: min(item['resolution'] for item in items))
-        vectors.extend(contours(finest, bounds, progress=progress))
+        contour_key = rasters.cache_key(['contours', rasters.numerical_sources(finest), bounds, 20, rasters.PIPELINE])
         providers = sorted({item.get('metadata', {}).get('provider', '') for item in finest})
         attribution = sorted({' · '.join(filter(None, (item.get('metadata', {}).get('provider'),
                                                         item.get('metadata', {}).get('reference')))) for item in finest})
         dem_source = ', '.join(providers)
     else:
-        # A context-only build can still use the existing global fallback.
-        data, transform_ = map_context.elevation_grid(bounds, None)
-        vectors.extend(map_context.contour_features(data, transform_, bounds, 20))
+        contour_key = rasters.cache_key(['contours', 'copernicus-glo-30', bounds, 20, rasters.PIPELINE])
         dem_source, attribution = 'copernicus-glo-30', []
+    contour_path = storage.contour_path(contour_key)
+    if not contour_path.is_file():
+        if groups:
+            lines = contours(finest, bounds, progress=progress)
+        else:
+            data, transform_ = map_context.elevation_grid(bounds, None)
+            lines = map_context.contour_features(data, transform_, bounds, 20)
+        with storage.staging() as stage:
+            with gzip.open(stage / 'contours.json.gz', 'wt') as stream:
+                json.dump({'type': 'FeatureCollection', 'features': lines}, stream, allow_nan=False)
+            storage.sync_tree(stage)
+            contour_path.parent.mkdir(parents=True, exist_ok=True)
+            (stage / 'contours.json.gz').replace(contour_path)
+            storage.sync_parents(contour_path.parent)
     return {'type': 'FeatureCollection', 'available': True, 'schema_version': 1,
             'region': region.name, 'region_key': str(region.map_key), 'bbox': bounds, 'parcel_bbox': parcel_bounds,
             'built_at': timezone.now().isoformat(), 'osm_timestamp': timestamp, 'features': vectors,
             'build': {'geometry_hash': fingerprint, 'buffer_m': 500, 'contour_interval_m': 20,
+                      'contour_product': contour_key,
                       'dem_source': dem_source, 'dem_attribution': ', '.join(attribution)}}

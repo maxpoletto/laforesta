@@ -56,7 +56,15 @@ tree heights, volumes and masses remain unchanged by reference edits.
   `datasets/<UUID>/manifest.json` stores the same immutable input description.
 - `terrain_revision`: UUID, compresa, input fingerprint, product manifest,
   creation time and supersession time. `terrain_refresh.terrain_revision_id`
-  identifies active geographic products separately from satellite imagery.
+  identifies the active print snapshot. Its manifest references numerical
+  layer UUIDs and a reusable contour fingerprint.
+- `terrain_layer`: UUID, compresa, resolution key, numerical fingerprint,
+  manifest, active flag, creation and supersession times. At most one active
+  product exists per compresa/resolution (a partial unique constraint).
+  The manifest records immutable numerical sources and prepared coverage.
+  A nullable protected `legacy_revision` reference allows reuse of an older
+  complete tile directory without copying its contents. Derived products have
+  no domain edit version or audit history.
 - `terrain_import`: private staging UUID, owner, lifecycle state, file offsets,
   inspection results, options and timestamps. Staging is not a domain edit
   and has no audit history; accepted datasets have their own audited record.

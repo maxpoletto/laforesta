@@ -31,7 +31,7 @@ def reset_terrain():
     from apps.base.digests import mark_stale
     from apps.base.models import (
         TerrainDataset, TerrainDatasetRevision, TerrainImport,
-        TerrainRefresh, TerrainRevision, TerrainSource,
+        TerrainLayer, TerrainRefresh, TerrainRevision, TerrainSource,
     )
 
     if settings.ABIES_INSTANCE != 'local':
@@ -67,6 +67,7 @@ def reset_terrain():
                 with transaction.atomic():
                     TerrainRefresh.objects.update(terrain_revision=None, state=TerrainRefresh.State.QUEUED,
                                                   terrain_only=True, retry_at=None, failure={})
+                    TerrainLayer.objects.all().delete()
                     TerrainRevision.objects.all().delete()
                     TerrainImport.objects.all().delete()
                     TerrainDataset.objects.update(current_revision=None)

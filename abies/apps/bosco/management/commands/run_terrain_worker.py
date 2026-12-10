@@ -34,10 +34,13 @@ class Command(BaseCommand):
         TerrainRefresh.objects.filter(state=TerrainRefresh.State.RUNNING).update(
             state=TerrainRefresh.State.QUEUED,
         )
-        next_check = 0
+        next_check = next_cleanup = 0
 
         def check_schedule():
-            nonlocal next_check
+            nonlocal next_check, next_cleanup
+            if time.monotonic() >= next_cleanup:
+                terrain_products.prune(timezone.now())
+                next_cleanup = time.monotonic() + 5 * 60
             if time.monotonic() < next_check:
                 return
             now = timezone.now()

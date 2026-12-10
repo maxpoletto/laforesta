@@ -1,12 +1,12 @@
 """Run automatic and imported DTMs through one regional publication."""
 import gzip
-from shutil import rmtree
+import json
 from collections import defaultdict
 from io import BytesIO
 
 from django.conf import settings
 
-from apps.base.models import TerrainDataset
+from apps.base.models import TerrainDataset, TerrainLayer, TerrainRefresh
 from apps.bosco import hillshade, terrain_context, terrain_products as products, terrain_rasters as rasters
 from apps.bosco import terrain_storage as storage
 
@@ -35,29 +35,68 @@ def build(region, progress=lambda: None):
     captured = products.inputs(region)
     if not captured['bounds']:
         return None
-    ensure_ingv(region, captured['bounds'])
+    previous = list(TerrainLayer.objects.filter(region=region, active=True).select_related('region'))
+    prepared = captured['bounds']
+    for product in previous:
+        prepared = products.expanded_bounds(product.manifest['layer']['bounds'], prepared)
+    ensure_ingv(region, prepared)
     captured = products.inputs(region)
-    from apps.base.models import TerrainRefresh
     job = TerrainRefresh.objects.select_related('terrain_revision').filter(pk=region.pk).first()
     if (job and products.ready(job.terrain_revision, region.map_key, check_tiles=True)
             and job.terrain_revision.fingerprint == captured['fingerprint']):
         return job.terrain_revision
+    groups = defaultdict(list)
+    for item in products.inputs(region, prepared)['rasters']:
+        groups[f'{max(1, round(item["resolution"]))}m'].append(item)
+    active = {row.key: row for row in previous}
+    # Existing complete installations can adopt their numerical products in
+    # place. The old input signature proves the sources only before an edit;
+    # newer manifests retain the numerical source snapshot explicitly.
+    if not previous and job and products.ready(job.terrain_revision, region.map_key, check_tiles=True):
+        old = job.terrain_revision
+        old_bounds = old.manifest['bounds']
+        for descriptor in old.manifest.get('layers', []):
+            key = descriptor['key']
+            old_items = [item for item in old.manifest.get('sources', [])
+                         if f'{max(1, round(item["resolution"]))}m' == key]
+            current_items = [item for item in products.inputs(region, old_bounds)['rasters']
+                             if f'{max(1, round(item["resolution"]))}m' == key]
+            if old.fingerprint != captured['fingerprint'] and (not old_items or
+                    products.numerical_fingerprint(old_items, old_bounds) != products.numerical_fingerprint(current_items, old_bounds)):
+                continue
+            if not products.contains(old_bounds, captured['bounds']):
+                continue
+            active[key] = TerrainLayer.objects.create(region=region, key=key, legacy_revision=old,
+                fingerprint=products.numerical_fingerprint(current_items, old_bounds),
+                manifest={'layer': descriptor, 'sources': current_items})
+    usable, product_ids = {}, []
+    for key, items in sorted(groups.items()):
+        product = active.get(key)
+        bounds = products.expanded_bounds(product.manifest['layer']['bounds'] if product else None, prepared)
+        items = [item for item in products.inputs(region, bounds)['rasters']
+                 if f'{max(1, round(item["resolution"]))}m' == key]
+        fingerprint = products.numerical_fingerprint(items, bounds)
+        if not (product and product.fingerprint == fingerprint and products.layer_ready(product, check_tiles=True)):
+            with storage.staging() as layer_stage:
+                descriptor = rasters.build_layer(items, bounds, layer_stage, key, progress)
+                product = products.publish_layer(region, layer_stage, key, items, bounds, descriptor)
+            if product is None:
+                return None
+        elif product.manifest['sources'] != items:
+            # Attribution is presentation metadata. Update the catalog without
+            # replacing immutable tile bytes or changing numerical identity.
+            product.manifest = {**product.manifest, 'sources': items,
+                                'layer': {**product.manifest['layer'], **rasters.source_credits(items)}}
+            product.save(update_fields=['manifest'])
+        product_ids.append(str(product.pk))
+        if product.manifest['layer']['coverage'] > 0:
+            usable[key] = items
+    obsolete = TerrainLayer.objects.filter(region=region, active=True).exclude(key__in=groups)
+    from django.utils import timezone
+    obsolete.update(active=False, superseded_at=timezone.now())
     with storage.staging() as stage:
-        groups = defaultdict(list)
-        for item in captured['rasters']:
-            nominal = max(1, round(item['resolution']))
-            groups[f'{nominal}m'].append(item)
-        layers, usable = [], {}
-        for key, items in sorted(groups.items()):
-            layer = rasters.build_layer(items, captured['bounds'], stage, key, progress)
-            if layer['coverage'] > 0:
-                layers.append(layer)
-                usable[key] = items
-            else:
-                rmtree(stage / 'hillshade' / key)
-                (stage / f'thumbnail-{key}.png').unlink()
-        payload = terrain_context.build(region, captured, usable, progress)
+        payload = terrain_context.build(region, {**captured, 'prepared_bounds': prepared}, usable, progress)
         with gzip.open(stage / 'print-context.json.gz', 'wt') as stream:
-            import json
             json.dump(payload, stream, ensure_ascii=False, allow_nan=False)
-        return products.publish(region, stage, captured, {'layers': layers})
+        return products.publish(region, stage, captured, {'layers': [], 'products': product_ids,
+                                 'contours': payload['build'].get('contour_product')})

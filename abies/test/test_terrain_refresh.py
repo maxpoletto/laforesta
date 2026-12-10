@@ -228,7 +228,9 @@ def test_worker_rebuilds_print_context_after_a_parcel_edit_without_credentials(
     first = b''.join(response.streaming_content)
     target = terrain_storage.revision_path(region.map_key, TerrainRefresh.objects.get().terrain_revision_id) / 'print-context.json.gz'
     context = json.loads(gzip.decompress(first))
-    assert {feature['properties']['layer'] for feature in context['features']} == {'roads', 'contours'}
+    assert {feature['properties']['layer'] for feature in context['features']} == {'roads'}
+    contours = json.loads(gzip.decompress(terrain_storage.contour_path(context['build']['contour_product']).read_bytes()))
+    assert {feature['properties']['layer'] for feature in contours['features']} == {'contours'}
     assert client.get(terrain_url).json()['state'] == 'credentials'
 
     # A manual refresh with unchanged parcels can reuse the existing context.

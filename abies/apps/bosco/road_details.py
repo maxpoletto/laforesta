@@ -12,7 +12,7 @@ from django.views.decorators.http import require_GET
 from django.views.decorators.gzip import gzip_page
 from rasterio.errors import RasterioError
 
-from apps.base.models import MapFeature, TerrainRefresh
+from apps.base.models import MapFeature, TerrainLayer, TerrainRefresh
 from apps.bosco import terrain_products as products, terrain_rasters as rasters
 
 logger = logging.getLogger(__name__)
@@ -47,17 +47,24 @@ def route_samples(geometry):
 
 
 def elevation_details(road, distances, positions, edges):
-    job = TerrainRefresh.objects.select_related('terrain_revision').filter(pk=road.region_id).first()
-    revision = job.terrain_revision if job else None
-    if not products.ready(revision, road.region.map_key):
-        return None, None
-    captured = products.inputs(road.region)
-    if revision.fingerprint != captured['fingerprint']:
-        return None, None
-    keys = {layer['key'] for layer in revision.manifest['layers']}
+    published = {}
+    layers = list(TerrainLayer.objects.filter(region_id=road.region_id, active=True).select_related('region'))
+    if layers:
+        published = {product.key: {'rasters': product.manifest['sources'], 'bounds': product.manifest['layer']['bounds']}
+                     for product in layers if product.manifest['layer']['coverage'] > 0 and products.layer_ready(product)}
+    else:
+        job = TerrainRefresh.objects.select_related('terrain_revision').filter(pk=road.region_id).first()
+        revision = job.terrain_revision if job else None
+        if products.ready(revision, road.region.map_key):
+            items = revision.manifest.get('sources')
+            if items is None and revision.fingerprint == products.inputs(road.region)['fingerprint']:
+                items = products.inputs(road.region)['rasters']
+            for descriptor in revision.manifest['layers']:
+                published[descriptor['key']] = {'rasters': items or [], 'bounds': revision.manifest['bounds']}
     # Use the finest available resolution for both the range and the profile.
     for resolution in (1, 10):
-        if f'{resolution}m' not in keys:
+        captured = published.get(f'{resolution}m')
+        if not captured:
             continue
         items = [item for item in captured['rasters'] if max(1, round(item['resolution'])) == resolution]
         if not items:

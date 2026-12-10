@@ -8,18 +8,29 @@ files in `sources/`. Immutable `datasets/<revision UUID>/manifest.json`
 files describe their interpretation, source attribution and optional survey
 date; SQLite records the corresponding dataset revisions and current references.
 
-Published terrain data for a compresa live in
-`regions/<compresa map UUID>/revisions/<terrain revision UUID>/`. It contains
-`manifest.json`, `hillshade/<layer>/<z>/<x>/<y>.png`, layer thumbnails and
-`print-context.json.gz`. Candidate products are built in `.staging` on the
-same filesystem, validated, flushed and renamed before a SQLite transaction
-advances the active pointer. A changed input fingerprint rejects a stale
-candidate. Readers can request only published revisions.
+Published hillshade for each resolution lives in
+`regions/<compresa map UUID>/layers/<product UUID>/`. Its manifest records the
+prepared bounds and numerical source snapshot; tiles live in
+`hillshade/<resolution>/<z>/<x>/<y>.png`, beside the thumbnail. Printable
+metadata lives separately in `regions/<compresa map UUID>/revisions/<UUID>/`,
+with `manifest.json` and `print-context.json.gz`. It references reusable
+`contours/<numerical fingerprint>.json.gz` files. A new print snapshot does
+not copy hillshade tiles or contour coordinates.
 
-Superseded regional products remain available for at least 24 hours after
-supersession. The current revision is never removed by age. Unreferenced
-regional output is collected after the same grace period. Satellite imagery
-has a separate publication pointer.
+Candidates are built in `.staging` on the same filesystem, validated, flushed
+and renamed before a SQLite transaction advances their publication references.
+The numerical publication check compares source interpretation and coverage;
+the print check also compares editable map versions and presentation metadata.
+A stale print candidate cannot replace the current context, even when its
+numerical products remain valid. Complete older installations can adopt their
+tile directories in place when their stored inputs prove numerical equivalence.
+
+Superseded terrain products have a ten-minute grace period. The worker checks
+cleanup every five minutes, including progress callbacks during a build.
+Active layers, current print context and products referenced by retained print
+snapshots remain available regardless of age. Unreferenced candidate output
+expires after the same grace period. Accepted source rasters are retained.
+Satellite imagery has a separate pointer and retains its 24-hour grace period.
 
 Backups and runtime mirrors retain accepted source rasters and dataset
 metadata. They omit upload staging and derived caches/products. The worker
@@ -59,9 +70,18 @@ Manually supplied DTMs are imported again through **Dati dei terreni**.
 ## Numerical raster pipeline
 
 The terrain worker retains numerical INGV downloads as accepted sources and
-uses this pipeline for regional terrain revisions. A matching source window
-is reused; changed published geography invalidates the derived products.
+uses this pipeline for regional terrain products. A matching source window
+is reused. Requested coverage includes published parcels and roads plus a
+500 m margin; drawings do not enlarge it. Existing prepared coverage is kept
+when the requested extent shrinks. Expansion retains the old rectangle and
+adds the newly required coverage.
 Hillshade preparation does not require Copernicus credentials.
+
+Numerical fingerprints include source checksums, CRS, NoData interpretation,
+spacing, source priority and processing settings. Names, feature versions,
+attribution and parcel masks do not invalidate hillshade or contours. Known
+NoData gaps remain transparent and do not cause repeated rebuilds. Parcel
+mask/statistics and print metadata updates have separate dependencies.
 
 `terrain_rasters.py` prepares tiled, losslessly compressed numerical caches
 with overviews. Cache identities include the source checksum, CRS, NoData
@@ -127,11 +147,11 @@ contains NDVI, NDMI and EVI independently of the basemap.
 ## Road elevation measurements
 
 Bosco's road modal samples numerical DTMs from the compresa's published
-terrain data. Their input fingerprint must match the current published map
-and accepted dataset revisions. An accepted source becomes usable for road
+terrain data. Sampling uses the immutable sources recorded in the published
+product, independently of later map edits. An accepted source becomes usable for road
 measurements after the worker publishes the corresponding terrain data.
-When the published data are missing or out of date, the modal still shows
-basic road details while the worker refreshes the geographic layers.
+When published elevations are missing, the modal still shows basic road
+details. Existing published elevations remain usable while replacements build.
 
 Profiles, gradients and elevation extrema are computed on the server for each
 read request. Bosco retains the response in its shared in-memory client cache,
@@ -157,7 +177,7 @@ the WGS84 ellipsoid; heights retain the DTM's vertical reference.
 
 ## Printed contours
 
-The terrain worker publishes print context with the hillshade revision.
+The terrain worker publishes print context independently of hillshade.
 Contours use the finest accepted DTM resolution covering the compresa,
 respect source priority and leave missing elevations as gaps. Contour labels
 retain the source model's elevation zero; horizontal reprojection does not

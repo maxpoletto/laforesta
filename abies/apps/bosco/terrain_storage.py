@@ -32,6 +32,16 @@ def revision_path(map_key, revision):
     return settings.TERRAIN_DIR / 'regions' / str(UUID(str(map_key))) / 'revisions' / str(UUID(str(revision)))
 
 
+def layer_path(map_key, product):
+    return settings.TERRAIN_DIR / 'regions' / str(UUID(str(map_key))) / 'layers' / str(UUID(str(product)))
+
+
+def contour_path(fingerprint):
+    if not re.fullmatch('[a-f0-9]{64}', fingerprint):
+        raise ValueError('Invalid contour fingerprint')
+    return settings.TERRAIN_DIR / 'contours' / f'{fingerprint}.json.gz'
+
+
 def sync_tree(path):
     for root, _, files in os.walk(path, topdown=False):
         for name in files:
