@@ -7,6 +7,7 @@ from django.http import JsonResponse
 from django.shortcuts import get_object_or_404
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
+from django.views.decorators.gzip import gzip_page
 
 from apps.base import cartography_leases as leases
 from apps.base.auth import require_writer
@@ -21,6 +22,7 @@ from config import strings as S
 @require_writer
 @require_POST
 @never_cache
+@gzip_page
 @leases.lease_errors
 @transaction.atomic
 def manage(request, region_id, action):

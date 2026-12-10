@@ -40,6 +40,7 @@ def test_two_editors_get_fresh_geometry(live_server, client, writer_user, parcel
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize('width', [1280, 390])
 def test_large_sidebar_lists(live_server, client, writer_user, parcels, settings, width):
+    import math
     from shapely.geometry import box, mapping
     from apps.base.models import MapDrawing, MapFeature
 
@@ -48,7 +49,10 @@ def test_large_sidebar_lists(live_server, client, writer_user, parcels, settings
                               geometry=mapping(box(15.999, 37.999, 16.011, 38.006)))
     MapDrawing.objects.bulk_create([
         MapDrawing(region=region, name=f'Traccia {i:02}', parts=[
-            {'type': 'Point', 'coordinates': [16 + (i % 10) * .001, 38 + (i // 10) * .001]},
+            ({'type': 'Point', 'coordinates': [16.009, 38.004]} if i == 49 else
+             {'type': 'LineString', 'coordinates': [
+                 [16 + (i % 10) * .001 + j * .0000002,
+                  38 + (i // 10) * .001 + math.sin(j / 50) * .0001] for j in range(2000)]}),
         ]) for i in range(50)
     ])
     client.force_login(writer_user)
@@ -58,6 +62,7 @@ def test_large_sidebar_lists(live_server, client, writer_user, parcels, settings
                                  'TEST_SESSION': client.cookies[settings.SESSION_COOKIE_NAME].value},
                             capture_output=True, text=True, timeout=60)
     assert result.returncode == 0, result.stdout + result.stderr
+    print(result.stdout.strip())
 
 
 @pytest.fixture

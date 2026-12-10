@@ -7,6 +7,7 @@ from django.db.models.functions import Lower
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.views.decorators.http import require_GET, require_POST
+from django.views.decorators.gzip import gzip_page
 
 from apps.base.auth import require_writer
 from apps.base import cartography_leases as leases
@@ -165,6 +166,7 @@ def pending_uploads(region_id):
 @login_required
 @require_writer
 @require_GET
+@gzip_page
 @transaction.atomic
 def workspace(request, region_id):
     region = get_object_or_404(Region, pk=region_id)

@@ -12,14 +12,15 @@ The terrain worker also builds hillshade and printable-map vectors. Accepted
 DTM sources and immutable geographic products live under `TERRAIN_DIR`.
 Each hillshade resolution has its own active product; print context has a
 separate publication pointer and references reusable contour coordinates.
+External road and water coordinates are also cached by their own identity.
 The regional terrain catalog revalidates by ETag and lists these independent
 identities. Map clients keep unchanged products and replace only changed
 ones. Legacy standalone context snapshots use `MAP_CONTEXT_DIR`.
 The read endpoint checks the parcel-geometry fingerprint and never fetches
 external data.
 The browser revalidates the catalog and print metadata through the shared
-conditional cache. Immutable contour coordinates are cached by numerical
-identity. Print preparation checks the source GeoJSON validators against its
+conditional cache. Immutable contour and external-vector coordinates are
+cached independently by product identity. Print preparation checks the source GeoJSON validators against its
 catalog snapshot and retries once if geometry or retained files changed
 between requests. It never clears unrelated caches or reloads the page.
 
@@ -477,6 +478,9 @@ release use the corresponding `/lease/renew/` and `/lease/release/` endpoints.
 These operational requests use live tokens, have no domain nonce receipt and
 reject a `nonce` field: replaying an old success cannot establish ownership.
 Heartbeat responses omit geometry and do not advance the draft's baseline.
+Workspace and acquisition snapshots support gzip. Their compression happens
+after the transaction releases SQLite's writer; network transfer holds no
+database lock.
 
 The client `MapEditSession` shares acquisition, heartbeat and final-save retry
 handling across Cartografia and Bosco property forms. Before a new save it

@@ -6,6 +6,27 @@ import pytest
 pytestmark = pytest.mark.django_db
 
 
+def test_fresh_edit_snapshots_are_compressed_for_mobile_connections(client, writer_user, parcels):
+    import gzip
+    import json
+    from apps.base.models import MapDrawing
+    region = parcels[0].region
+    MapDrawing.objects.create(region=region, name='Long walk', parts=[{'type': 'LineString',
+        'coordinates': [[16 + index / 1e6, 38] for index in range(2000)]}])
+    client.force_login(writer_user)
+    root = f'/api/impostazioni/cartography/{region.pk}/'
+    for response in (client.get(root, HTTP_ACCEPT_ENCODING='gzip'),
+                     client.post(root + 'lease/acquire/', {'token': str(uuid4())},
+                                 content_type='application/json', HTTP_ACCEPT_ENCODING='gzip')):
+        assert response.status_code == 200
+        assert response['Content-Encoding'] == 'gzip'
+        decoded = gzip.decompress(response.content)
+        assert len(response.content) < len(decoded) / 3
+        data = json.loads(decoded)
+        workspace = data.get('workspace', data)
+        assert len(workspace['drawings'][0]['parts'][0]['coordinates']) == 2000
+
+
 def test_api_acquisition_and_guarded_writes_use_live_ownership(client, writer_user, regions):
     from apps.base.models import CartographyLease, MapDrawing
 

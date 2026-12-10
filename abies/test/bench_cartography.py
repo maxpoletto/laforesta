@@ -77,6 +77,14 @@ console.log(`Undo (${process.version}): ${((timings[4] + timings[5]) / 2).toFixe
     print(result.stdout.strip())
 
 
+def measure_edit_entry(client, region_url):
+    token = str(uuid.uuid4())
+    results = [run_request(lambda: client.post(region_url + 'lease/acquire/', {'token': token},
+                content_type='application/json', HTTP_ACCEPT_ENCODING='gzip')) for _ in range(RUNS + 1)]
+    report('Fresh edit entry POST', [elapsed for elapsed, _ in results[1:]], results[-1][1])
+    assert client.post(region_url + 'lease/release/', {'token': token}, content_type='application/json').status_code == 200
+
+
 def test_large_compresa(client, writer_user, regions, eclasses):
     region, eclass = regions[0], eclasses[0]
     client.force_login(writer_user)
@@ -104,6 +112,7 @@ def test_large_compresa(client, writer_user, regions, eclasses):
     drawing = MapDrawing.objects.create(region=region, source=source, name=source.name, parts=walk_parts(records))
 
     workspace = measure_get(client, region_url, 'Workspace GET with walk')
+    measure_edit_entry(client, region_url)
     measure_get(client, '/api/geo/map.geojson', 'Published map GET')
 
     middle = GRID_SIDE // 2
@@ -128,7 +137,8 @@ def test_large_compresa(client, writer_user, regions, eclasses):
             timings.append(elapsed)
     report('Boundary save POST', timings, response)
 
-    parts = workspace.json()['drawings'][0]['parts']
+    raw = gzip.decompress(workspace.content) if workspace.get('Content-Encoding') == 'gzip' else workspace.content
+    parts = json.loads(raw)['drawings'][0]['parts']
     measure_undo(parts)
     timings = []
     for repeat in range(RUNS + 1):

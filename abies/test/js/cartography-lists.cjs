@@ -15,6 +15,7 @@ const {observeMaps} = require('./map-browser.cjs');
     const errors = [];
     page.on('console', message => { if (message.type() === 'error') console.error(message.text()); });
     page.on('pageerror', e => {errors.push(e.stack); console.error(e.stack);});
+    const started = performance.now();
     await page.goto(`${url}/impostazioni?scheda=cartografia&c=${process.env.TEST_REGION}`);
     const rows = page.locator('#cartography-drawings li');
     await rows.last().waitFor().catch(async error => {
@@ -22,10 +23,13 @@ const {observeMaps} = require('./map-browser.cjs');
       throw error;
     });
     assert.equal(await rows.count(), 50);
+    const loadedMs = performance.now() - started;
+    const filterStarted = performance.now();
     const filter = page.locator('[data-map-filter=drawing]');
     await filter.fill('TRACCIA 49');
     assert.equal(await page.locator('#cartography-drawings li:visible').count(), 1);
     assert.equal(await rows.last().isVisible(), true);
+    const filteredMs = performance.now() - filterStarted;
     await filter.fill('absent');
     assert.equal(await page.locator('[data-no-match=drawing]').isVisible(), true);
     await page.locator('#cartography-drawings-label').click();
@@ -59,13 +63,19 @@ const {observeMaps} = require('./map-browser.cjs');
     assert.equal(await visibleCount(), 0);
     assert.equal(await page.locator('#cartography-drawings [data-action=toggle-item][aria-pressed=true]').count(), 4);
     assert.equal(await rows.last().locator('[data-action=toggle-item]').isDisabled(), true);
+    const restoredAt = performance.now();
     await group.click();
     assert.equal(await visibleCount(), 4, 'The group eye restores the four chosen drawings');
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const restoredMs = performance.now() - restoredAt;
     await page.locator('[data-action=edit]').click();
+    await page.locator('#cartography-map [data-action=save]').waitFor();
     await group.click();
     assert.equal(await visibleCount(), 0);
     assert.equal(await page.evaluate(() => window.testEditor.preview.getLayers().length), 1,
       'Hiding reference layers leaves the active editing preview visible');
     assert.deepEqual(errors, []);
+    console.log(JSON.stringify({viewport: width, drawings: 50, coordinates: 98001,
+      load_ms: Math.round(loadedMs), filter_ms: Math.round(filteredMs), restore_four_ms: Math.round(restoredMs)}));
   } finally { await browser.close(); }
 })().catch(error => {console.error(error); process.exitCode = 1;});
