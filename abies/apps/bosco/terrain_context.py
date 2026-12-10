@@ -1,6 +1,7 @@
 """Printable metadata references contours independently of edited geography."""
 import gzip
 import json
+from io import TextIOWrapper
 import numpy as np
 import rasterio
 from django.conf import settings
@@ -12,6 +13,29 @@ from shapely.geometry import LineString, box, mapping
 from apps.base.models import TerrainRefresh, TerrainRevision
 from apps.bosco import map_context, terrain_rasters as rasters, terrain_storage as storage
 from apps.bosco.map_context_data import MapContextError, context_path, published_region_geometry, read_context
+from config.constants import TERRAIN_CONTOUR_INTERVAL_M, TERRAIN_CONTOUR_VERSION, TERRAIN_VECTOR_VERSION
+
+
+def _known_product(kind, key):
+    from apps.bosco.terrain_products import context_ready
+    if not key:
+        return False
+    expected = TerrainRevision.objects.filter(**{f'manifest__{kind}': key}).order_by('-created_at').values_list(
+        f'manifest__{kind}_sha256', flat=True).first()
+    return context_ready(kind, key, expected)
+
+
+def _write_product(kind, key, payload):
+    path = storage.context_product_path(kind, key)
+    with storage.staging() as stage:
+        candidate = stage / 'context.json.gz'
+        with candidate.open('wb') as raw, gzip.GzipFile(fileobj=raw, mode='wb', mtime=0) as compressed:
+            with TextIOWrapper(compressed, encoding='utf-8') as stream:
+                json.dump(payload, stream, sort_keys=True, ensure_ascii=False, allow_nan=False, separators=(',', ':'))
+        storage.sync_tree(stage)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        candidate.replace(path)
+        storage.sync_parents(path.parent)
 
 
 def contours(items, bounds, interval=20, progress=lambda: None):
@@ -58,7 +82,13 @@ def build(region, captured, groups, progress=lambda: None):
     if previous:
         from apps.bosco.terrain_products import expanded_bounds
         bounds = expanded_bounds(previous.get('bbox'), bounds)
-    if previous and previous.get('bbox') == bounds:
+    vector_version = captured.get('vector_version', TERRAIN_VECTOR_VERSION)
+    old_build = previous.get('build', {}) if previous else {}
+    vector_key = old_build.get('vector_product')
+    reusable = previous and previous.get('bbox') == bounds and old_build.get('vector_version', 1) == vector_version
+    if reusable and _known_product('vectors', vector_key):
+        timestamp = previous.get('osm_timestamp')
+    elif reusable and not vector_key:
         vectors = [item for item in previous['features'] if item['properties']['layer'] in ('roads', 'water')]
         timestamp = previous.get('osm_timestamp')
     else:
@@ -67,39 +97,42 @@ def build(region, captured, groups, progress=lambda: None):
             raise MapContextError('Incomplete OSM data')
         vectors = map_context.osm_features(osm, bounds)
         timestamp = osm.get('osm3s', {}).get('timestamp_osm_base')
+        vector_key = None
+    if not vector_key:
+        vector_payload = {'type': 'FeatureCollection', 'features': vectors, 'bbox': bounds,
+                          'osm_timestamp': timestamp, 'version': vector_version}
+        vector_key = rasters.cache_key(vector_payload)
+        _write_product('vectors', vector_key, vector_payload)
     fingerprint, parcel_bounds = published_region_geometry(region)
+    contour_settings = captured.get('contour_settings', {'interval': TERRAIN_CONTOUR_INTERVAL_M,
+                                                        'version': TERRAIN_CONTOUR_VERSION})
+    interval = contour_settings['interval']
     if groups:
         finest = min(groups.values(), key=lambda items: min(item['resolution'] for item in items))
-        contour_key = rasters.cache_key(['contours', rasters.numerical_sources(finest), bounds, 20, rasters.PIPELINE])
+        contour_key = rasters.cache_key(['contours', rasters.numerical_sources(finest), bounds, contour_settings, rasters.PIPELINE])
         providers = sorted({item.get('metadata', {}).get('provider', '') for item in finest})
         attribution = sorted({' · '.join(filter(None, (item.get('metadata', {}).get('provider'),
                                                         item.get('metadata', {}).get('reference')))) for item in finest})
         dem_source = ', '.join(providers)
     else:
-        contour_key = rasters.cache_key(['contours', 'copernicus-glo-30', bounds, 20, rasters.PIPELINE])
+        contour_key = rasters.cache_key(['contours', 'copernicus-glo-30', bounds, contour_settings, rasters.PIPELINE])
         dem_source, attribution = 'copernicus-glo-30', []
-    contour_path = storage.contour_path(contour_key)
-    from apps.bosco.terrain_products import contours_ready
-    expected = TerrainRevision.objects.filter(manifest__contours=contour_key).values_list(
-        'manifest__contour_sha256', flat=True).first()
-    if not contours_ready(contour_key, expected):
-        if captured.get('adopt_contours') and previous and previous.get('bbox') == bounds:
+    if not _known_product('contours', contour_key):
+        if (captured.get('adopt_contours') and previous and previous.get('bbox') == bounds
+                and old_build.get('contour_interval_m', 20) == interval
+                and old_build.get('contour_version', 1) == contour_settings['version']):
             lines = [feature for feature in previous['features'] if feature['properties']['layer'] == 'contours']
         elif groups:
-            lines = contours(finest, bounds, progress=progress)
+            lines = contours(finest, bounds, interval=interval, progress=progress)
         else:
             data, transform_ = map_context.elevation_grid(bounds, None)
-            lines = map_context.contour_features(data, transform_, bounds, 20)
-        with storage.staging() as stage:
-            with gzip.open(stage / 'contours.json.gz', 'wt') as stream:
-                json.dump({'type': 'FeatureCollection', 'features': lines}, stream, allow_nan=False)
-            storage.sync_tree(stage)
-            contour_path.parent.mkdir(parents=True, exist_ok=True)
-            (stage / 'contours.json.gz').replace(contour_path)
-            storage.sync_parents(contour_path.parent)
+            lines = map_context.contour_features(data, transform_, bounds, interval)
+        _write_product('contours', contour_key, {'type': 'FeatureCollection', 'features': lines})
     return {'type': 'FeatureCollection', 'available': True, 'schema_version': 1,
             'region': region.name, 'region_key': str(region.map_key), 'bbox': bounds, 'parcel_bbox': parcel_bounds,
-            'built_at': timezone.now().isoformat(), 'osm_timestamp': timestamp, 'features': vectors,
-            'build': {'geometry_hash': fingerprint, 'buffer_m': 500, 'contour_interval_m': 20,
+            'built_at': timezone.now().isoformat(), 'osm_timestamp': timestamp, 'features': [],
+            'build': {'geometry_hash': fingerprint, 'buffer_m': 500, 'contour_interval_m': interval,
+                      'contour_version': contour_settings['version'],
+                      'vector_product': vector_key, 'vector_version': vector_version,
                       'contour_product': contour_key,
                       'dem_source': dem_source, 'dem_attribution': ', '.join(attribution)}}

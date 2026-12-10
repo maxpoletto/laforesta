@@ -164,3 +164,25 @@ def test_missing_published_tile_queues_regeneration(parcels):
     assert not products.ready(revision, region.map_key, check_tiles=True)
     terrain_queue.schedule(timezone.now().replace(hour=12))
     assert TerrainRefresh.objects.get(pk=region.pk).state == 'queued'
+
+
+@pytest.mark.parametrize('kind', ['print', 'hillshade'])
+def test_deleted_compresa_cancels_an_in_progress_publication(parcels, kind):
+    from apps.base.models import Parcel, Region, TerrainLayer
+    region = parcels[0].region
+    MapFeature.objects.create(parcel=parcels[0], geometry=mapping(box(16, 38, 16.001, 38.001)))
+    captured = products.inputs(region)
+    worker_region = Region.objects.get(pk=region.pk)
+    with storage.staging() as stage:
+        manifest = candidate(stage)
+        MapFeature.objects.filter(parcel__region=region).delete()
+        Parcel.objects.filter(region=region).delete()
+        region.delete()
+        if kind == 'print':
+            result = products.publish(worker_region, stage, captured, manifest)
+        else:
+            result = products.publish_layer(worker_region, stage, '1m', [], captured['bounds'], manifest['layers'][0])
+    assert result is None
+    assert not TerrainRefresh.objects.exists()
+    assert not TerrainLayer.objects.exists()
+    assert not TerrainRevision.objects.exists()

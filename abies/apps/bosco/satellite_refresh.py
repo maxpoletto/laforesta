@@ -316,7 +316,6 @@ def refresh(job, now, progress=lambda: None):
 
 
 def prune(now):
-    terrain_products.prune(now)
     cutoff = now - RETENTION
     expired = SatelliteRevision.objects.filter(superseded_at__lte=cutoff, terrainrefresh__isnull=True)
     for row in expired.select_related('region'):

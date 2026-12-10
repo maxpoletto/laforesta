@@ -554,6 +554,9 @@ labels retain the elevation model's vertical reference and meter units.
 Hillshade resolutions and print context have independent publication IDs.
 Print metadata references a separately cached numerical contour file, so
 geometry and label edits do not copy or regenerate tiles and contours.
+OSM roads and water likewise live in a shared immutable vector resource.
+Contour settings and external vector processing versions are separate from
+the hillshade pipeline version.
 The small regional catalog has a content ETag; an unchanged catalog returns
 304. A changed catalog replaces only the affected selected basemap, keeping
 other tiles, map view and local edit state. Entry, return to a visible tab,

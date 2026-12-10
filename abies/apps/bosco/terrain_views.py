@@ -39,9 +39,10 @@ def catalog(request, region_id):
     current_print = available and row.fingerprint == products.inputs(region)['fingerprint']
     print_context = {'id': str(row.pk), 'url': f'/api/bosco/map-context/{region.pk}/?revision={row.pk}',
                      'geometry': map_representation()[1], 'roads': map_representation(roads=True)[1]} if current_print else None
-    if print_context and row.manifest.get('contours'):
-        key = row.manifest['contours']
-        print_context['contours'] = {'id': key, 'url': f'/api/bosco/terrain/{region.pk}/contours/{key}/'}
+    for kind in ('contours', 'vectors'):
+        if print_context and row.manifest.get(kind):
+            key = row.manifest[kind]
+            print_context[kind] = {'id': key, 'url': f'/api/bosco/terrain/{region.pk}/{kind}/{key}/'}
     response = JsonResponse({'revision': str(row.pk) if available else None, 'print': print_context, 'layers': layers})
     etag = 'W/"' + hashlib.sha256(response.content).hexdigest() + '"'
     response['ETag'] = etag
@@ -75,11 +76,11 @@ def tile(request, region_id, revision, layer, z=None, x=None, y=None):
 
 @login_required
 @require_GET
-def contours(request, region_id, fingerprint):
-    if not TerrainRevision.objects.filter(region_id=region_id, manifest__contours=fingerprint).exists():
+def context_resource(request, region_id, fingerprint, kind):
+    if not TerrainRevision.objects.filter(region_id=region_id, **{f'manifest__{kind}': fingerprint}).exists():
         raise Http404
     try:
-        return conditional_file_response(request, storage.contour_path(fingerprint), content_type='application/geo+json',
+        return conditional_file_response(request, storage.context_product_path(kind, fingerprint), content_type='application/geo+json',
                                          content_encoding='gzip', cache_control=CACHE_NO_CACHE, use_etag=True)
     except FileNotFoundError as exc:
         raise Http404 from exc

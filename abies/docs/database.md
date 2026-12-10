@@ -57,7 +57,7 @@ tree heights, volumes and masses remain unchanged by reference edits.
 - `terrain_revision`: UUID, compresa, input fingerprint, product manifest,
   creation time and supersession time. `terrain_refresh.terrain_revision_id`
   identifies the active print snapshot. Its manifest references numerical
-  layer UUIDs and a reusable contour fingerprint.
+  layer UUIDs and reusable contour and external-vector fingerprints.
 - `terrain_layer`: UUID, compresa, resolution key, numerical fingerprint,
   manifest, active flag, creation and supersession times. At most one active
   product exists per compresa/resolution (a partial unique constraint).

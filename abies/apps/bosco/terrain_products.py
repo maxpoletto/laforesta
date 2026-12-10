@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import re
+import zlib
 from datetime import timedelta
 from shutil import rmtree
 from uuid import uuid4
@@ -17,7 +18,9 @@ from shapely.geometry import box
 from apps.base.models import Region, TerrainDataset, TerrainLayer, TerrainRefresh, TerrainRevision
 from apps.base.http import file_content_etag
 from apps.bosco import terrain_storage as storage
-from config.constants import TERRAIN_PIPELINE_VERSION
+from config.constants import (
+    TERRAIN_PIPELINE_VERSION, TERRAIN_CONTOUR_INTERVAL_M, TERRAIN_CONTOUR_VERSION, TERRAIN_VECTOR_VERSION,
+)
 
 RETENTION = timedelta(minutes=10)
 
@@ -41,6 +44,8 @@ def inputs(region, bounds=None):
                 rasters.extend({**r, 'dataset': dataset.pk, 'metadata': revision.metadata} for r in matching)
     description = {'geometry': map_signatures(region.pk).get(region.pk), 'bounds': bounds,
                    'datasets': revisions, 'pipeline': TERRAIN_PIPELINE_VERSION,
+                   'contour_settings': {'interval': TERRAIN_CONTOUR_INTERVAL_M, 'version': TERRAIN_CONTOUR_VERSION},
+                   'vector_version': TERRAIN_VECTOR_VERSION,
                    'region': list(Region.objects.values_list('pk', 'name', 'version').get(pk=region.pk))}
     signature = hashlib.sha256(json.dumps(description, sort_keys=True).encode()).hexdigest()
     return {**description, 'fingerprint': signature, 'rasters': rasters}
@@ -56,8 +61,9 @@ def ready(revision, map_key, *, check_tiles=False):
                            for layer in revision.manifest.get('layers', [])))
         expected = revision.manifest.get('context_sha256')
         present = present and (not expected or file_content_etag(root / 'print-context.json.gz') == f'"{expected}"')
-        if revision.manifest.get('contours'):
-            present = present and contours_ready(revision.manifest['contours'], revision.manifest.get('contour_sha256'))
+        for kind in ('contours', 'vectors'):
+            if revision.manifest.get(kind):
+                present = present and context_ready(kind, revision.manifest[kind], revision.manifest.get(kind + '_sha256'))
         if present and check_tiles:
             validate(root, revision.manifest)
             for product_id in revision.manifest.get('products', []):
@@ -65,7 +71,7 @@ def ready(revision, map_key, *, check_tiles=False):
                 if product is None or not layer_ready(product, check_tiles=True):
                     return False
         return present
-    except (OSError, ValueError, EOFError):
+    except (OSError, ValueError, EOFError, zlib.error):
         return False
 
 
@@ -112,16 +118,16 @@ def publish(region, stage, captured, manifest):
     manifest = {**manifest, 'revision': str(revision), 'region': str(region.map_key),
                 'fingerprint': captured['fingerprint'], 'bounds': captured['bounds'], 'schema': 1,
                 'sources': captured['rasters'], 'context_sha256': context_hash}
-    if manifest.get('contours'):
-        manifest['contour_sha256'] = file_content_etag(storage.contour_path(manifest['contours'])).strip('"')
+    for kind in ('contours', 'vectors'):
+        if manifest.get(kind):
+            manifest[kind + '_sha256'] = file_content_etag(storage.context_product_path(kind, manifest[kind])).strip('"')
     validate(stage, manifest)
     storage.write_json(stage / 'manifest.json', manifest)
     storage.promote(stage, storage.revision_path(region.map_key, revision))
     with transaction.atomic():
-        # Acquire SQLite's write lock before re-reading the accepted inputs.
-        TerrainRefresh.objects.get_or_create(region=region)
-        jobs = TerrainRefresh.objects.filter(pk=region.pk)
-        jobs.update(state=F('state'))
+        jobs = _locked_job(region)
+        if jobs is None:
+            return None
         if inputs(region)['fingerprint'] != captured['fingerprint']:
             jobs.update(state=TerrainRefresh.State.QUEUED)
             return None
@@ -139,15 +145,15 @@ def contains(outer, inner):
                 and outer[2] >= inner[2] and outer[3] >= inner[3])
 
 
-def contours_ready(key, expected=None):
+def context_ready(kind, key, expected=None):
     try:
-        path = storage.contour_path(key)
+        path = storage.context_product_path(kind, key)
         if expected:
             return file_content_etag(path) == f'"{expected}"'
         with gzip.open(path, 'rt') as stream:
             data = json.load(stream)
         return data.get('type') == 'FeatureCollection' and isinstance(data.get('features'), list)
-    except (OSError, ValueError, EOFError):
+    except (OSError, ValueError, EOFError, zlib.error):
         return False
 
 
@@ -211,16 +217,26 @@ def publish_layer(region, stage, key, items, bounds, descriptor):
     storage.write_json(stage / 'manifest.json', manifest)
     storage.promote(stage, storage.layer_path(region.map_key, product_id))
     with transaction.atomic():
-        TerrainRefresh.objects.get_or_create(region=region)
-        TerrainRefresh.objects.filter(pk=region.pk).update(state=F('state'))
+        jobs = _locked_job(region)
+        if jobs is None:
+            return None
         current = inputs(region)
         latest = [item for item in inputs(region, bounds)['rasters'] if f'{max(1, round(item["resolution"]))}m' == key]
         if not contains(bounds, current['bounds']) or numerical_fingerprint(latest, bounds) != fingerprint:
-            TerrainRefresh.objects.filter(pk=region.pk).update(state=TerrainRefresh.State.QUEUED)
+            jobs.update(state=TerrainRefresh.State.QUEUED)
             return None
         TerrainLayer.objects.filter(region=region, key=key, active=True).update(active=False, superseded_at=timezone.now())
         return TerrainLayer.objects.create(pk=product_id, region=region, key=key,
                                             fingerprint=fingerprint, manifest=manifest)
+
+
+def _locked_job(region):
+    # Obtain SQLite's writer before even a get_or_create SELECT. Upgrading a
+    # read snapshot after a concurrent commit would fail immediately in WAL.
+    if not Region.objects.filter(pk=region.pk).update(name=F('name')):
+        return None
+    TerrainRefresh.objects.get_or_create(region=region)
+    return TerrainRefresh.objects.filter(pk=region.pk)
 
 
 def prune(now):
@@ -248,10 +264,11 @@ def prune(now):
     for path in settings.TERRAIN_DIR.glob('regions/*/layers/*'):
         if path.is_dir() and not path.is_symlink() and path.name not in known_layers and path.stat().st_mtime < cutoff.timestamp():
             rmtree(path)
-    contours = {manifest.get('contours') for manifest in TerrainRevision.objects.values_list('manifest', flat=True)}
-    for path in settings.TERRAIN_DIR.glob('contours/*.json.gz'):
-        if path.name.removesuffix('.json.gz') not in contours and path.stat().st_mtime < cutoff.timestamp():
-            path.unlink()
+    for kind in ('contours', 'vectors'):
+        referenced = {manifest.get(kind) for manifest in TerrainRevision.objects.values_list('manifest', flat=True)}
+        for path in settings.TERRAIN_DIR.glob(f'{kind}/*.json.gz'):
+            if path.name.removesuffix('.json.gz') not in referenced and path.stat().st_mtime < cutoff.timestamp():
+                path.unlink()
 
 
 def recover():

@@ -60,7 +60,8 @@ def build(region, progress=lambda: None):
     if not previous and job and products.ready(job.terrain_revision, region.map_key, check_tiles=True):
         old = job.terrain_revision
         old_bounds = old.manifest['bounds']
-        legacy_description = {key: value for key, value in captured.items() if key not in ('region', 'fingerprint', 'rasters')}
+        legacy_description = {key: value for key, value in captured.items()
+                              if key not in ('region', 'fingerprint', 'rasters', 'contour_settings', 'vector_version')}
         import hashlib
         legacy_signature = hashlib.sha256(json.dumps(legacy_description, sort_keys=True).encode()).hexdigest()
         for descriptor in old.manifest.get('layers', []):
@@ -123,4 +124,5 @@ def build(region, progress=lambda: None):
         with gzip.open(stage / 'print-context.json.gz', 'wt') as stream:
             json.dump(payload, stream, ensure_ascii=False, allow_nan=False)
         return products.publish(region, stage, captured, {'layers': [], 'products': product_ids,
-                                 'contours': payload['build'].get('contour_product')})
+                                 'contours': payload['build'].get('contour_product'),
+                                 'vectors': payload['build'].get('vector_product')})

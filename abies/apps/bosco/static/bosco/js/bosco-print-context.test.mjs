@@ -97,12 +97,15 @@ assert.equal(calls[1].url, '/context-1/');
 assert.deepEqual(await C.loadPrintContext(null), { available: false });
 assert.equal(calls.length, 4);
 
-const descriptor = {id: 'print-2', url: '/context-2/', contours: {id: 'contour-a', url: '/contours-a/'}};
+const descriptor = {id: 'print-2', url: '/context-2/', contours: {id: 'contour-a', url: '/contours-a/'},
+  vectors: {id: 'vectors-a', url: '/vectors-a/'}};
 const combined = await C.loadPrintContext(1, descriptor);
-assert.equal(combined.features.length, features.length * 2);
+assert.equal(combined.features.length, features.length * 3);
 await C.loadPrintContext(1, {...descriptor, id: 'print-3', url: '/context-3/'});
 assert.equal(calls.filter(call => call.url === '/contours-a/').length, 1,
   'Print metadata revisions share cached immutable contour coordinates');
+assert.equal(calls.filter(call => call.url === '/vectors-a/').length, 1,
+  'Print metadata revisions share cached immutable external vectors');
 
 let snapshots = 0, catalogs = 0, missing = true;
 globalThis.fetch = async url => {

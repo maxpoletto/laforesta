@@ -37,9 +37,15 @@ def layer_path(map_key, product):
 
 
 def contour_path(fingerprint):
+    return context_product_path('contours', fingerprint)
+
+
+def context_product_path(kind, fingerprint):
+    if kind not in ('contours', 'vectors'):
+        raise ValueError('Invalid context product')
     if not re.fullmatch('[a-f0-9]{64}', fingerprint):
-        raise ValueError('Invalid contour fingerprint')
-    return settings.TERRAIN_DIR / 'contours' / f'{fingerprint}.json.gz'
+        raise ValueError('Invalid context fingerprint')
+    return settings.TERRAIN_DIR / kind / f'{fingerprint}.json.gz'
 
 
 def sync_tree(path):

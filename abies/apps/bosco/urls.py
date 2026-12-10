@@ -7,7 +7,8 @@ from apps.bosco import plan_source, production, road_details, terrain_views, vie
 urlpatterns = [
     path('roads/<int:road_id>/detail/', road_details.detail, name='bosco-road-detail'),
     path('terrain/<int:region_id>/layers/', terrain_views.catalog),
-    path('terrain/<int:region_id>/contours/<slug:fingerprint>/', terrain_views.contours),
+    path('terrain/<int:region_id>/contours/<slug:fingerprint>/', terrain_views.context_resource, {'kind': 'contours'}),
+    path('terrain/<int:region_id>/vectors/<slug:fingerprint>/', terrain_views.context_resource, {'kind': 'vectors'}),
     path('terrain/<int:region_id>/<uuid:revision>/hillshade/<slug:layer>/<int:z>/<int:x>/<int:y>.png', terrain_views.tile),
     path('terrain/<int:region_id>/<uuid:revision>/thumbnail-<slug:layer>.png', terrain_views.tile),
     path('plan-source/data/', plan_source.data_view, name='bosco-plan-source-data'),

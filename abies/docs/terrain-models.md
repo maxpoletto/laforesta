@@ -14,8 +14,9 @@ prepared bounds and numerical source snapshot; tiles live in
 `hillshade/<resolution>/<z>/<x>/<y>.png`, beside the thumbnail. Printable
 metadata lives separately in `regions/<compresa map UUID>/revisions/<UUID>/`,
 with `manifest.json` and `print-context.json.gz`. It references reusable
-`contours/<numerical fingerprint>.json.gz` files. A new print snapshot does
-not copy hillshade tiles or contour coordinates.
+`contours/<numerical fingerprint>.json.gz` and
+`vectors/<content fingerprint>.json.gz` files. A new print snapshot does
+not copy hillshade tiles, contours or external vector coordinates.
 
 Candidates are built in `.staging` on the same filesystem, validated, flushed
 and renamed before a SQLite transaction advances their publication references.
@@ -84,6 +85,10 @@ spacing, source priority and processing settings. Names, feature versions,
 attribution and parcel masks do not invalidate hillshade or contours. Known
 NoData gaps remain transparent and do not cause repeated rebuilds. Parcel
 mask/statistics and print metadata updates have separate dependencies.
+Contour interval and processing version have their own dependencies; changing
+them regenerates contours and print metadata while retaining hillshade.
+External vector processing has a separate version and coverage check. The
+settings live beside `TERRAIN_PIPELINE_VERSION` in `config/constants.py`.
 
 `terrain_rasters.py` prepares tiled, losslessly compressed numerical caches
 with overviews. Cache identities include the source checksum, CRS, NoData

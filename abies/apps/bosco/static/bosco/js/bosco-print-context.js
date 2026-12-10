@@ -19,14 +19,19 @@ export async function loadPrintContext(regionId, descriptor) {
   const key = `map_context_${regionId}_${descriptor?.id || 'legacy'}`;
   cache.register(key, descriptor?.url || `/api/bosco/map-context/${regionId}/`);
   const context = await cache.load(key);
-  if (!context.available || !descriptor?.contours) return context;
-  const contours = descriptor.contours;
-  const contourKey = `map_contours_${regionId}_${contours.id}`;
-  cache.register(contourKey, contours.url);
-  // Immutable contours are shared by many print snapshots. Catalog changes
-  // do not revalidate the same numerical product on every print operation.
-  const lines = cache.get(contourKey) || await cache.load(contourKey);
-  return {...context, features: [...context.features, ...lines.features]};
+  if (!context.available) return context;
+  const products = await Promise.all(['vectors', 'contours'].map(async kind => {
+    const resource = descriptor?.[kind];
+    if (!resource) return [];
+    const productKey = `map_${kind}_${regionId}_${resource.id}`;
+    cache.register(productKey, resource.url);
+    // Immutable coordinates are shared by many print snapshots. Catalog
+    // changes do not revalidate these unchanged products on every print.
+    const data = cache.get(productKey) || await cache.load(productKey);
+    return data.features;
+  }));
+  return products.every(features => !features.length) ? context
+    : {...context, features: [...context.features, ...products.flat()]};
 }
 
 export async function preparePrintContext(regionId, refreshSources) {

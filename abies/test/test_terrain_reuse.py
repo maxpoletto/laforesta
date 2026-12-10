@@ -31,7 +31,7 @@ def terrain_case(parcels, monkeypatch):
         path.parent.mkdir(parents=True)
         Image.new('RGBA', (256, 256), 'grey').save(path)
         Image.new('RGBA', (64, 64), 'grey').save(stage / f'thumbnail-{key}.png')
-        return {'key': key, 'nativeZoom': 0, 'resolution': 10, 'bounds': bounds, 'coverage': 1}
+        return {'key': key, 'nativeZoom': 0, 'resolution': int(key[:-1]), 'bounds': bounds, 'coverage': 1}
     def contours(*args, **kwargs):
         calls['contours'] += 1
         return []
@@ -201,6 +201,7 @@ def test_missing_or_corrupt_contours_are_repaired_without_new_tiles(terrain_case
     assert json.loads(gzip.decompress(path.read_bytes()))['type'] == 'FeatureCollection'
     assert calls['tiles'] == 1
     assert calls['contours'] == 2
+    assert terrain_builder.build(region).pk == repaired.pk
 
 
 def test_complete_legacy_products_are_adopted_without_reprocessing(terrain_case, settings):
@@ -215,7 +216,8 @@ def test_complete_legacy_products_are_adopted_without_reprocessing(terrain_case,
         payload = {'type': 'FeatureCollection', 'available': True, 'features': lines, 'bbox': captured['bounds']}
         (stage / 'print-context.json.gz').write_bytes(gzip.compress(json.dumps(payload).encode()))
         old = products.publish(region, stage, captured, {'layers': [layer]})
-    original = {key: value for key, value in captured.items() if key not in ('region', 'fingerprint', 'rasters')}
+    original = {key: value for key, value in captured.items()
+                if key not in ('region', 'fingerprint', 'rasters', 'contour_settings', 'vector_version')}
     old.fingerprint = hashlib.sha256(json.dumps(original, sort_keys=True).encode()).hexdigest()
     old.manifest.pop('sources')
     old.save(update_fields=['fingerprint', 'manifest'])
@@ -235,3 +237,51 @@ def test_complete_legacy_products_are_adopted_without_reprocessing(terrain_case,
     region.delete()
     assert not TerrainLayer.objects.exists()
     assert not TerrainRevision.objects.exists()
+
+
+def test_contour_settings_do_not_rebuild_hillshade(terrain_case, monkeypatch):
+    from apps.base.models import TerrainLayer
+    region, feature, dataset, item, calls = terrain_case
+    first = terrain_builder.build(region)
+    layer = TerrainLayer.objects.get(active=True).pk
+    monkeypatch.setattr(products, 'TERRAIN_CONTOUR_INTERVAL_M', 40)
+    second = terrain_builder.build(region)
+    assert first.manifest['contours'] != second.manifest['contours']
+    assert TerrainLayer.objects.get(active=True).pk == layer
+    assert calls == {'tiles': 1, 'contours': 2, 'osm': 1}
+
+
+def test_print_metadata_references_one_external_vector_product(terrain_case, settings):
+    region, feature, dataset, item, calls = terrain_case
+    first = terrain_builder.build(region)
+    feature.version += 1
+    feature.save()
+    second = terrain_builder.build(region)
+    assert first.manifest['vectors'] == second.manifest['vectors']
+    assert len(list(settings.TERRAIN_DIR.glob('vectors/*.json.gz'))) == 1
+    assert calls['osm'] == 1
+
+
+def test_vector_settings_do_not_regenerate_numerical_data(terrain_case, monkeypatch):
+    region, feature, dataset, item, calls = terrain_case
+    first = terrain_builder.build(region)
+    monkeypatch.setattr(products, 'TERRAIN_VECTOR_VERSION', 2)
+    second = terrain_builder.build(region)
+    assert first.manifest['vectors'] != second.manifest['vectors']
+    assert first.manifest['contours'] == second.manifest['contours']
+    assert calls == {'tiles': 1, 'contours': 1, 'osm': 2}
+
+
+def test_one_metre_replacement_retains_ten_metre_identity(terrain_case):
+    from apps.base.models import TerrainLayer
+    region, feature, dataset, item, calls = terrain_case
+    fine = storage.accept_dataset('Fine data', [{**item, 'resolution': 1}], {'priority': 2})
+    first = terrain_builder.build(region)
+    before = {row.key: row.pk for row in TerrainLayer.objects.filter(active=True)}
+    storage.accept_dataset('Fine data', [{**item, 'resolution': 1, 'nodata': -9999}], {'priority': 2}, dataset=fine)
+    second = terrain_builder.build(region)
+    after = {row.key: row.pk for row in TerrainLayer.objects.filter(active=True)}
+    assert after['10m'] == before['10m']
+    assert after['1m'] != before['1m']
+    assert first.manifest['contours'] != second.manifest['contours']
+    assert calls == {'tiles': 3, 'contours': 2, 'osm': 1}
