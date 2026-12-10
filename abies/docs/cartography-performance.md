@@ -77,5 +77,5 @@ restoration includes two animation frames so Canvas has repainted.
 
 | Viewport width | Coordinates | Initial page load | Name filter | Restore four drawings |
 | --- | ---: | ---: | ---: | ---: |
-| 1,280 px | 98,001 | 2,752 ms | 14 ms | 73 ms |
-| 390 px | 98,001 | 1,683 ms | 21 ms | 65 ms |
+| 1,280 px | 98,001 | 3,074 ms | 30 ms | 81 ms |
+| 390 px | 98,001 | 1,925 ms | 28 ms | 71 ms |

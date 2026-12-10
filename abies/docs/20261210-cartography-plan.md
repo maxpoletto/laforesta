@@ -1,7 +1,7 @@
 # Cartography implementation plan
 
 This temporary plan consolidates the agreed map improvements and the review of
-shared map infrastructure. It is left uncommitted for editing and review. It
+shared map infrastructure. It remains available for editing and review. It
 describes intended work; the permanent documentation continues to describe the
 implemented system. Each implementation commit updates the relevant permanent
 references. This plan remains available for review after implementation.
@@ -830,7 +830,8 @@ below during implementation. Keep this plan available for the user's review.
   default to Canvas. Editing previews also force SVG. Consolidate geographic
   ordering and Canvas hit tolerance in MapCommon, keeping controls as SVG icons.
 - Ipso creates its own road/drawing panes below parcel paths. Use the same
-  shared semantic panes in Ipso and Abies; preserve Ipso's separate PAI markers.
+  shared geographic renderer in Ipso and Abies. PAI markers retain their own
+  logical group and draw priority while sharing the Canvas.
 - Ruler lines, points and labels use different default Leaflet panes. Put all
   three in one noninteractive pane above geographic paths and markers.
 - Bosco and Cartografia intentionally differ in click bubbling, but both must
@@ -858,3 +859,91 @@ below during implementation. Keep this plan available for the user's review.
 
 Findings involving implementation and verification will be updated as each
 commit lands. No changes are made to supplied DXF/SHP data in `dxf/`.
+
+### Completed implementation and consolidation
+
+| Area | Implementation and review result |
+| --- | --- |
+| Live renderers | Published parcels, roads, drawings and Ipso PAI markers share one Canvas. Editing previews have a higher Canvas; measurements use a noninteractive pane above paths, handles and tooltips. No domain-specific geographic renderer/pane definitions remain. |
+| Road picking | The shared Leaflet shim adds six pixels of hit tolerance only to road paths. Separate transparent canvases were rejected after browser checks showed that their empty pixels intercept lower features. The small `_clickTolerance` compatibility hook is covered by unit and pointer tests against the pinned Leaflet. |
+| Lists | One small list-state helper manages all three groups. Parcel selection, visibility and refresh reconciliation use stable IDs. Name filters and scroll reveal affect the list; group eyes preserve individual working subsets. Reference visibility remains usable during edits. |
+| Geometry | Existing pure splitting, joining, thinning and history helpers implement the new tools. Split removes the vertex and preserves singleton points. All edited components remain yellow, while selection controls handles. Road save requires one line; parcels retain topology checks and have no thinning tool. |
+| Edit ownership | One server lease service guards Cartografia, region actions and Bosco properties. A shared browser session manages fresh entry, renewal, expiry and lost-response replay. Lease requests have their own bounded quota and do not consume ordinary-save capacity. |
+| Numerical terrain | Per-resolution products depend on source checksums, interpretation, priority, coverage and processing settings. Geometry/name edits retain their tile IDs. Shrink and regrowth reuse prepared coverage; source checks include the retained area outside the smaller request. |
+| Print resources | Lightweight print revisions reference independent contours and OSM vectors. Their settings/versions are separate from hillshade. Deterministic compressed products, integrity checks and independent repair avoid repeated rebuilds or copies. Road profiles sample the published numerical source snapshot. |
+| Publication and expiry | Files become durable before references advance. SQLite publications acquire the writer before reading accepted state and abandon work for deleted comprese. Ten-minute terrain retention and five-minute cleanup preserve active/referenced products; satellite retention remains 24 hours. |
+| Client recovery | Conditional catalogs preserve unchanged products. Printing checks source validators and retries a mismatched or expired snapshot once. Missing tiles refresh in place without losing a draft or view. A tile error during an existing catalog request queues its recovery after that request. |
+| Existing installations | Proven existing tiles are hard-linked into separate resolution directories; matching contours and external vectors are extracted without recomputation. Tests compare inodes and verify that the older combined directory can expire independently. |
+| Transfer costs | Workspace and acquisition payloads use gzip after their transaction. Renewals carry no geometry. The server/undo benchmark includes fresh edit entry, and the browser fixture now contains fifty drawings with 98,001 coordinates. |
+
+Prepared coverage records the WGS84 rectangle actually clipped into published
+tiles. The metric mosaic retains its aligned grid and slope halo internally;
+containment does not claim that the unpublished halo is visible coverage.
+This conservative boundary avoids reusing unrendered strips. Expansion retains
+the old rectangle and uses the existing aligned numerical mosaic pipeline.
+
+### Intentional differences retained after the map-stack review
+
+- Bosco metric fills, Cartografia selection/edit styling and Ipso categorical
+  record colors serve different purposes. Their base colors, boundary contrast,
+  marker styles and measurement calculations still come from the shared palette
+  and geodesy modules. The printable SVG/PDF paths are output formats rather
+  than alternate live-map renderers.
+- Ipso owns offline reference bundles and persistent layer preferences.
+  Cartografia owns transient per-compresa filters and working subsets. These
+  persistence contracts remain separate; introducing a configurable common
+  settings model would add complexity without shrinking their implementations.
+- ParcelMap, TreeDetail and the existing sample/tree map adapters remain the
+  common base for Campionamenti, planning and observation/detail maps. Local
+  callback wiring retains domain click behavior. Labels differ where their
+  underlying data differ; a broad tooltip abstraction was not introduced.
+- The authenticated terrain cache is loaded lazily by the shared map shim.
+  Ipso's offline map does not acquire a new dependency on authenticated catalog
+  modules. The browser suite verifies provisioning and GPS-driven selectors
+  alongside the shared renderer.
+- Whole-drawing saves and ten complete undo snapshots remain deliberate costs.
+  The reproducible 25,000-fix benchmark measures a 777,835-byte save request
+  and 44.6 MiB of additional undo heap. Gzip reduces workspace reloads but does
+  not change that write protocol. More elaborate geometry patches are outside
+  this plan.
+
+Permanent documentation also removes descriptions of an automated management-
+parcel split/history reassignment and a separate viabilità print, neither of
+which is supplied by this editor. Stable-ID renaming preserves related records.
+Printable parcel maps use their documented OSM road/water context. These larger
+workflows remain outside the editing, ownership and terrain work above.
+
+### Verification record
+
+Targeted cases were run before and alongside their implementation commits.
+The retained tests cover lease expiry and same-user/different-tab ownership,
+real competing SQLite WAL writers, malformed/replayed requests, permissions,
+late releases, interrupted saves, fresh geometry, and dialog/draft lifecycle.
+Geometry checks include the three-point-to-two-points split, shared junctions,
+open parcel contours, road fragment validation and ten-step undo.
+
+Terrain checks verify unchanged product counts after repeated edits,
+shrink/regrowth, source changes outside a shrunken request, source priority and
+interpretation, independent 1 m/10 m identities, separate contour/vector settings,
+known empty coverage, damaged products, stale publication, deletion during a
+build, hard-link adoption and reference-aware cleanup. A simulated worker clock
+verifies five-minute cleanup independently of hourly consistency scans.
+
+Final validation on 2026-12-10:
+
+| Command/check | Result |
+| --- | --- |
+| `make test` | All JS suites passed; 2,676 Python tests passed, 22 opt-in browser cases skipped; 94% Python coverage. |
+| `pytest -q test/test_cartography_browser.py test/test_road_browser.py test/test_ipso_browser.py test/test_terrain_browser.py` with Playwright enabled | All 20 relevant browser cases passed at 1,280 px and 390 px. The two unrelated marking bulk-edit browser cases remain opt-in and were not rerun. |
+| `pytest -qs test/bench_cartography.py` | Passed: 144 parcels, 25,000 fixes, fresh entry, shared-boundary save, drawing save and ten undo snapshots. |
+| `pytest -sq test/test_cartography_browser.py -k large_sidebar` with Playwright enabled | Passed at both widths with 98,001 coordinates. Final load/filter/restore timings are in `cartography-performance.md`. |
+| `make check-vendor` | Passed after installing the existing locked sources with lifecycle scripts disabled. Vendored browser assets were not changed. |
+| `makemigrations --check --dry-run` with an isolated in-memory SQLite configuration | No changes detected. |
+| JS test inventory | All 84 `*.test.mjs` files appear in `test-js`. |
+| Git checks | No whitespace errors; commit subjects/body lines remain within 80 columns. |
+
+The browser matrix includes the iPhone provisioning handoff and GPS-driven
+parcel picker regressions; viewports do not claim testing on physical iPhones.
+All database work used isolated test databases. Existing local forestry data
+and supplied DXF/SHP files were left untouched. The plan is retained for the
+user's review.

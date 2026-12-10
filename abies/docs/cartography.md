@@ -359,10 +359,8 @@ A junction vertex is protected from removal when removal would separate the
 outlines. The affected polygons are validated and changed in one transaction.
 
 An ordinary boundary correction keeps the parcel identity and its records.
-Renaming or splitting a management parcel needs a separate step to review its
-history. For a rename, the user is prompted to confirm that the records follow
-the same parcel under its new name. For a split, the user is shown the affected
-surveys, plans and harvests and asked where they belong before publishing.
+Renaming preserves the stable parcel ID, so related surveys, plans and
+harvests remain attached to the same parcel under its new name.
 Deletion of parcels or roads with dependent records is not allowed.
 
 ## Map coverage and background work
@@ -371,11 +369,9 @@ Bosco opens on the parcels and masks satellite overlays to the parcel
 polygons. Satellite downloads request the bounding box of all published
 parcels and roads, plus a margin. An access road can
 extend that request while the satellite overlay stays within the parcels.
-A viabilità print of the whole compresa includes the road all the way to
-its endpoint.
 
-- Changing a road name or type updates the road overlay and its print labels
-  or legend. The same elevation and satellite data can be reused.
+- Changing a road name or type updates the road overlay and lightweight
+  print metadata. The same elevation and satellite data are reused.
 - The first refresh and published parcel boundary changes check the imagery
   history back to 2015. The worker reuses saved rasters that already cover
   the required area, then rebuilds the parcel mask and statistics.
@@ -387,10 +383,12 @@ its endpoint.
   The west and east strips cover the remaining height, so each corner is fetched
   once.
 - The terrain worker also refreshes print-map context when published parcel
-  geometry changes. The print context covers the parcel bounding box
-  plus a margin and uses accepted DTM elevations for contours.
+  or road geometry changes. Print metadata references separately cached
+  contours and OSM vectors. The prepared rectangle includes roads and the
+  500 m margin and remains available when requested bounds shrink.
 
-The worker checks published changes and newly imported maps hourly.
+Publishing map edits queues the corresponding background work. An hourly
+consistency check also finds missed updates and newly imported sources.
 **Aggiorna strati** at the bottom of the sidebar queues an immediate
 refresh for the selected compresa and can retry a failed job. The published
 vector map remains usable during refresh. [Satellite refresh](satellite-refresh.md)

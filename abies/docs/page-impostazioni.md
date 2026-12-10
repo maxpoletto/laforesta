@@ -206,6 +206,11 @@ ABIES_PLAYWRIGHT_MODULE=playwright python -m pytest -q test/test_cartography_bro
 
 An absolute path to the installed Playwright module also works. The API
 workflow and regression tests run as part of the regular `make test` suite.
+The same browser file checks competing editors, fresh edit entry, shared
+boundaries, ruler clicks and fifty-drawing working subsets. Related suites in
+`test_road_browser.py`, `test_ipso_browser.py` and `test_terrain_browser.py`
+cover Canvas picking, field-device workflows, terrain import, independent
+print preparation and tile recovery without losing an in-progress drawing.
 The [large-compresa benchmark](cartography-performance.md) measures the
 workspace transfer, geometry saves and undo history.
 
