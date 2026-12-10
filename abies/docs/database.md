@@ -120,6 +120,14 @@ links and the token table retain their normal schema and cleanup behavior.
   The import establishes a baseline. Parcel metadata edits do not copy the
   geometry. Controllo identifies geometry edits by feature, parcel and version.
 
+`base_cartographylease` stores transient edit ownership, one row per compresa
+(`region_id` is the primary key). Its fields are `owner_id`, an unpredictable
+UUID `token`, and `expires_at`. Acquiring or renewing extends ownership by five
+minutes. Only the matching owner/token can renew an unexpired lease; expired
+ownership can be replaced atomically. Old tokens cannot release a replacement.
+The record has no domain edit version or audit history. Its lifetime is distinct
+from the short SQLite write transaction used to acquire or verify it.
+
 ## Ipso staging
 
 These tables, including their audit history, live in the Abies server database.

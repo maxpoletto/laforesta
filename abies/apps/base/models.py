@@ -237,6 +237,14 @@ class Region(TimestampedModel):
         return self.name
 
 
+class CartographyLease(models.Model):
+    """Expiring edit ownership; operational state, deliberately without history."""
+    region = models.OneToOneField(Region, on_delete=models.CASCADE, primary_key=True)
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    token = models.UUIDField()
+    expires_at = models.DateTimeField()
+
+
 class TerrainRefresh(models.Model):
     """Durable work and progress for one compresa's terrain products."""
     class State(models.TextChoices):
