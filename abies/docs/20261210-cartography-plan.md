@@ -27,7 +27,7 @@ The original requests are accounted for as follows:
 | 9. Editing selection | All edited parts stay yellow; part and vertex selection control the handles. |
 | 10. Road click targets | Roads have a wider clickable area without a wider visible stroke. |
 | Concurrent editing | A renewable per-compresa lease protects edits; entering an edit fetches current data. |
-| Working subsets | Individual eyes choose a subset; the header eye hides and restores it. Tutti/Nessuno resets the choices. |
+| Working subsets | Row checkboxes choose a subset; Visibili hides and restores it. A tri-state checkbox changes matching rows. |
 | Implementation consistency | Geographic paths use Canvas, with a thorough review of duplication and divergent behavior across the map stack. |
 | Terrain dependencies and retention | Reuse valid elevation products independently of feature edits, refresh map-derived data separately and shorten superseded-product retention. |
 
@@ -110,25 +110,27 @@ the list does not silently turn its visibility on.
 
 Each list has two independent kinds of state:
 
-- The header eye enables or temporarily hides the whole group.
-- Each row's eye determines whether that item belongs to the visible subset.
+- The labelled Visibili switch enables or temporarily hides the whole group.
+- Each row's checkbox determines whether that item belongs to the visible subset.
 
-An item is displayed when both its group and its individual eye are enabled.
-The header eye never rewrites individual choices. While a group is hidden,
+An item is displayed when both its group and its individual checkbox are enabled.
+The Visibili switch never rewrites individual choices. While a group is hidden,
 the individual controls retain their state and are greyed out.
 
-Compact Tutti and Nessuno controls set the individual eyes for the entire
-group, including rows excluded by a name filter. They do not change the header
-eye. Their placement can be refined alongside the filter during browser review;
-tooltips explain their whole-group scope.
+A tri-state checkbox above each list includes or excludes matching rows. Its
+label is Tutti with no filter, or Tutti i risultati while filtering. The count
+always reports the chosen subset across the whole list. The filters use shared
+form input styling. The drawings menu offers Elimina tutti i disegni…, whose
+confirmation counts all drawings, including hidden and filtered-out items.
 
-For example, with fifty drawings, the operator chooses Nessuno, enables four
-row eyes, then uses the header eye to hide and restore those four. Parcels and
-roads behave identically. No visibility action deletes or modifies map data.
+For example, with fifty drawings, the operator clears the header checkbox,
+enables four row checkboxes, then uses Visibili to hide and restore those four.
+Parcels and roads behave identically. No visibility action deletes or modifies
+map data.
 
-All groups and individual eyes start enabled, preserving the editor's initial
-display. Filters, group state, individual choices and scroll positions survive
-workspace refreshes and in-app navigation in the same tab, per compresa. A full
+All groups and individual checkboxes start enabled, preserving the editor's
+initial display. Filters, group state, individual choices and scroll positions
+survive workspace refreshes and in-app navigation in the same tab, per compresa. A full
 page reload may reset this transient state. A new item starts individually
 enabled and respects its group's current visibility. Deleted IDs are removed
 from the saved choices.
@@ -623,7 +625,7 @@ Every subject and body line is at most 80 characters.
    selection scrolling, collapsed-list reveal and stable-ID reconciliation.
    Keep map visibility independent and preserve view/list state on refresh.
 4. **Preserve visible working subsets.** Separate group visibility from row
-   choices, add Tutti/Nessuno, and keep the controls useful during editing.
+   choices, use a tri-state checkbox for matching rows, and keep the controls useful during editing.
    Reuse simple list-state behavior across the three sections.
 5. **Make component selection and line splitting consistent.** Keep every
    edited component yellow, unify background/part/vertex selection, delete the
@@ -692,8 +694,9 @@ Test case-insensitive filters, empty results, natural parcel order and a map
 selection beyond the sixth row. Verify that only the relevant list scrolls,
 an excluding filter clears and collapsed Disegni opens.
 
-Test Nessuno followed by four individual eyes, repeated group hide/restore,
-Tutti/Nessuno with a filter active, refresh after rename/deletion/creation,
+Test clearing all followed by four individual checkboxes, repeated Visibili
+hide/restore, mixed-state selection with a filter active, empty matches,
+keyboard operation, the delete-all count, refresh after rename/deletion/creation,
 switching comprese, and restoring the original compresa's choices. Test hidden
 rows selected from the list and reference visibility during a live edit.
 
@@ -867,7 +870,7 @@ commit lands. No changes are made to supplied DXF/SHP data in `dxf/`.
 | --- | --- |
 | Live renderers | Published parcels, roads, drawings and Ipso PAI markers share one Canvas. Editing previews have a higher Canvas; measurements use a noninteractive pane above paths, handles and tooltips. No domain-specific geographic renderer/pane definitions remain. |
 | Road picking | The shared Leaflet shim adds six pixels of hit tolerance only to road paths. Separate transparent canvases were rejected after browser checks showed that their empty pixels intercept lower features. The small `_clickTolerance` compatibility hook is covered by unit and pointer tests against the pinned Leaflet. |
-| Lists | One small list-state helper manages all three groups. Parcel selection, visibility and refresh reconciliation use stable IDs. Name filters and scroll reveal affect the list; group eyes preserve individual working subsets. Reference visibility remains usable during edits. |
+| Lists | One small list-state helper manages all three groups. Parcel selection, visibility and refresh reconciliation use stable IDs. Name filters and scroll reveal affect the list; labelled group switches preserve individual working subsets. Reference visibility remains usable during edits. |
 | Geometry | Existing pure splitting, joining, thinning and history helpers implement the new tools. Split removes the vertex and preserves singleton points. All edited components remain yellow, while selection controls handles. Road save requires one line; parcels retain topology checks and have no thinning tool. |
 | Edit ownership | One server lease service guards Cartografia, region actions and Bosco properties. A shared browser session manages fresh entry, renewal, expiry and lost-response replay. Lease requests have their own bounded quota and do not consume ordinary-save capacity. |
 | Numerical terrain | Per-resolution products depend on source checksums, interpretation, priority, coverage and processing settings. Geometry/name edits retain their tile IDs. Shrink and regrowth reuse prepared coverage; source checks include the retained area outside the smaller request. |

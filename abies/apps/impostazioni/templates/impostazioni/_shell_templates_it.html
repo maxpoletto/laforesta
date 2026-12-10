@@ -272,9 +272,7 @@ S (string constants) provided by the shell's render context.
           <section class="cartography-section">
             <div class="cartography-list-header" data-kind="parcel">
               <h2 id="cartography-parcels-label">Particelle</h2>
-              <button class="cartography-icon cartography-eye" data-action="toggle-all"
-                      aria-label="Visibilità di tutte le particelle" title="Mostra/nascondi il gruppo delle particelle"
-                      aria-pressed="false" hidden disabled></button>
+              {% include "impostazioni/_cartography_visibility.html" with kind="parcel" labelledby="cartography-parcels-label" %}
             </div>
             {% include "impostazioni/_cartography_filter.html" with kind="parcel" %}
             <p class="cartography-empty" data-empty="parcel">Nessuna particella</p>
@@ -288,9 +286,7 @@ S (string constants) provided by the shell's render context.
           <section class="cartography-section">
             <div class="cartography-list-header" data-kind="road">
               <h2 id="cartography-roads-label">Strade</h2>
-              <button class="cartography-icon cartography-eye" data-action="toggle-all"
-                      aria-label="Visibilità di tutte le strade" title="Mostra/nascondi il gruppo delle strade"
-                      aria-pressed="false" hidden disabled></button>
+              {% include "impostazioni/_cartography_visibility.html" with kind="road" labelledby="cartography-roads-label" %}
             </div>
             {% include "impostazioni/_cartography_filter.html" with kind="road" %}
             <p class="cartography-empty" data-empty="road">Nessuna strada</p>
@@ -304,11 +300,17 @@ S (string constants) provided by the shell's render context.
           <details class="cartography-section" open>
             <summary id="cartography-drawings-label">Disegni</summary>
             <div class="cartography-list-header" data-kind="drawing">
-              <button class="cartography-icon cartography-eye" data-action="toggle-all"
-                      aria-label="Visibilità di tutti i disegni" title="Mostra/nascondi il gruppo dei disegni"
-                      aria-pressed="false" hidden disabled></button>
-              <button class="cartography-icon action-delete" data-action="clear"
-                      aria-label="Elimina disegni" title="Elimina disegni" hidden disabled></button>
+              {% include "impostazioni/_cartography_visibility.html" with kind="drawing" labelledby="cartography-drawings-label" %}
+              <details class="cartography-list-menu" hidden>
+                <summary aria-label="{{ S.CARTOGRAPHY_DRAWING_ACTIONS }}" title="{{ S.CARTOGRAPHY_DRAWING_ACTIONS }}">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/>
+                  </svg>
+                </summary>
+                <div class="cartography-list-menu-actions">
+                  <button type="button" class="btn btn-delete" data-action="clear" disabled>{{ S.CARTOGRAPHY_CLEAR_ALL }}</button>
+                </div>
+              </details>
             </div>
             <div class="cartography-sidebar-actions cartography-drawing-entry-actions">
               <button class="btn btn-create" data-action="new-drawing" disabled>Nuovo</button>
@@ -444,8 +446,10 @@ S (string constants) provided by the shell's render context.
 <template id="tmpl-cartography-help">
   <div class="map-help" role="dialog" aria-modal="true" aria-labelledby="cartography-help-title">
     <h2 id="cartography-help-title" tabindex="-1">Guida all’utilizzo</h2>
-    <p>Scegli una <strong>Compresa</strong> nel pannello laterale. Le icone a forma di occhio
-      mostrano o nascondono gli elementi sulla mappa.</p>
+    <p>Scegli una <strong>Compresa</strong> nel pannello laterale. Le caselle accanto ai nomi
+      scelgono gli elementi da mostrare sulla mappa. L’interruttore <strong>{{ S.CARTOGRAPHY_GROUP_VISIBLE }}</strong>
+      nasconde o ripristina il gruppo senza cambiare le scelte. La casella sopra ogni lista
+      cambia tutti gli elementi, oppure solo i risultati del filtro.</p>
     <p><strong>Particelle e strade.</strong> Seleziona un elemento nella lista o sulla mappa.
       Usa <strong>{{ S.ACTION_PROPERTIES }}</strong> per cambiare i suoi dati, <strong>Confini</strong> per
       correggere il contorno di una particella o <strong>Punti</strong> per modificare il
@@ -514,11 +518,10 @@ S (string constants) provided by the shell's render context.
 
 <template id="tmpl-cartography-row">
   <li class="map-workspace-list-row">
+    <label class="cartography-choice-control"><input type="checkbox" data-action="toggle-item" checked></label>
     <button class="map-workspace-list-choice cartography-item" data-action="select-item" aria-pressed="false">
       <span class="map-workspace-list-label"></span>
     </button>
-    <button class="cartography-icon cartography-eye" data-action="toggle-item"
-            aria-pressed="true"></button>
     <button class="cartography-icon action-delete" data-action="remove-item" disabled></button>
   </li>
 </template>

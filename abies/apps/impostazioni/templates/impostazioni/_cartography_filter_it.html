@@ -1,7 +1,12 @@
 <div class="cartography-list-filter" data-kind="{{ kind }}">
   <input type="search" data-map-filter="{{ kind }}" placeholder="{{ S.FILTER_LABEL }}"
          aria-label="{{ S.FILTER_LABEL }}" autocomplete="off">
-  <button class="btn" data-action="choose-all" title="{{ S.CARTOGRAPHY_LIST_ALL_TITLE }}">{{ S.CARTOGRAPHY_LIST_ALL }}</button>
-  <button class="btn" data-action="choose-none" title="{{ S.CARTOGRAPHY_LIST_NONE_TITLE }}">{{ S.CARTOGRAPHY_LIST_NONE }}</button>
+</div>
+<div class="cartography-list-controls" data-kind="{{ kind }}" hidden>
+  <label class="cartography-list-choose">
+    <span class="cartography-choice-control"><input type="checkbox" data-action="choose-matching" disabled></span>
+    <span data-role="choose-label"></span>
+  </label>
+  <span class="cartography-choice-count" data-role="choice-count"></span>
 </div>
 <p class="cartography-empty" data-no-match="{{ kind }}" hidden>Nessun risultato.</p>

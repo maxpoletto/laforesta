@@ -20,8 +20,17 @@ export class MapListState {
     else this.hidden.add(String(id));
   }
 
-  setAll(show) {
-    for (const row of this.rows) this.setChosen(row.id, show);
+  setMatching(show) {
+    for (const row of this.rows) if (this.matches(row.name)) this.setChosen(row.id, show);
+  }
+
+  selection() {
+    const matching = this.rows.filter(row => this.matches(row.name));
+    return {
+      count: matching.length,
+      chosen: matching.filter(row => this.chosen(row.id)).length,
+      totalChosen: this.rows.filter(row => this.chosen(row.id)).length,
+    };
   }
 
   matches(name) {

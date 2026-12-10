@@ -70,16 +70,19 @@ variable height and up to approximately 300 px tall, enough for 6 full rows.
 [Implementation note: lists here and in the Bosco view should all have the same
 stretch behavior, height, and font size, an Abies constant.]
 
-Every row of the parcel list contains a parcel name and an "eye" icon for
-hiding/unhiding that parcel from the map. Above the list, aligned with the eye
-icon, is another eye icon that temporarily hides/restores the parcel group
-without changing its individual visibility choices.
+Every row contains a checkbox, a parcel name and a trash icon. The checkbox
+includes the parcel on the map. The **Visibili** switch above the list
+temporarily hides or restores the group without changing individual choices.
+While the group is hidden, its checkboxes retain their values and are disabled.
 
-Each list has a name filter and **Tutti / Nessuno** controls. The filter only
-changes list rows. Tutti/Nessuno changes individual visibility choices for the
-whole group, including filtered-out items. The group eye preserves those
-choices while hiding/restoring its layers. These controls also work for reference
-layers during an edit, whose preview remains visible.
+Each list has a name filter that only changes list rows. The checkbox above
+the list includes or excludes every row matching that filter; with no filter,
+it applies to the whole list. Its label is **Tutti**, or **Tutti i risultati**
+when filtering. It is checked when every matching item is included, unchecked
+when none is included, and mixed otherwise. With no matches it is disabled.
+The count, for example **4 di 50 scelti**, always refers to the whole list.
+These controls also work for reference layers during an edit, whose preview
+remains visible independently.
 
 The parcel list interacts with the map: clicking a parcel on the list selects
 the parcel on the map, and vice-versa.
@@ -149,8 +152,8 @@ visible throughout Abies.
 to what it was before the user pressed **Punti**.
 
 **Salva** saves the changes and makes them visible throughout Abies.
-The road must contain one line. Separate lines or points produce an inline
-error, preserving the edit until those parts are joined or removed.
+The road must contain one line. Separate lines or points produce a blocking
+error modal, preserving the edit until those parts are joined or removed.
 
 Any map changes are persistent across tab navigation.
 
@@ -168,9 +171,11 @@ the previous selection.
 
 Each drawing has a name and geometry. For imported drawings, the name is
 chosen on import. The list includes hand-drawn and imported drawings until
-they are deleted or promoted. It has the same hide/unhide affordance as the
-other lists, as well as a delete affordance (garbage icon on each row and at
-the top). Deletion is gated by the standard warning modal.
+they are deleted or promoted. Its visibility checkboxes, **Visibili** switch,
+name filter and count work like those in the other lists. The trash icon on a
+row deletes that drawing after confirmation. The **Azioni disegni** menu offers
+**Elimina tutti i disegni…**. Its confirmation counts all drawings in the
+compresa, including hidden drawings and those excluded by the filter.
 
 The list interacts bidirectionally with the map just like for parcels and roads.
 

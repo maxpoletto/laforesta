@@ -171,11 +171,8 @@ details.cartography-section > .cartography-list-header {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  overflow-y: hidden;
-  scrollbar-gutter: stable;
-  padding-inline-end: 1px;
+  gap: 8px;
 }
-.cartography-list-header:not([data-kind="drawing"]) { padding-inline-end: 37px; }
 .cartography-section .map-workspace-list-row + .map-workspace-list-row {
   box-shadow: inset 0 1px #ddd;
 }
@@ -202,16 +199,104 @@ details.cartography-section > .cartography-list-header {
 .cartography-icon:hover:not(:disabled), .cartography-item:hover:not(:disabled) { background: #e8eee6; }
 .cartography-icon:disabled, .cartography-item:disabled { cursor: default; opacity: 0.5; }
 .cartography-icon[hidden] { display: none; }
-.cartography-eye::before {
-  content: "";
-  width: 1em;
-  height: 1em;
-  background: url("../img/show.webp") center / contain no-repeat;
-}
-.cartography-eye[aria-pressed="false"]::before {
-  background-image: url("../img/hide.webp");
-}
 .cartography-empty { font-size: 0.9rem; color: #555; padding: 4px 0; }
+
+#cartography-sidebar .cartography-group-visibility {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  min-height: 2.5rem;
+  font-size: 0.875rem;
+  font-weight: 400;
+  cursor: pointer;
+}
+.cartography-group-visibility input {
+  appearance: none;
+  position: relative;
+  width: 32px;
+  height: 18px;
+  border: 1px solid #777;
+  border-radius: 9px;
+  background: #777;
+  cursor: inherit;
+}
+.cartography-group-visibility input::before {
+  content: '';
+  position: absolute;
+  inset: 2px auto auto 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: white;
+}
+.cartography-group-visibility input:checked {
+  border-color: var(--color-bosco-green);
+  background: var(--color-bosco-green);
+}
+.cartography-group-visibility input:checked::before { transform: translateX(14px); }
+.cartography-group-visibility input:focus-visible,
+.cartography-choice-control input:focus-visible {
+  outline: 2px solid var(--color-bosco-green);
+  outline-offset: 2px;
+}
+.cartography-list-controls {
+  display: flex;
+  align-items: center;
+  padding-inline: 1px 8px;
+  overflow-y: hidden;
+  scrollbar-gutter: stable;
+  font-size: 0.875rem;
+}
+#cartography-sidebar .cartography-list-choose {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  margin: 0;
+  font: inherit;
+  cursor: pointer;
+}
+#cartography-sidebar .cartography-choice-control {
+  display: grid;
+  place-items: center;
+  flex: 0 0 36px;
+  width: 36px;
+  height: var(--map-list-row-height, 2.5rem);
+  margin: 0;
+  cursor: pointer;
+}
+.cartography-choice-control input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--color-bosco-green);
+  cursor: inherit;
+}
+.cartography-choice-control:has(input:disabled),
+.cartography-group-visibility:has(input:disabled) { opacity: 0.5; cursor: default; }
+.cartography-choice-count { color: #555; white-space: nowrap; }
+.cartography-list-menu { position: relative; }
+.cartography-section .cartography-list-menu > summary {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 2.5rem;
+  list-style: none;
+}
+.cartography-list-menu > summary::-webkit-details-marker { display: none; }
+.cartography-list-menu > summary[aria-disabled=true] { opacity: 0.5; cursor: default; }
+.cartography-list-menu > summary svg { width: 20px; height: 20px; fill: currentColor; }
+.cartography-list-menu-actions {
+  position: absolute;
+  inset: 100% 0 auto auto;
+  z-index: 2;
+  border: 1px solid #bbb;
+  padding: 4px;
+  background: white;
+  white-space: nowrap;
+}
+.cartography-group-visibility[hidden],
+.cartography-list-controls[hidden],
+.cartography-list-menu[hidden] { display: none !important; }
 
 .cartography-map-controls { display: grid; justify-items: start; gap: 10px; }
 .cartography-map-tools,
@@ -355,7 +440,6 @@ details.cartography-section > .cartography-list-header {
 .terrain-area p { margin: 4px 0; font-size: .875rem; }
 .terrain-preview { height: 220px; margin: 12px 0; }
 
-.cartography-list-filter { display: flex; gap: 6px; margin-block: 6px; }
+.cartography-list-filter { margin-block: 6px; }
 .cartography-list-filter input { min-width: 0; width: 100%; }
-.cartography-list-filter .btn { flex: 0 0 auto; padding: 4px 6px; }
 .map-workspace-list-row[hidden] { display: none; }

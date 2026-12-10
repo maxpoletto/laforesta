@@ -155,6 +155,7 @@ def test_large_sidebar_lists(live_server, client, writer_user, parcels, settings
                             capture_output=True, text=True, timeout=60)
     assert result.returncode == 0, result.stdout + result.stderr
     print(result.stdout.strip())
+    assert not MapDrawing.objects.filter(region=region).exists()
 
 
 @pytest.fixture

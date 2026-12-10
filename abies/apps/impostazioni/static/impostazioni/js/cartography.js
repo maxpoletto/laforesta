@@ -63,6 +63,7 @@ export class CartographyEditor {
     };
     this.listStates = Object.fromEntries(Object.keys(this.lists).map(kind => [kind, new MapListState()]));
     this.mapControls = panel.querySelector('[data-role=map-controls]');
+    this.listMenu = panel.querySelector('.cartography-list-menu');
     this.mapTools = this.mapControls.querySelector('[data-role=map-tools]');
     this.status = panel.querySelector('[role=status]');
     this.terrainStatus = panel.querySelector('[data-role=terrain-status]');
@@ -77,11 +78,26 @@ export class CartographyEditor {
       listen(list, 'scroll', () => { this.listStates[kind].scrollTop = list.scrollTop; });
     }
     listen(panel.querySelector('#cartography-sidebar'), 'click', e => {
-      if (!this.busy && !e.target.closest('button, label, select, input, .map-workspace-list')) this.select(null);
+      if (!this.busy && !e.target.closest('button, label, select, input, .map-workspace-list, .cartography-list-menu')) this.select(null);
     });
     listen(panel, 'click', e => {
+      if (e.target.closest('.cartography-list-menu summary[aria-disabled=true]')) e.preventDefault();
       const button = e.target.closest('button[data-action]');
       if (button && !button.disabled && !this.busy) this.act(button);
+    });
+    listen(panel, 'change', e => {
+      const input = e.target.closest('input[data-action]');
+      if (input && !input.disabled && !this.busy) this.act(input);
+    });
+    listen(document, 'click', e => {
+      if (!this.listMenu.contains(e.target)) this.listMenu.open = false;
+    });
+    listen(panel, 'keydown', e => {
+      if (e.key === 'Escape' && this.listMenu.open) {
+        this.listMenu.open = false;
+        this.listMenu.querySelector('summary').focus();
+        e.stopPropagation();
+      }
     });
     this.ready = this.loadCatalog();
   }
@@ -191,8 +207,6 @@ export class CartographyEditor {
       return item;
     }));
     list.hidden = !rows.length;
-    const header = this.panel.querySelector(`.cartography-list-header[data-kind=${kind}]`);
-    for (const button of header.querySelectorAll('button')) button.hidden = !rows.length;
     this.panel.querySelector(`[data-empty=${kind}]`).hidden = !!rows.length;
     this.panel.querySelector(`[data-map-filter=${kind}]`).value = state.filter;
     this.filterList(kind);
@@ -208,6 +222,26 @@ export class CartographyEditor {
     }
     list.hidden = !count;
     this.panel.querySelector(`[data-no-match=${kind}]`).hidden = !!count || !state.rows.length;
+    this.updateListControls(kind);
+  }
+
+  updateListControls(kind) {
+    const state = this.listStates[kind];
+    const {count, chosen, totalChosen} = state.selection();
+    const toggle = this.panel.querySelector(`.cartography-list-header[data-kind=${kind}] [data-action=toggle-group]`);
+    toggle.closest('label').hidden = !state.rows.length;
+    toggle.checked = state.groupVisible;
+    toggle.disabled = !!this.busy || !state.rows.length;
+    const controls = this.panel.querySelector(`.cartography-list-controls[data-kind=${kind}]`);
+    controls.hidden = !state.rows.length;
+    const choose = controls.querySelector('[data-action=choose-matching]');
+    choose.disabled = !!this.busy || !state.groupVisible || !count;
+    choose.checked = count > 0 && chosen === count;
+    choose.indeterminate = chosen > 0 && chosen < count;
+    controls.querySelector('[data-role=choose-label]').textContent = state.filter.trim()
+      ? S.CARTOGRAPHY_LIST_RESULTS : S.CARTOGRAPHY_LIST_ALL;
+    controls.querySelector('[data-role=choice-count]').textContent =
+      S.CARTOGRAPHY_LIST_CHOSEN(fmtInt(totalChosen), fmtInt(state.rows.length));
   }
 
   revealRow(kind, id) {
@@ -235,19 +269,17 @@ export class CartographyEditor {
         for (const button of item.querySelectorAll('button')) {
           button.disabled = locked || button.hasAttribute('data-unavailable');
         }
-        const eye = item.querySelector('[data-action=toggle-item]');
-        eye.disabled = !!this.busy || !state.groupVisible;
-        eye.setAttribute('aria-pressed', state.chosen(id));
+        const choice = item.querySelector('[data-action=toggle-item]');
+        choice.disabled = !!this.busy || !state.groupVisible;
+        choice.checked = state.chosen(id);
         item.querySelector('[data-action=select-item]').setAttribute('aria-pressed',
           this.kind === kind && String(this.selected?.id) === id);
       }
-      const toggle = this.panel.querySelector(`.cartography-list-header[data-kind=${kind}] [data-action=toggle-all]`);
-      toggle.disabled = !!this.busy || !list.children.length;
-      toggle.setAttribute('aria-pressed', state.groupVisible);
-      for (const button of this.panel.querySelectorAll(`.cartography-list-filter[data-kind=${kind}] button`)) {
-        button.disabled = !!this.busy || !list.children.length;
-      }
+      this.updateListControls(kind);
     }
+    this.listMenu.hidden = !this.state?.drawings.length;
+    this.listMenu.querySelector('summary').setAttribute('aria-disabled', this.buttons.clear.disabled);
+    if (this.buttons.clear.disabled) this.listMenu.open = false;
   }
 
   applyVisibility() {
@@ -930,14 +962,13 @@ export class CartographyEditor {
         this.select(target.kind, target.id.startsWith('unlinked:') ? target.id : Number(target.id), true);
         break;
       case 'toggle-item':
-      case 'choose-all':
-      case 'choose-none':
-      case 'toggle-all': {
+      case 'choose-matching':
+      case 'toggle-group': {
         const {kind, id} = target;
         const state = this.listStates[kind];
-        if (action === 'toggle-item') state.setChosen(id, !state.chosen(id));
-        else if (action === 'toggle-all') state.groupVisible = !state.groupVisible;
-        else state.setAll(action === 'choose-all');
+        if (action === 'toggle-item') state.setChosen(id, button.checked);
+        else if (action === 'toggle-group') state.groupVisible = button.checked;
+        else state.setMatching(button.checked);
         this.applyVisibility();
         if (this.draft) this.refreshEdit();
         else this.map.select(this.kind, this.selected);
@@ -1077,6 +1108,7 @@ export class CartographyEditor {
         break;
       }
       case 'clear': {
+        this.listMenu.open = false;
         const snapshot = versions(this.state.drawings);
         const name = this.region.selectedOptions[0].textContent;
         showConfirmModal(S.CARTOGRAPHY_CLEAR(name, snapshot.length), () => this.write(action, {versions: snapshot}));

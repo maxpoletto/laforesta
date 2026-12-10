@@ -795,7 +795,10 @@ export const CARTOGRAPHY_PLACE = 'Tocca la mappa per aggiungere i vertici, poi p
 export const CARTOGRAPHY_CANCEL = 'Abbandonare le modifiche al disegno?';
 export const CARTOGRAPHY_DISCARD = 'Abbandona modifiche';
 
-export const CARTOGRAPHY_VISIBILITY = name => `Mostra/nascondi «${name}»`;
+export const CARTOGRAPHY_VISIBILITY = name => `Includi «${name}» nella mappa`;
+export const CARTOGRAPHY_LIST_ALL = 'Tutti';
+export const CARTOGRAPHY_LIST_RESULTS = 'Tutti i risultati';
+export const CARTOGRAPHY_LIST_CHOSEN = (chosen, total) => `${chosen} di ${total} scelti`;
 export const CARTOGRAPHY_REMOVE_ITEM = name => `Elimina «${name}»`;
 export const CARTOGRAPHY_PARCEL_IN_USE = 'Questa particella è in uso';
 export const CARTOGRAPHY_PARCEL_UNLINKED = 'Questa particella è priva di scheda catastale';

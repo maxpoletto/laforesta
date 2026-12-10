@@ -107,8 +107,8 @@ async function walk(browser) {
   assert.ok(await sidebar.getByText('Nessuna particella').isVisible());
   assert.ok(await sidebar.getByText('Nessuna strada').isVisible());
   await drawingSummary.click();
-  const bulkButtons = sidebar.locator('.cartography-list-header button:visible');
-  assert.equal(await bulkButtons.count(), 0);
+  const groupSwitches = sidebar.locator('.cartography-list-header [role=switch]:visible');
+  assert.equal(await groupSwitches.count(), 0);
   const selected = loc('#cartography-region option:checked');
   async function saveRegion(name, description) {
     await modal.getByLabel('Nome', {exact: true}).fill(name);
@@ -236,9 +236,9 @@ async function walk(browser) {
   assert.match(await action('promote').getAttribute('title'), /Unisci i tratti/);
   const layout = await drawings.first().evaluate(row => {
     const list = row.parentElement;
-    const header = list.closest('details').querySelector('[data-action=toggle-all]');
-    const eye = row.querySelector('[data-action=toggle-item]');
-    const alignment = () => header.getBoundingClientRect().left - eye.getBoundingClientRect().left;
+    const header = list.closest('details').querySelector('[data-action=choose-matching]');
+    const choice = row.querySelector('[data-action=toggle-item]');
+    const alignment = () => header.getBoundingClientRect().left - choice.getBoundingClientRect().left;
     const shortAlignment = alignment();
     const before = list.clientHeight;
     const rowHeight = row.offsetHeight;
@@ -257,17 +257,16 @@ async function walk(browser) {
   assert.ok(layout.scrollbar > 0);
   assert.equal(layout.shortAlignment, 0);
   assert.equal(layout.longAlignment, 0);
-  const eyeImage = () => visibleDrawing.evaluate(eye => getComputedStyle(eye, '::before').backgroundImage);
-  assert.match(await eyeImage(), /show\.webp/);
+  assert.equal(await visibleDrawing.getAttribute('type'), 'checkbox');
+  assert.ok(await visibleDrawing.isChecked());
   await visibleDrawing.click();
-  assert.match(await eyeImage(), /hide\.webp/);
-  assert.equal(await visibleDrawing.getAttribute('aria-pressed'), 'false');
-  await sidebar.locator('[data-kind=drawing] [data-action=toggle-all]').click();
-  assert.equal(await visibleDrawing.getAttribute('aria-pressed'), 'false');
+  assert.equal(await visibleDrawing.isChecked(), false);
+  await sidebar.locator('[data-kind=drawing] [data-action=toggle-group]').click();
+  assert.equal(await visibleDrawing.isChecked(), false);
   assert.ok(await visibleDrawing.isDisabled());
-  await sidebar.locator('[data-kind=drawing] [data-action=toggle-all]').click();
+  await sidebar.locator('[data-kind=drawing] [data-action=toggle-group]').click();
   await visibleDrawing.click();
-  assert.equal(await visibleDrawing.getAttribute('aria-pressed'), 'true');
+  assert.ok(await visibleDrawing.isChecked());
   await drawings.first().locator('[data-action=select-item]').click();
   await loc('#cartography-roads-label').click();
   assert.equal(await sidebar.locator('[data-action=select-item][aria-pressed=true]').count(), 0);
@@ -438,6 +437,7 @@ async function walk(browser) {
   await action('open-import').click();
   await modal.locator('[data-action=restore]').click();
   await drawings.first().waitFor({state: 'attached'});
+  await sidebar.locator('.cartography-list-menu > summary').click();
   await action('clear').click();
   await modal.locator('[data-action=confirm]').click();
   await page.waitForFunction(() => !document.querySelector('#cartography-drawings').children.length);
@@ -561,7 +561,7 @@ async function walk(browser) {
   await selectedParcel.waitFor();
   assert.equal((await selectedParcel.textContent()).trim(), '2a');
   assert.equal(await drawings.count(), 0);
-  assert.equal(await bulkButtons.count(), 1);
+  assert.equal(await groupSwitches.count(), 1);
   await page.getByText('Aggiornamento in attesa.', {exact: true}).waitFor();
   assert.ok(await action('refresh-terrain').isDisabled());
   const terrainUrl = `/api/impostazioni/cartography/${await loc('#cartography-region').inputValue()}/terrain/`;
@@ -687,15 +687,17 @@ async function walk(browser) {
   assert.ok(await parcelTrash.isDisabled());
   assert.equal(await parcelTrash.getAttribute('title'), 'Questa particella è in uso');
   const icons = await parcelTrash.evaluate(trash => {
-    const eye = trash.parentElement.querySelector('.cartography-eye');
-    return [eye, trash].map(button => {
-      const {display, paddingTop, paddingBottom, alignItems} = getComputedStyle(button);
-      const {width, height} = getComputedStyle(button, '::before');
-      return {display, paddingTop, paddingBottom, alignItems, width, height};
+    const choice = trash.parentElement.querySelector('.cartography-choice-control');
+    const aligned = [choice, trash].map(element => {
+      const box = element.getBoundingClientRect();
+      return {height: box.height, centerY: box.top + box.height / 2};
     });
+    const {display, paddingTop, paddingBottom, alignItems} = getComputedStyle(trash);
+    const {width, height} = getComputedStyle(trash, '::before');
+    return {aligned, style: {display, paddingTop, paddingBottom, alignItems, width, height}};
   });
-  assert.deepEqual(icons[0], icons[1]);
-  assert.deepEqual(icons[1], {
+  assert.deepEqual(icons.aligned[0], icons.aligned[1]);
+  assert.deepEqual(icons.style, {
     display: 'grid', paddingTop: '0px', paddingBottom: '0px', alignItems: 'center',
     width: '20px', height: '20px',
   });

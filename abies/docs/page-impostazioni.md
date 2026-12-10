@@ -31,15 +31,22 @@ stay intact. Turning off the ruler restores the usual map interactions.
 
 The sidebar starts with **Compresa**, then shows **Particelle**, **Strade**,
 and **Disegni**. Only **Disegni** can be collapsed. Each list grows with its
-contents and scrolls after six rows. Individual eyes choose a visible subset;
-the header eye hides or restores that group without changing those choices.
-**Tutti / Nessuno** changes all individual choices, including filtered-out rows.
+contents and scrolls after six rows. Row checkboxes choose which items to
+include on the map. The **Visibili** switch hides or restores the group without
+changing those choices; its checkboxes are disabled while the group is hidden.
+The checkbox above the list is checked for all included rows, unchecked for
+none and mixed for a subset. It changes all rows, or only matching rows when a
+name filter is active (**Tutti i risultati**). A count such as **4 di 50 scelti**
+reports the choices across the whole list, even while the group is hidden.
 Reference visibility remains usable during editing; the edited preview stays
-visible independently. The trash icon on a row deletes the
-selected item after confirmation. **Disegni** also offers bulk deletion.
+visible independently. Clicking a name selects the feature for editing without
+changing its checkbox. The trash icon on a row deletes that item after
+confirmation. The **Azioni disegni** menu offers **Elimina tutti i disegni…**;
+confirmation counts every drawing, including hidden and filtered-out items.
 
 Each list has a case-insensitive **Filtra** field that searches its names
-without changing map visibility. Selecting a feature on the map clears an
+without changing map visibility. The filters use the shared form-input styles.
+Selecting a feature on the map clears an
 excluding filter, opens Disegni when necessary and scrolls only its list to
 reveal the row. List selection uses stable IDs and survives renames. Filters
 and scroll positions are retained per compresa during in-app navigation.
