@@ -285,6 +285,7 @@ function makeHarness({ storedToken = 'test-token', hash = '', serviceWorker = nu
     clearTimeout: () => {},
     URL, URLSearchParams,
     APP_VERSION: 'test',
+    APP_INSTANCE: 'local',
     IPSO_BEARER_STORAGE_KEY: 'ipso.bearer_token',
     IPSO_OPERATOR_STORAGE_KEY: 'ipso.operatore',
     IPSO_SPECIES_STORAGE_KEY: 'ipso.specie',
@@ -379,6 +380,7 @@ function makeHarness({ storedToken = 'test-token', hash = '', serviceWorker = nu
       setItem(key, value) { localValues.set(key, value); },
     },
     document: {
+      body: new MockElement('body'),
       cookie: '',
       createElement(tag) {
         const el = new MockElement(tag);

@@ -6,6 +6,7 @@
   --green-dark:  #1f5b1a;
   --green:       #2e8b27;
   --green-light: #d6e8d4;
+  --color-dev-instance: #d55e00; /* Same dev indicator as base/css/common.css. */
   --red:         #c52727;
   --yellow:      #d6a02a;
   --gray-1:      #222;
@@ -48,6 +49,7 @@ body {
   align-items: center;
   gap: 8px;
 }
+.abies-instance-dev .app-bar { background: var(--color-dev-instance); }
 .app-title { font-weight: 600; font-size: 18px; letter-spacing: 0.5px; }
 .app-sub {
   display: flex;

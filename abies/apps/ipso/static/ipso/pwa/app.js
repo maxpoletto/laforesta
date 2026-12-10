@@ -5,7 +5,7 @@
 // (store, gps, numpad). This file is mostly UI wiring.
 'use strict';
 
-// APP_VERSION is defined in version.js (loaded before this script).
+// APP_VERSION and APP_INSTANCE are defined in version.js (loaded first).
 
 
 let prefillNumberGeneration = 0;
@@ -189,6 +189,7 @@ function reloadAppOnLanding() {
 }
 
 async function boot() {
+  document.body.classList.toggle('abies-instance-dev', APP_INSTANCE === 'dev');
   if (!window.AbiesGeoReady) throw new Error(S.ERROR_GEO_UNAVAILABLE);
   await window.AbiesGeoReady;
 

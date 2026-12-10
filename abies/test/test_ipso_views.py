@@ -220,11 +220,13 @@ def _version_constants(response):
 
 def test_ipso_version_uses_abies_version_and_precaches_the_public_shell(db, settings):
     settings.ABIES_VERSION = '2.0.0'
+    settings.ABIES_INSTANCE = 'dev'
     client = Client()
     response = client.get('/ipso/version.js')
     constants = _version_constants(response)
 
     assert constants['APP_VERSION'] == '2.0.0'
+    assert constants['APP_INSTANCE'] == 'dev'
     assert 'no-cache' in response['Cache-Control']
     shell = set(constants['IPSO_SHELL'])
     assert {'./', './index.html', './version.js', './strings_it.js', './map-layers.js',
@@ -249,6 +251,10 @@ def test_ipso_version_uses_abies_version_and_precaches_the_public_shell(db, sett
     settings.ABIES_VERSION = '2.0.1'
     newer = _version_constants(client.get('/ipso/version.js', HTTP_IF_NONE_MATCH=response['ETag']))
     assert newer['APP_VERSION'] == '2.0.1'
+    settings.ABIES_INSTANCE = 'prod'
+    production = _version_constants(client.get('/ipso/version.js', HTTP_IF_NONE_MATCH=response['ETag']))
+    assert production['APP_INSTANCE'] == 'prod'
+    assert production['APP_BUILD'] != newer['APP_BUILD']
     assert newer['APP_BUILD'] != constants['APP_BUILD']
 
 

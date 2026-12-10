@@ -243,6 +243,9 @@ The landing page offers `Rilevamento alberi`, `Rilevamento punti`,
 `Rilevamento` is `Rilevamento libero`. Selecting a named survey opens
 its existing grid-based recording form.
 
+With `ABIES_INSTANCE=dev`, the top bar uses the same orange as the Abies dev
+logo. The instance setting is included in the offline shell metadata.
+
 During a free tree survey, the title bar reads **Ipso › Rilevamento libero
 alberi**. A structured survey shows its name directly after **Ipso ›**, using
 the saved session name if the current reference bundle no longer contains it.

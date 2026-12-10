@@ -301,6 +301,7 @@ def _version_response(request: HttpRequest) -> HttpResponse:
     paths.update((f'/static/{name}', _shared_shell_path(name)) for name in SHARED_SHELL_FILES)
     shell = ['./', './version.js', *(url for url in paths if url != './sw.js')]
     metadata = (f'const APP_VERSION = {json.dumps(settings.ABIES_VERSION)};\n'
+                f'const APP_INSTANCE = {json.dumps(settings.ABIES_INSTANCE)};\n'
                 f'const IPSO_SHELL = {json.dumps(shell)};\n')
     build = hashlib.sha256(metadata.encode())
     # Include the worker itself. The shared HTTP ETag cache keeps revalidation
