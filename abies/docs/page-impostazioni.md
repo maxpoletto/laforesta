@@ -69,7 +69,8 @@ its neighbors. The broken-link icon opens an outline at the selected vertex.
 Saving with an open outline asks for confirmation before leaving it out.
 A parcel in use must keep at least one polygon. The undo button steps back
 through the last ten actions in the current edit. Activate
-**Poligono** during a parcel edit to sketch another piece. Click the first
+**Linea** or **Poligono** during a parcel edit to sketch another piece. Lines
+can be joined and closed into polygons. Click the first
 vertex again to close the outline and add the piece to the edit. A coincident
 edge shared by parcels in the compresa is edited on both sides and the affected
 outlines are highlighted. Removing a vertex along a shared edge removes it
@@ -94,10 +95,13 @@ clicking the background clears the handles without discarding geometry.
 The link icon lets the operator choose two line endpoints to join. Choosing
 both ends of one line closes a polygon. **Promuovi** turns the resulting line
 into a classified road immediately. Canceling the promotion returns to the
-drawing with its edits intact. The road editor **Punti** keeps published roads
-as single lines.
+drawing with its edits intact. The road editor **Punti** offers Linea,
+splitting, component removal and Riduci vertici. Temporary edits may contain
+lines and points; saving requires one line. An inline validation error keeps
+incomplete edits available for correction.
 
-While editing a drawing, **Riduci vertici** thins its selected line or polygon.
+While editing a drawing or road, **Riduci vertici** thins its selected line
+or drawing polygon. Parcel thinning is unavailable.
 Each press increases the spacing by 5 m. Undo restores the previous pass.
 With just a line or polygon selected, the trash button removes that part.
 With a vertex selected, the trash button acts on the vertex. Part removal

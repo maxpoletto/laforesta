@@ -41,13 +41,13 @@ export function changeGeometry(draft, change) {
   return true;
 }
 
-export function hasActiveDrawingPath(draft) {
-  return !!draft && !draft.kind && !draft.tool && !draft.returnSelection
+export function hasActivePath(draft) {
+  return !!draft && !draft.tool && !draft.returnSelection
     && ['LineString', 'Polygon'].includes(draft.parts[draft.active]?.type);
 }
 
 export function reduceActivePart(draft, distanceMeters) {
-  if (!hasActiveDrawingPath(draft)) return false;
+  if (draft?.kind === 'parcel' || !hasActivePath(draft)) return false;
   const source = draft.reduction?.source ?? draft.parts[draft.active];
   const spacing = (draft.reduction?.spacing ?? 0) + REDUCTION_STEP_M;
   changeGeometry(draft, current => {

@@ -138,6 +138,8 @@ the road row asks for confirmation before deleting it. Saved changes become
 visible throughout Abies.
 
 **Punti** makes the road editable on the map:
+- Linea adds another component; splitting and whole-line removal allow
+  trimming a section. Riduci vertici uses the same 5 m steps as drawings.
 - Vertices become visible and movable, and segments provide insert-vertex
   controls [Implementation note: like in bosco/ep].
 - The undo button on the map restores up to ten editing actions.
@@ -147,6 +149,8 @@ visible throughout Abies.
 to what it was before the user pressed **Punti**.
 
 **Salva** saves the changes and makes them visible throughout Abies.
+The road must contain one line. Separate lines or points produce an inline
+error, preserving the edit until those parts are joined or removed.
 
 Any map changes are persistent across tab navigation.
 
@@ -334,13 +338,15 @@ Background clicks still place vertices while a sketch tool is active.
   if it has at least three distinct vertices. **Punti** edits a published road
   as a single line. A drawing needs one line to become a road.
 
-In a drawing, **Riduci vertici** increases the spacing for the selected line
+In a drawing or road, **Riduci vertici** increases the spacing for the selected line
 or polygon by 5 m per press, starting at 5 m. Each pass reads the same vertices
 in order and keeps each vertex at least that far from the last one retained.
 The line keeps its endpoints. Polygon rings stay closed and keep their original
 vertices if thinning would leave fewer than three distinct corners. Undo
 restores the previous spacing and vertices. Changing the selected part or
 changing its geometry starts a new reduction sequence.
+Parcel boundaries do not offer thinning. Confini supports Linea alongside
+Poligono so open pieces can be joined and closed before saving.
 
 Saving a drawing or road after removing all its points asks for confirmation
 that the whole feature should be deleted. A road that remains on the map

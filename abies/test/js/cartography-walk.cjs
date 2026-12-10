@@ -233,7 +233,7 @@ async function walk(browser) {
   await modal.getByRole('button', {name: 'Annulla'}).click();
   assert.equal(await drawings.count(), 1);
   assert.ok(await action('promote').isDisabled());
-  assert.equal(await action('promote').getAttribute('title'), 'Il disegno deve contenere una sola linea oppure solo poligoni.');
+  assert.match(await action('promote').getAttribute('title'), /Unisci i tratti/);
   const layout = await drawings.first().evaluate(row => {
     const list = row.parentElement;
     const header = list.closest('details').querySelector('[data-action=toggle-all]');
@@ -359,7 +359,7 @@ async function walk(browser) {
   await loc('#cartography-roads').getByRole('button', {name: 'Via nord', exact: true}).waitFor();
   await action('points').click();
   await action('save').waitFor();
-  assert.ok(await action('reduce-vertices').isHidden());
+  assert.ok(await action('reduce-vertices').isVisible());
   if (width < 800) await sidebarToggle.click();
   assert.ok(await action('join-link').isDisabled());
   // Insert handles can overlap the GPS vertices at the current zoom.
@@ -372,7 +372,8 @@ async function walk(browser) {
   await action('undo').click();
   await action('undo').click();
   assert.equal(await roadVertices.count(), insertedCount);
-  assert.ok(await action('remove-vertex').isDisabled());
+  assert.ok(await action('remove-vertex').isEnabled());
+  assert.equal(await action('remove-vertex').getAttribute('aria-label'), 'Elimina linea');
   await roadVertices.nth(1).press('Enter');
   assert.equal(await roadVertices.nth(1).getAttribute('aria-pressed'), 'true');
   assert.equal(await roadVertices.count(), insertedCount);
@@ -381,8 +382,19 @@ async function walk(browser) {
   await action('undo').click();
   assert.equal(await roadVertices.count(), insertedCount);
   await roadVertices.nth(1).press('Enter');
-  assert.ok(await action('break-link').isHidden());
-  assert.ok(await action('break-link').isDisabled());
+  assert.ok(await action('line').isVisible());
+  assert.ok(await action('polygon').isHidden());
+  assert.ok(await action('reduce-vertices').isVisible());
+  assert.ok(await action('break-link').isVisible());
+  assert.ok(await action('break-link').isEnabled());
+  await action('break-link').click();
+  assert.equal(await editParts.count(), 2);
+  await action('save').click();
+  assert.match(await loc('#cartography-sidebar [data-role=status]').innerText(), /una sola linea/);
+  assert.equal(await editParts.count(), 2, 'An invalid road save preserves both fragments');
+  await action('undo').click();
+  await action('reduce-vertices').click();
+  await action('undo').click();
   assert.equal(await editParts.count(), 1);
   assert.ok(await action('save').isEnabled());
   if (width < 800) await sidebarToggle.click();
@@ -516,6 +528,9 @@ async function walk(browser) {
   assert.equal(await trash.getAttribute('aria-label'), 'Rimuovi vertice');
   await action('undo').click();
   assert.equal(await vertices.count(), 4);
+  await map.click({position: {x: 60, y: 295}});
+  assert.equal(await vertices.count(), 0);
+  await clickPath(page, {part: 0, fraction: .17});
   await trash.click();
   assert.equal(await editParts.count(), 0);
   assert.ok(await trash.isDisabled());
@@ -591,7 +606,7 @@ async function walk(browser) {
   await action('save').waitFor();
   assert.ok(await action('reduce-vertices').isHidden());
   if (width < 800) await sidebarToggle.click();
-  assert.ok(await action('line').isHidden());
+  assert.ok(await action('line').isVisible());
   assert.ok(await action('join-link').isDisabled());
   const parcelVertices = loc('.cartography-vertex');
   await parcelVertices.first().press('Enter');

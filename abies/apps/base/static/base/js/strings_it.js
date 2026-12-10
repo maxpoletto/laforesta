@@ -781,7 +781,8 @@ export const TERRAIN_RASTER_DETAILS = (resolution, crs, coverage, regions, dupli
   `${resolution} m · ${crs} · Celle valide: ${coverage}% · ${regions || 'Nessuna compresa'}${duplicate ? ' · File già presente' : ''}${overlaps ? ` · Sovrapposizioni: ${overlaps}` : ''}`;
 export const TERRAIN_AREA_CORNERS = (west, south, east, north) =>
   `WGS84 · Sud-ovest (lat, lon): ${south}; ${west} · Nord-est (lat, lon): ${north}; ${east}`;
-export const CARTOGRAPHY_ROAD_NEEDS_LINE = 'Per salvare la strada, la geometria deve essere una sola linea.';
+export const CARTOGRAPHY_ROAD_NEEDS_LINE = 'La strada deve essere composta da una sola linea. Unisci o elimina le parti separate.';
+export const CARTOGRAPHY_LEASE_EXPIRED = 'La sessione di modifica è scaduta. Le modifiche locali sono conservate: verifica la connessione e riprova.';
 export const CARTOGRAPHY_PROMOTE_GEOMETRY = 'Il disegno deve contenere una sola linea oppure solo poligoni.';
 export const CARTOGRAPHY_PROMOTE_MULTIPLE_LINES = 'Unisci i tratti o elimina quelli in più per creare una strada.';
 export const CARTOGRAPHY_PROMOTE_ROAD_TYPE = 'Aggiungi un tipo di viabilità attivo per creare una strada.';
@@ -810,6 +811,7 @@ export const CARTOGRAPHY_FOLLOW_TARGET = 'Scegli un altro vertice sullo stesso c
 export const CARTOGRAPHY_FOLLOW_UNAVAILABLE = 'Il percorso verso questo vertice non è utilizzabile. Scegline un altro.';
 export const CARTOGRAPHY_REMOVE_VERTEX = 'Rimuovi vertice';
 export const CARTOGRAPHY_REMOVE_LINE = 'Elimina linea';
+export const CARTOGRAPHY_REMOVE_POINT = 'Elimina punto';
 export const CARTOGRAPHY_REMOVE_POLYGON = 'Elimina poligono';
 export const CARTOGRAPHY_REDUCE_VERTICES = spacing => `Riduci vertici (${spacing} m)`;
 export const CARTOGRAPHY_REDUCTION_SPACING = spacing => `Distanza minima tra i vertici: ${spacing} m.`;

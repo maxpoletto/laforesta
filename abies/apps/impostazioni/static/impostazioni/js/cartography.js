@@ -16,7 +16,7 @@ import { MapListState } from './map-list-state.js';
 import { wireDrawingImportTabs } from './cartography-import.js';
 import { showTerrainData } from './terrain-data.js';
 import {
-  addSketchPoint, addSketchRun, cancelSketch, changeGeometry, hasActiveDrawingPath,
+  addSketchPoint, addSketchRun, cancelSketch, changeGeometry, hasActivePath,
   reduceActivePart, REDUCTION_STEP_M, undoEdit,
 } from './draft-edits.js';
 import { boundaryTargetMode, traceBetween, traceInsertion, vertexKey } from './boundary-targets.js';
@@ -251,8 +251,6 @@ export class CartographyEditor {
     for (const [kind, state] of Object.entries(this.listStates)) {
       for (const row of state.rows) this.map.setVisible(kind, row.id, state.visible(row.id));
     }
-    if (this.draft) this.refreshEdit();
-    else this.map.select(this.kind, this.selected);
   }
 
   current(generation) {
@@ -277,10 +275,10 @@ export class CartographyEditor {
     })).sort(byName));
     this.renderList('drawing', data.drawings.sort(byName));
     this.renderList('road', data.roads.sort(byName));
+    this.draft = null;
     this.map.render(data);
     this.applyVisibility();
     const draft = drafts.get(this.regionId);
-    this.draft = null;
     if (draft) {
       const kind = draft.kind || 'drawing';
       const selection = draft.returnSelection ?? {kind, id: draft.id};
@@ -313,15 +311,15 @@ export class CartographyEditor {
     const drawing = this.state && this.kind === 'drawing' && this.selected;
     const parcel = this.state && this.kind === 'parcel' && this.selected;
     const road = this.state && this.kind === 'road' && this.selected;
-    const drawingDraft = draft && !draft.kind;
     const parts = draft?.parts ?? drawing?.parts;
     b.edit.disabled = locked || !drawing;
     b['parcel-properties'].disabled = b.boundaries.disabled = locked || !parcel?.parcelId;
     b['parcel-properties'].title = b.boundaries.title = parcel && !parcel.parcelId ? S.CARTOGRAPHY_PARCEL_UNLINKED : '';
     b['road-properties'].disabled = b.points.disabled = locked || !road;
-    const drawingTools = draft && !draft.tool && draft.kind !== 'road';
+    const drawingTools = draft && !draft.tool;
     this.mapTools.hidden = !draft;
-    b.line.hidden = !drawingDraft;
+    b.line.hidden = !draft;
+    b.polygon.hidden = draft?.kind === 'road';
     b.line.disabled = !!this.busy || !this.state;
     b.polygon.disabled = !!this.busy || !this.state;
     this.mapTools.querySelector('[data-role=draw-tools]').hidden = !drawingTools;
@@ -330,7 +328,7 @@ export class CartographyEditor {
     follow.disabled = !!this.busy || !draft?.traceReady;
     follow.setAttribute('aria-pressed', String(!!draft?.following));
     const singleLine = parts?.length === 1 && parts[0].type === 'LineString';
-    const multipleLines = parts?.length > 1 && parts.every(piece => piece.type === 'LineString');
+    const multipleLines = parts?.length > 1 && parts.every(piece => ['LineString', 'Point'].includes(piece.type));
     const promotableLine = singleLine && this.catalog?.road_types.length;
     const promotablePolygon = parts?.length && parts.every(piece => piece.type === 'Polygon');
     b.promote.disabled = !!this.busy || !!draft?.kind || !(promotableLine || promotablePolygon);
@@ -340,7 +338,7 @@ export class CartographyEditor {
     const incompleteRoad = draft?.kind === 'road' && parts.length
       && (parts.length !== 1 || parts[0].type !== 'LineString');
     b.save.hidden = !draft || !!draft.tool || !!draft.returnSelection;
-    b.save.disabled = !!this.busy || !!incompleteRoad || (!!draft?.kind && !draft.dirty);
+    b.save.disabled = !!this.busy || (!!draft?.kind && !draft.dirty);
     b.save.title = incompleteRoad ? S.CARTOGRAPHY_ROAD_NEEDS_LINE : S.SAVE;
     b.cancel.hidden = !draft;
     b.undo.hidden = !draft;
@@ -350,23 +348,25 @@ export class CartographyEditor {
     const canRemove = selectedVertex && (draft.kind === 'parcel' && activePart?.type === 'Polygon'
       ? !!boundaryVertexRemoval(draft, selectedVertex.ring, selectedVertex.index)
       : canRemoveVertex(activePart, selectedVertex.ring, selectedVertex.index));
-    const drawingPath = hasActiveDrawingPath(draft);
-    const canRemovePart = !selectedVertex && !draft?.join && drawingPath;
+    const drawingPath = hasActivePath(draft);
+    const canRemovePart = !selectedVertex && !draft?.join && !draft?.tool
+      && draft?.kind !== 'parcel' && !!activePart;
     const remove = b['remove-vertex'];
     const editingVertices = draft && !draft.tool && !draft.returnSelection;
     const reduce = b['reduce-vertices'];
-    reduce.hidden = !editingVertices || !drawingDraft;
+    reduce.hidden = !editingVertices || draft?.kind === 'parcel';
     reduce.disabled = !!this.busy || !drawingPath;
     reduce.title = S.CARTOGRAPHY_REDUCE_VERTICES(fmtInt((draft?.reduction?.spacing ?? 0) + REDUCTION_STEP_M));
     remove.hidden = !editingVertices;
     remove.disabled = !!this.busy || !(canRemove || canRemovePart);
     const removeLabel = canRemovePart
-      ? (activePart.type === 'Polygon' ? S.CARTOGRAPHY_REMOVE_POLYGON : S.CARTOGRAPHY_REMOVE_LINE)
+      ? (activePart.type === 'Polygon' ? S.CARTOGRAPHY_REMOVE_POLYGON
+        : activePart.type === 'Point' ? S.CARTOGRAPHY_REMOVE_POINT : S.CARTOGRAPHY_REMOVE_LINE)
       : S.CARTOGRAPHY_REMOVE_VERTEX;
     remove.title = selectedVertex && !canRemove ? S.CARTOGRAPHY_VERTEX_REQUIRED : removeLabel;
     remove.setAttribute('aria-label', removeLabel);
     b['join-link'].hidden = remove.hidden;
-    b['break-link'].hidden = remove.hidden || draft?.kind === 'road';
+    b['break-link'].hidden = remove.hidden;
     b['break-link'].disabled = b['break-link'].hidden || !!this.busy || !selectedVertex
       || !canBreakPart(activePart, selectedVertex.ring, selectedVertex.index);
     b['join-link'].disabled = !!this.busy || !editingVertices || !!draft?.following
@@ -557,7 +557,7 @@ export class CartographyEditor {
       this.changeParts(draft => {
         delete draft.tool;
         delete draft.vertices;
-        if (draft.kind === 'parcel') draft.added.push(part);
+        if (draft.kind === 'parcel' && part.type === 'Polygon') draft.added.push(part);
         draft.parts.push(part);
         draft.active = draft.parts.length - 1;
       });
@@ -566,6 +566,7 @@ export class CartographyEditor {
 
   refreshEdit() {
     const d = this.draft;
+    this.status.classList.remove('form-error');
     this.status.textContent = d.following ? S.CARTOGRAPHY_FOLLOW_TARGET
       : d.join ? (d.join.first ? S.CARTOGRAPHY_JOIN_SECOND : S.CARTOGRAPHY_JOIN_FIRST)
       : d.tool === 'Polygon' ? S.CARTOGRAPHY_PLACE_POLYGON
@@ -611,7 +612,7 @@ export class CartographyEditor {
   removeSelection() {
     const d = this.draft;
     if (!d.vertex) {
-      if (!d.join && hasActiveDrawingPath(d)) this.changeParts(removeActivePart);
+      if (!d.join && !d.tool && d.kind !== 'parcel' && d.parts[d.active]) this.changeParts(removeActivePart);
       return;
     }
     const {ring, index} = d.vertex;
@@ -628,6 +629,11 @@ export class CartographyEditor {
 
   saveFeature(kind, action) {
     const {id, version, parts} = this.draft;
+    if (kind === 'road' && parts.length && (parts.length !== 1 || parts[0].type !== 'LineString')) {
+      this.status.textContent = S.CARTOGRAPHY_ROAD_NEEDS_LINE;
+      this.status.classList.add('form-error');
+      return;
+    }
     if (parts.length) {
       this.write(action, {id, version, parts});
     } else {
@@ -638,7 +644,6 @@ export class CartographyEditor {
 
   breakSelectedPart() {
     const d = this.draft;
-    if (d.kind === 'road') return;
     const {ring, index} = d.vertex;
     const part = d.parts[d.active], pieces = breakPart(part, ring, index);
     if (!pieces) return;
@@ -858,6 +863,8 @@ export class CartographyEditor {
         else if (action === 'toggle-all') state.groupVisible = !state.groupVisible;
         else state.setAll(action === 'choose-all');
         this.applyVisibility();
+        if (this.draft) this.refreshEdit();
+        else this.map.select(this.kind, this.selected);
         this.updateButtons();
         break;
       }

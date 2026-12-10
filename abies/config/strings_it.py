@@ -1212,6 +1212,9 @@ CSV_RULE_PROXY_COEFFICIENTS = 'scegli una specie di riferimento oppure inserisci
 ERR_CSV_FIELD_VALUE = '{} (valore «{}»): {}'
 
 CARTOGRAPHY_GEOMETRY_INVALID = 'Le coordinate del disegno non sono valide.'
+CARTOGRAPHY_ROAD_NEEDS_LINE = 'La strada deve essere composta da una sola linea. Unisci o elimina le parti separate.'
+CARTOGRAPHY_LOCKED_BY = 'Questa compresa è in modifica da {owner}. Riprova dopo il salvataggio o l’annullamento.'
+CARTOGRAPHY_LEASE_EXPIRED = 'La sessione di modifica è scaduta. Le modifiche locali sono conservate: verifica la connessione e riprova.'
 CARTOGRAPHY_FILE_INVALID = 'Il file non contiene geometrie valide per il formato selezionato.'
 CARTOGRAPHY_DXF_CRS_REQUIRED = 'Indica un codice EPSG valido per il file DXF.'
 CARTOGRAPHY_DXF_UNSUPPORTED = 'Il DXF contiene geometrie non supportate. Esporta punti, linee e polilinee senza curve.'

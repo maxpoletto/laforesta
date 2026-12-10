@@ -869,6 +869,31 @@ def test_edit_road_properties_points_and_delete(client, writer_user, regions):
     assert not MapFeature.objects.filter(pk=road.pk).exists()
 
 
+@pytest.mark.parametrize('parts', [
+    [{'type': 'LineString', 'coordinates': [[16, 38], [16.1, 38]]},
+     {'type': 'LineString', 'coordinates': [[16.2, 38], [16.3, 38]]}],
+    [{'type': 'LineString', 'coordinates': [[16, 38], [16.1, 38]]},
+     {'type': 'Point', 'coordinates': [16.2, 38]}],
+    [{'type': 'Point', 'coordinates': [16, 38]}],
+])
+def test_road_fragments_fail_without_losing_the_published_geometry(client, writer_user, regions, parts):
+    from apps.base.models import MapFeature, RoadType
+    from config import strings as S
+
+    region = regions[0]
+    kind = RoadType.objects.create(name='Frammenti di prova', sort_order=30)
+    original = {'type': 'LineString', 'coordinates': [[16, 38], [16.3, 38]]}
+    road = MapFeature.objects.create(region=region, road_type=kind, geometry=original)
+    client.force_login(writer_user)
+    history = road.history.count()
+    response = write(client, region, 'road-points', id=road.pk, version=road.version, parts=parts)
+    assert response.status_code == 400
+    assert S.CARTOGRAPHY_ROAD_NEEDS_LINE in response.json()['message']
+    road.refresh_from_db()
+    assert road.geometry == original and road.version == 1
+    assert road.history.count() == history
+
+
 def test_rename_parcel_keeps_records_and_requires_confirmation(client, writer_user, parcels):
     from apps.base.models import HarvestPlan, HarvestPlanItem
 

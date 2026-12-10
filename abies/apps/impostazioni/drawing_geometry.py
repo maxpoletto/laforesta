@@ -53,6 +53,8 @@ def checked_parts(parts):
 
 def feature_geometry(parts, kind):
     """Only completed, valid lines or polygon pieces can become live map features."""
+    if kind == 'LineString' and (len(parts) != 1 or parts[0]['type'] != kind):
+        raise ValueError(S.CARTOGRAPHY_ROAD_NEEDS_LINE)
     if not parts or any(p['type'] != kind for p in parts):
         raise ValueError(S.CARTOGRAPHY_GEOMETRY_INVALID)
     if len(parts) == 1:
