@@ -217,6 +217,7 @@ export function attachSidebarToggle(leaflet, { sidebarId = 'sidebar', mapId = 'm
     if (!sidebar || !mapContainer) return;
     const isHidden = sidebar.classList.toggle('hidden');
     mapContainer.classList.toggle('sidebar-hidden', isHidden);
+    leaflet.fire('sidebartoggle', {visible: !isHidden});
     setTimeout(() => leaflet.invalidateSize({ pan: false }), SIDEBAR_RESIZE_MS);
   }
 

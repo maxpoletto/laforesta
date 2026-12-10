@@ -1,0 +1,52 @@
+const assert = require('node:assert/strict');
+const {chromium} = require(process.env.ABIES_PLAYWRIGHT_MODULE);
+const {observeMaps} = require('./map-browser.cjs');
+
+(async () => {
+  const browser = await chromium.launch();
+  try {
+    const url = process.env.TEST_URL, width = Number(process.env.TEST_WIDTH);
+    const context = await browser.newContext({viewport: {width, height: 900}});
+    await context.addCookies([{name: 'sessionid', value: process.env.TEST_SESSION, url}]);
+    await context.route(/^https?:\/\//, route => new URL(route.request().url()).origin === url ? route.continue() : route.abort());
+    await observeMaps(context);
+    const page = await context.newPage();
+    page.setDefaultTimeout(7000);
+    const errors = [];
+    page.on('console', message => { if (message.type() === 'error') console.error(message.text()); });
+    page.on('pageerror', e => {errors.push(e.stack); console.error(e.stack);});
+    await page.goto(`${url}/impostazioni?scheda=cartografia&c=${process.env.TEST_REGION}`);
+    const rows = page.locator('#cartography-drawings li');
+    await rows.last().waitFor().catch(async error => {
+      console.error(await page.locator('#content').innerText(), await page.locator('#modal-container').innerText());
+      throw error;
+    });
+    assert.equal(await rows.count(), 50);
+    const filter = page.locator('[data-map-filter=drawing]');
+    await filter.fill('TRACCIA 49');
+    assert.equal(await page.locator('#cartography-drawings li:visible').count(), 1);
+    assert.equal(await rows.last().isVisible(), true);
+    await filter.fill('absent');
+    assert.equal(await page.locator('[data-no-match=drawing]').isVisible(), true);
+    await page.locator('#cartography-drawings-label').click();
+    if (width < 800) await page.locator('#cartography-map .mc-menu').click();
+    await page.waitForFunction(() => {
+      const map = window.testEditor.map;
+      return !map._animatingZoom && !map._panAnim?._inProgress && map.getSize().x === map.getContainer().clientWidth;
+    });
+    const point = await page.evaluate(() => {
+      const map = window.testEditor.map, p = map.latLngToContainerPoint([38.004, 16.009]);
+      const box = map.getContainer().getBoundingClientRect();
+      return {x: box.left + p.x, y: box.top + p.y};
+    });
+    await page.mouse.click(point.x, point.y);
+    if (width < 800) await page.locator('#cartography-map .mc-menu').click();
+    assert.equal(await filter.inputValue(), '');
+    assert.equal(await rows.last().locator('[data-action=select-item]').getAttribute('aria-pressed'), 'true');
+    assert.equal(await rows.last().evaluate(row => {
+      const a = row.getBoundingClientRect(), b = row.parentElement.getBoundingClientRect();
+      return a.top >= b.top && a.bottom <= b.bottom;
+    }), true, 'Map selection reveals its row within the six-row scroll window');
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+})().catch(error => {console.error(error); process.exitCode = 1;});

@@ -9,6 +9,30 @@ from pathlib import Path
 import pytest
 
 
+@pytest.mark.skipif(not os.environ.get('ABIES_PLAYWRIGHT_MODULE'), reason='requires Playwright and Chromium')
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize('width', [1280, 390])
+def test_large_sidebar_lists(live_server, client, writer_user, parcels, settings, width):
+    from shapely.geometry import box, mapping
+    from apps.base.models import MapDrawing, MapFeature
+
+    region = parcels[0].region
+    MapFeature.objects.create(parcel=parcels[0], members={'type': 'Feature'},
+                              geometry=mapping(box(15.999, 37.999, 16.011, 38.006)))
+    MapDrawing.objects.bulk_create([
+        MapDrawing(region=region, name=f'Traccia {i:02}', parts=[
+            {'type': 'Point', 'coordinates': [16 + (i % 10) * .001, 38 + (i // 10) * .001]},
+        ]) for i in range(50)
+    ])
+    client.force_login(writer_user)
+    result = subprocess.run(['node', str(Path(__file__).with_name('js') / 'cartography-lists.cjs')],
+                            env={**os.environ, 'TEST_URL': live_server.url, 'TEST_WIDTH': str(width),
+                                 'TEST_REGION': str(region.pk),
+                                 'TEST_SESSION': client.cookies[settings.SESSION_COOKIE_NAME].value},
+                            capture_output=True, text=True, timeout=60)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
 @pytest.fixture
 def live_server(transactional_db, tmp_path, monkeypatch, request):
     """Run this browser and its assertions on the same private WAL snapshot."""

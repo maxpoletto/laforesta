@@ -35,6 +35,12 @@ contents and scrolls after six rows. The eye icons control map visibility
 for individual rows or the entire list. The trash icon on a row deletes the
 selected item after confirmation. **Disegni** also offers bulk deletion.
 
+Each list has a case-insensitive **Filtra** field that searches its names
+without changing map visibility. Selecting a feature on the map clears an
+excluding filter, opens Disegni when necessary and scrolls only its list to
+reveal the row. List selection uses stable IDs and survives renames. Filters
+and scroll positions are retained per compresa during in-app navigation.
+
 The **Compresa** dropdown at the top of the sidebar lists regions alphabetically.
 It remembers the last selection when the operator returns to Cartografia in the
 same browser tab. A link to a specific compresa opens that compresa.

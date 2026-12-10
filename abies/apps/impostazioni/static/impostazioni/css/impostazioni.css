@@ -350,3 +350,7 @@ details.cartography-section > .cartography-list-header {
 .terrain-area label { display: flex; align-items: center; gap: 8px; }
 .terrain-area p { margin: 4px 0; font-size: .875rem; }
 .terrain-preview { height: 220px; margin: 12px 0; }
+
+.cartography-list-filter { display: flex; gap: 6px; margin-block: 6px; }
+.cartography-list-filter input { min-width: 0; width: 100%; }
+.map-workspace-list-row[hidden] { display: none; }

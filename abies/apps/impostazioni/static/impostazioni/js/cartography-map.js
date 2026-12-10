@@ -29,7 +29,7 @@ export class CartographyMap {
     this.parcels = new ParcelMap({
       container, geojson: {type: 'FeatureCollection', features}, basemap, initialView,
       onMapClick: (ll, feature) => {
-        if (!onPlace(ll)) onSelect(feature ? 'parcel' : null, feature && parcelIdentity(feature).parcelName);
+        if (!onPlace(ll)) onSelect(feature ? 'parcel' : null, feature && this.parcelId(parcelIdentity(feature).parcelName));
       },
       className: 'map-workspace-canvas',
       tools: {
@@ -61,6 +61,14 @@ export class CartographyMap {
     return !this.hiddenLayers.has(kind + id);
   }
 
+  setParcelCatalog(rows) {
+    this.parcelNames = new Map(rows.map(row => [row.id, row.name]));
+    this.parcelIds = new Map(rows.map(row => [row.name, row.id]));
+  }
+
+  parcelId(name) { return this.parcelIds?.get(name) ?? 'unlinked:' + name; }
+  parcelName(id) { return this.parcelNames?.get(Number(id)) ?? String(id).replace(/^unlinked:/, ''); }
+
   featureClick(action) {
     return event => {
       if (this.parcels.capturesClicks()) {
@@ -76,8 +84,9 @@ export class CartographyMap {
     if (visible) this.hiddenLayers.delete(key);
     else this.hiddenLayers.add(key);
     const group = kind === 'parcel' ? this.parcels.parcelLayer : this.objects;
-    const layers = kind === 'parcel' ? this.parcelLayers.get(id) || [] : [this.layers.get(key)];
+    const layers = kind === 'parcel' ? this.parcelLayers.get(this.parcelName(id)) || [] : [this.layers.get(key)];
     for (const layer of layers) {
+      if (!layer) continue;
       if (visible) group.addLayer(layer);
       else group.removeLayer(layer);
     }
@@ -118,7 +127,7 @@ export class CartographyMap {
   }
 
   frame(kind, id, force = false) {
-    const layers = kind === 'parcel' ? this.parcelLayers.get(id) || [] : [this.layers.get(kind + id)];
+    const layers = kind === 'parcel' ? this.parcelLayers.get(this.parcelName(id)) || [] : [this.layers.get(kind + id)];
     this.fit(this.bounds(layers), force);
   }
 
@@ -156,7 +165,7 @@ export class CartographyMap {
     const normal = parcelStyle(this.parcels.wrapper.getBasemap());
     const selected = {...normal, ...this.styles.selected, abiesParcelBoundary: false};
     for (const [name, pieces] of this.parcelLayers) {
-      const style = kind === 'parcel' && name === row?.id ? selected : normal;
+      const style = kind === 'parcel' && name === row?.name ? selected : normal;
       for (const piece of pieces) piece.setStyle(style);
     }
     if (!row || kind === 'parcel' || !this.isVisible(kind, row.id)) return;
@@ -167,7 +176,7 @@ export class CartographyMap {
   showEditedParcels(names) {
     const layer = this.parcels.parcelLayer;
     for (const name of this.editedParcels) {
-      if (this.isVisible('parcel', name)) {
+      if (this.isVisible('parcel', this.parcelId(name))) {
         for (const piece of this.parcelLayers.get(name) || []) layer.addLayer(piece);
       }
     }
@@ -182,7 +191,7 @@ export class CartographyMap {
     this.handles.clearLayers();
     this.preview.clearLayers();
     if (draft.kind === 'parcel') {
-      this.showEditedParcels([draft.id, ...draft.neighbors]);
+      this.showEditedParcels([draft.name, ...draft.neighbors]);
       for (const feature of draft.features) {
         if (!draft.neighbors.includes(feature.name)) continue;
         for (const part of feature.parts) {
@@ -267,7 +276,7 @@ export class CartographyMap {
     }
     const references = [];
     for (const [name, layers] of this.parcelLayers) {
-      if ((draft.kind === 'parcel' && name === draft.id) || !this.isVisible('parcel', name)) continue;
+      if ((draft.kind === 'parcel' && name === draft.name) || !this.isVisible('parcel', this.parcelId(name))) continue;
       const parts = working.get(name) ?? layers.filter(layer => {
         const bounds = layer.getBounds();
         return bounds.intersects(visible) || (anchor && bounds.contains(anchor));

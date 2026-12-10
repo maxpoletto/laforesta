@@ -144,6 +144,7 @@ test-print-js-coverage:
 
 # Pure-JS tests for shared client-side modules.
 test-js:
+	node apps/impostazioni/static/impostazioni/js/map-list-state.test.mjs
 	node apps/piano_di_taglio/static/piano_di_taglio/js/mark-bulk-edit.test.mjs
 	node apps/impostazioni/static/impostazioni/js/drawing-parts.test.mjs
 	node apps/impostazioni/static/impostazioni/js/draft-edits.test.mjs

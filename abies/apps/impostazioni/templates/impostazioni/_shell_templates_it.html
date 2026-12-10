@@ -276,6 +276,7 @@ S (string constants) provided by the shell's render context.
                       aria-label="Visibilità di tutte le particelle" title="Mostra/nascondi tutte le particelle"
                       aria-pressed="false" hidden disabled></button>
             </div>
+            {% include "impostazioni/_cartography_filter.html" with kind="parcel" %}
             <p class="cartography-empty" data-empty="parcel">Nessuna particella</p>
             <ul class="map-workspace-list" id="cartography-parcels"
                 aria-labelledby="cartography-parcels-label" hidden></ul>
@@ -291,6 +292,7 @@ S (string constants) provided by the shell's render context.
                       aria-label="Visibilità di tutte le strade" title="Mostra/nascondi tutte le strade"
                       aria-pressed="false" hidden disabled></button>
             </div>
+            {% include "impostazioni/_cartography_filter.html" with kind="road" %}
             <p class="cartography-empty" data-empty="road">Nessuna strada</p>
             <ul class="map-workspace-list" id="cartography-roads"
                 aria-labelledby="cartography-roads-label" hidden></ul>
@@ -312,6 +314,7 @@ S (string constants) provided by the shell's render context.
               <button class="btn btn-create" data-action="new-drawing" disabled>Nuovo</button>
               <button class="btn" data-action="open-import" disabled>{{ S.IMPORT_LABEL }}…</button>
             </div>
+            {% include "impostazioni/_cartography_filter.html" with kind="drawing" %}
             <p class="cartography-empty" data-empty="drawing">Nessun disegno</p>
             <ul class="map-workspace-list" id="cartography-drawings"
                 aria-labelledby="cartography-drawings-label" hidden></ul>

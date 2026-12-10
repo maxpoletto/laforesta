@@ -12,6 +12,7 @@ import * as S from '../../base/js/strings.js';
 import { mapTypeName, mapTypeToken } from '../../base/js/map-common.js';
 import { showRegionForm } from './region-form.js';
 import { CartographyMap } from './cartography-map.js';
+import { MapListState } from './map-list-state.js';
 import { wireDrawingImportTabs } from './cartography-import.js';
 import { showTerrainData } from './terrain-data.js';
 import {
@@ -29,6 +30,7 @@ import {
 
 // Unsaved edits belong to this browser tab and compresa.
 const drafts = new Map();
+const listStates = new Map();
 const API = '/api/impostazioni/cartography/';
 const tab = 'cartografia';
 const selectionKey = 'abies.cartography.region';
@@ -63,6 +65,13 @@ export class CartographyEditor {
     this.buttons = Object.fromEntries([...panel.querySelectorAll('[data-action]')].map(b => [b.dataset.action, b]));
     const listen = (element, event, fn) => element.addEventListener(event, fn, {signal: this.life.signal});
     listen(this.region, 'change', () => this.navigate(this.region.value));
+    for (const [kind, list] of Object.entries(this.lists)) {
+      listen(panel.querySelector(`[data-map-filter=${kind}]`), 'input', event => {
+        this.listStates[kind].filter = event.target.value;
+        this.filterList(kind);
+      });
+      listen(list, 'scroll', () => { this.listStates[kind].scrollTop = list.scrollTop; });
+    }
     listen(panel.querySelector('#cartography-sidebar'), 'click', e => {
       if (!this.busy && !e.target.closest('button, label, select, input, .map-workspace-list')) this.select(null);
     });
@@ -140,22 +149,31 @@ export class CartographyEditor {
   }
 
   showRegionMap(region, preserveView = false) {
+    if (!listStates.has(region.id)) listStates.set(region.id,
+      Object.fromEntries(Object.keys(this.lists).map(kind => [kind, new MapListState()])));
+    this.listStates = listStates.get(region.id);
     const initialView = preserveView && this.map ? {
       center: this.map.map.getCenter(), zoom: this.map.map.getZoom(),
     } : undefined;
     this.map?.destroy();
     this.map = new CartographyMap(this.panel.querySelector('#cartography-map'), this.geo, region.name,
-      (kind, id) => this.select(kind, id), mapTypeName(this.mt), ll => this.place(ll), this.mapControls, initialView);
+      (kind, id) => this.select(kind, id, false, true), mapTypeName(this.mt), ll => this.place(ll), this.mapControls, initialView);
     this.map.parcels.wrapper.loadTerrain(region.id, mapTypeName(this.mt));
     this.map.map.on('basemapchange', e => this.navigate(region.id, mapTypeToken(e.name)));
+    this.map.map.on('sidebartoggle', event => {
+      if (event.visible && this.pendingReveal) this.revealRow(...this.pendingReveal);
+    });
   }
 
   renderList(kind, rows) {
     const list = this.lists[kind];
+    const state = this.listStates[kind];
+    state.reconcile(rows);
     list.replaceChildren(...rows.map(row => {
       const item = cloneTemplate('tmpl-cartography-row').firstElementChild;
       item.dataset.kind = kind;
       item.dataset.id = row.id;
+      item.dataset.name = row.name;
       const select = item.querySelector('[data-action=select-item]');
       select.title = row.name;
       select.querySelector('.map-workspace-list-label').textContent = row.name;
@@ -172,6 +190,37 @@ export class CartographyEditor {
     const header = this.panel.querySelector(`.cartography-list-header[data-kind=${kind}]`);
     for (const button of header.querySelectorAll('button')) button.hidden = !rows.length;
     this.panel.querySelector(`[data-empty=${kind}]`).hidden = !!rows.length;
+    this.panel.querySelector(`[data-map-filter=${kind}]`).value = state.filter;
+    this.filterList(kind);
+    list.scrollTop = state.scrollTop;
+  }
+
+  filterList(kind) {
+    const list = this.lists[kind], state = this.listStates[kind];
+    let count = 0;
+    for (const row of list.children) {
+      row.hidden = !state.matches(row.dataset.name);
+      if (!row.hidden) count++;
+    }
+    list.hidden = !count;
+    this.panel.querySelector(`[data-no-match=${kind}]`).hidden = !!count || !state.rows.length;
+  }
+
+  revealRow(kind, id) {
+    const list = this.lists[kind];
+    const row = [...list.children].find(row => row.dataset.id === String(id));
+    if (!row) return;
+    const details = list.closest('details');
+    if (details) details.open = true;
+    if (this.listStates[kind].reveal(row.dataset.name)) {
+      this.panel.querySelector(`[data-map-filter=${kind}]`).value = '';
+      this.filterList(kind);
+    }
+    const outer = list.getBoundingClientRect(), inner = row.getBoundingClientRect();
+    this.pendingReveal = outer.height ? null : [kind, id];
+    if (!outer.height) return;
+    if (inner.top < outer.top) list.scrollTop -= outer.top - inner.top;
+    else if (inner.bottom > outer.bottom) list.scrollTop += inner.bottom - outer.bottom;
   }
 
   updateLists(locked) {
@@ -202,6 +251,7 @@ export class CartographyEditor {
     const {data} = await fetchJSON(API + this.regionId + '/');
     if (!this.current(generation)) return;
     this.state = data;
+    this.map.setParcelCatalog(data.parcels);
     if (!this.terrainPending) {
       this.terrainRequest = null;
       this.setTerrainStatus(data.terrain, generation);
@@ -210,7 +260,7 @@ export class CartographyEditor {
     const parcels = new Map(data.parcels.map(row => [row.name, row]));
     const names = new Set([...this.map.parcelLayers.keys(), ...parcels.keys()]);
     this.renderList('parcel', [...names].map(name => ({
-      id: name, name, deleteBlock: !parcels.has(name) ? S.CARTOGRAPHY_PARCEL_UNLINKED
+      id: parcels.get(name)?.id ?? 'unlinked:' + name, name, deleteBlock: !parcels.has(name) ? S.CARTOGRAPHY_PARCEL_UNLINKED
         : parcels.get(name).in_use ? S.CARTOGRAPHY_PARCEL_IN_USE : null,
     })).sort(byName));
     this.renderList('drawing', data.drawings.sort(byName));
@@ -231,15 +281,16 @@ export class CartographyEditor {
     this.select(selection?.kind, selection?.id);
   }
 
-  select(kind, id, frame = false) {
+  select(kind, id, frame = false, reveal = false) {
     if (!this.state || this.draft) return;
     this.kind = kind;
     const rows = kind === 'drawing' ? this.state.drawings : this.state.roads;
-    const record = this.state.parcels.find(parcel => parcel.name === id);
-    this.selected = kind === 'parcel' && (record || this.map.parcelLayers.has(id))
-      ? {id, parcelId: record?.id} : rows.find(row => row.id === id);
+    const record = this.state.parcels.find(parcel => parcel.id === id);
+    this.selected = kind === 'parcel' && (record || this.map.parcelLayers.has(this.map.parcelName(id)))
+      ? {id, name: record?.name ?? this.map.parcelName(id), parcelId: record?.id} : rows.find(row => row.id === id);
     this.map.select(kind, this.selected);
     if (frame && this.selected) this.map.frame(kind, id);
+    if ((reveal || frame) && this.selected) this.revealRow(kind, id);
     this.updateButtons();
   }
 
@@ -630,7 +681,7 @@ export class CartographyEditor {
     if (!data) return;
     const {features, review} = data;
     const parts = features.filter(feature => feature.parcel_id === row.parcelId).flatMap(feature => feature.parts);
-    this.startEdit({kind: 'parcel', id: row.id, parcelId: row.parcelId, features, review,
+    this.startEdit({kind: 'parcel', id: row.id, name: row.name, parcelId: row.parcelId, features, review,
       parts, active: 0, edits: [], added: [], neighbors: []});
   }
 
@@ -781,7 +832,7 @@ export class CartographyEditor {
         showTerrainData(this.regionId);
         break;
       case 'select-item':
-        this.select(target.kind, target.kind === 'parcel' ? target.id : Number(target.id), true);
+        this.select(target.kind, target.id.startsWith('unlinked:') ? target.id : Number(target.id), true);
         break;
       case 'toggle-item':
       case 'toggle-all': {
@@ -913,7 +964,7 @@ export class CartographyEditor {
       }
       case 'remove-item': {
         const {kind, id} = target;
-        const item = kind === 'parcel' ? this.state.parcels.find(parcel => parcel.name === id)
+        const item = kind === 'parcel' ? this.state.parcels.find(parcel => parcel.id === Number(id))
           : this.state[kind === 'road' ? 'roads' : 'drawings'].find(entry => entry.id === Number(id));
         showConfirmModal(S.DELETE_REFERENCE_CONFIRM(item.name),
           () => this.write(`remove-${kind}`, {id: item.id, version: item.version}));
@@ -1037,14 +1088,14 @@ export class CartographyEditor {
         if (!this.current(generation)) return;
         this.geo = sortFeaturesByArea(geo);
         this.showRegionMap(this.catalog.regions.find(region => region.id === this.regionId), true);
-        if (data.parcel_id) selection = {kind: 'parcel', id: data.parcel_name};
+        if (data.parcel_id) selection = {kind: 'parcel', id: data.parcel_id};
       }
       const firstImport = !this.state.drawings.length && !this.state.roads.length
         && !this.map.parcelLayers.size;
       await this.reload(generation, selection);
       if (!this.current(generation)) return;
       if (!this.draft) this.status.textContent = data.added == null ? '' : S.CARTOGRAPHY_IMPORT_COUNT(data.added);
-      if (data.parcel_id) this.map.frame('parcel', data.parcel_name);
+      if (data.parcel_id) this.map.frame('parcel', data.parcel_id);
       if (data.added) this.map.fitSource(this.state.drawings, data.source_id || body.source_id, firstImport);
       if (action === 'import-survey') {
         this.map.frame('drawing', data.drawing_id, firstImport);
