@@ -32,6 +32,7 @@ def ensure_ingv(region, bounds):
 
 
 def build(region, progress=lambda: None):
+    region.refresh_from_db(fields=['name', 'version'])
     captured = products.inputs(region)
     if not captured['bounds']:
         return None
@@ -43,7 +44,7 @@ def build(region, progress=lambda: None):
     captured = products.inputs(region)
     job = TerrainRefresh.objects.select_related('terrain_revision').filter(pk=region.pk).first()
     if (job and products.ready(job.terrain_revision, region.map_key, check_tiles=True)
-            and job.terrain_revision.fingerprint == captured['fingerprint']):
+            and job.terrain_revision.fingerprint == captured['fingerprint'] and products.layers_current(region)):
         return job.terrain_revision
     groups = defaultdict(list)
     for item in products.inputs(region, prepared)['rasters']:
@@ -55,13 +56,16 @@ def build(region, progress=lambda: None):
     if not previous and job and products.ready(job.terrain_revision, region.map_key, check_tiles=True):
         old = job.terrain_revision
         old_bounds = old.manifest['bounds']
+        legacy_description = {key: value for key, value in captured.items() if key not in ('region', 'fingerprint', 'rasters')}
+        import hashlib
+        legacy_signature = hashlib.sha256(json.dumps(legacy_description, sort_keys=True).encode()).hexdigest()
         for descriptor in old.manifest.get('layers', []):
             key = descriptor['key']
             old_items = [item for item in old.manifest.get('sources', [])
                          if f'{max(1, round(item["resolution"]))}m' == key]
             current_items = [item for item in products.inputs(region, old_bounds)['rasters']
                              if f'{max(1, round(item["resolution"]))}m' == key]
-            if old.fingerprint != captured['fingerprint'] and (not old_items or
+            if old.fingerprint not in (captured['fingerprint'], legacy_signature) and (not old_items or
                     products.numerical_fingerprint(old_items, old_bounds) != products.numerical_fingerprint(current_items, old_bounds)):
                 continue
             if not products.contains(old_bounds, captured['bounds']):

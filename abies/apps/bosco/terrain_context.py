@@ -9,7 +9,7 @@ from rasterio.warp import transform
 from rasterio.windows import Window
 from shapely.geometry import LineString, box, mapping
 
-from apps.base.models import TerrainRefresh
+from apps.base.models import TerrainRefresh, TerrainRevision
 from apps.bosco import map_context, terrain_rasters as rasters, terrain_storage as storage
 from apps.bosco.map_context_data import MapContextError, context_path, published_region_geometry, read_context
 
@@ -79,7 +79,10 @@ def build(region, captured, groups, progress=lambda: None):
         contour_key = rasters.cache_key(['contours', 'copernicus-glo-30', bounds, 20, rasters.PIPELINE])
         dem_source, attribution = 'copernicus-glo-30', []
     contour_path = storage.contour_path(contour_key)
-    if not contour_path.is_file():
+    from apps.bosco.terrain_products import contours_ready
+    expected = TerrainRevision.objects.filter(manifest__contours=contour_key).values_list(
+        'manifest__contour_sha256', flat=True).first()
+    if not contours_ready(contour_key, expected):
         if groups:
             lines = contours(finest, bounds, progress=progress)
         else:

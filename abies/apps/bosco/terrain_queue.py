@@ -12,6 +12,7 @@ from django.utils import timezone
 from apps.base.digests import mark_stale
 from apps.base.models import MapFeature, Region, TerrainRefresh
 from apps.bosco.terrain_products import inputs as terrain_inputs, ready as terrain_ready
+from apps.bosco.terrain_products import layers_current
 
 
 State = TerrainRefresh.State
@@ -102,6 +103,7 @@ def schedule(now):
         changed = job.source != source
         missing_hillshade = job.state != State.FAILED and (
             not terrain_ready(job.terrain_revision, job.region.map_key, check_tiles=True)
+            or not layers_current(job.region)
             or job.terrain_revision.fingerprint != terrain_inputs(job.region)['fingerprint'])
         if job.state == State.WAITING and not (changed or missing_hillshade):
             continue

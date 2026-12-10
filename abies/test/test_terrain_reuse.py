@@ -6,6 +6,7 @@ from io import BytesIO
 import pytest
 import numpy as np
 from rasterio.transform import from_bounds
+from django.utils import timezone
 from PIL import Image
 from shapely.geometry import box, mapping
 
@@ -163,3 +164,39 @@ def test_retention_protects_active_and_referenced_products(terrain_case, setting
     assert not TerrainLayer.objects.filter(pk=first_layer.pk).exists()
     assert not storage.layer_path(region.map_key, first_layer.pk).exists()
     assert len(list(settings.TERRAIN_DIR.glob('contours/*.json.gz'))) == 1
+
+
+def test_sources_in_retained_coverage_are_checked_after_shrink(terrain_case):
+    from apps.bosco import terrain_queue
+    region, feature, dataset, item, calls = terrain_case
+    feature.geometry = mapping(box(16, 38, 16.03, 38.03))
+    feature.save()
+    terrain_builder.build(region)
+    prepared = products.inputs(region)['bounds']
+    feature.geometry, feature.version = mapping(box(16, 38, 16.001, 38.001)), feature.version + 1
+    feature.save()
+    terrain_builder.build(region)
+    current = products.inputs(region)
+    extra = {**item, 'bounds': [prepared[2] - .001, 38, prepared[2], 38.001]}
+    storage.accept_dataset('Retained eastern edge', [extra], {'priority': 5})
+    assert products.inputs(region)['fingerprint'] == current['fingerprint']
+    assert not products.layers_current(region)
+    TerrainRefresh.objects.filter(pk=region.pk).update(state='current', source=terrain_queue.map_signatures()[region.pk])
+    terrain_queue.schedule(timezone.now().replace(hour=12))
+    assert TerrainRefresh.objects.get(pk=region.pk).state == 'queued'
+    terrain_builder.build(region)
+    assert calls['tiles'] == 2
+    assert calls['contours'] == 2
+    assert products.layers_current(region)
+
+
+def test_missing_or_corrupt_contours_are_repaired_without_new_tiles(terrain_case):
+    region, feature, dataset, item, calls = terrain_case
+    first = terrain_builder.build(region)
+    path = storage.contour_path(first.manifest['contours'])
+    path.write_bytes(b'partial compressed output')
+    repaired = terrain_builder.build(region)
+    assert repaired.pk != first.pk
+    assert json.loads(gzip.decompress(path.read_bytes()))['type'] == 'FeatureCollection'
+    assert calls['tiles'] == 1
+    assert calls['contours'] == 2

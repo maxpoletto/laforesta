@@ -14,7 +14,7 @@ from django.db.models import F
 from django.utils import timezone
 from shapely.geometry import box
 
-from apps.base.models import TerrainDataset, TerrainLayer, TerrainRefresh, TerrainRevision
+from apps.base.models import Region, TerrainDataset, TerrainLayer, TerrainRefresh, TerrainRevision
 from apps.base.http import file_content_etag
 from apps.bosco import terrain_storage as storage
 from config.constants import TERRAIN_PIPELINE_VERSION
@@ -41,7 +41,7 @@ def inputs(region, bounds=None):
                 rasters.extend({**r, 'dataset': dataset.pk, 'metadata': revision.metadata} for r in matching)
     description = {'geometry': map_signatures(region.pk).get(region.pk), 'bounds': bounds,
                    'datasets': revisions, 'pipeline': TERRAIN_PIPELINE_VERSION,
-                   'region': [region.pk, region.name, region.version]}
+                   'region': list(Region.objects.values_list('pk', 'name', 'version').get(pk=region.pk))}
     signature = hashlib.sha256(json.dumps(description, sort_keys=True).encode()).hexdigest()
     return {**description, 'fingerprint': signature, 'rasters': rasters}
 
@@ -56,6 +56,8 @@ def ready(revision, map_key, *, check_tiles=False):
                            for layer in revision.manifest.get('layers', [])))
         expected = revision.manifest.get('context_sha256')
         present = present and (not expected or file_content_etag(root / 'print-context.json.gz') == f'"{expected}"')
+        if revision.manifest.get('contours'):
+            present = present and contours_ready(revision.manifest['contours'], revision.manifest.get('contour_sha256'))
         if present and check_tiles:
             validate(root, revision.manifest)
             for product_id in revision.manifest.get('products', []):
@@ -110,6 +112,8 @@ def publish(region, stage, captured, manifest):
     manifest = {**manifest, 'revision': str(revision), 'region': str(region.map_key),
                 'fingerprint': captured['fingerprint'], 'bounds': captured['bounds'], 'schema': 1,
                 'sources': captured['rasters'], 'context_sha256': context_hash}
+    if manifest.get('contours'):
+        manifest['contour_sha256'] = file_content_etag(storage.contour_path(manifest['contours'])).strip('"')
     validate(stage, manifest)
     storage.write_json(stage / 'manifest.json', manifest)
     storage.promote(stage, storage.revision_path(region.map_key, revision))
@@ -135,6 +139,18 @@ def contains(outer, inner):
                 and outer[2] >= inner[2] and outer[3] >= inner[3])
 
 
+def contours_ready(key, expected=None):
+    try:
+        path = storage.contour_path(key)
+        if expected:
+            return file_content_etag(path) == f'"{expected}"'
+        with gzip.open(path, 'rt') as stream:
+            data = json.load(stream)
+        return data.get('type') == 'FeatureCollection' and isinstance(data.get('features'), list)
+    except (OSError, ValueError, EOFError):
+        return False
+
+
 def expanded_bounds(previous, requested):
     if not previous:
         return requested
@@ -145,6 +161,28 @@ def expanded_bounds(previous, requested):
 def numerical_fingerprint(items, bounds):
     from apps.bosco.terrain_rasters import cache_key, numerical_sources
     return cache_key([numerical_sources(items), bounds, TERRAIN_PIPELINE_VERSION])
+
+
+def layers_current(region):
+    """Check sources over retained coverage, including parts outside a shrunken map."""
+    rows = list(TerrainLayer.objects.filter(region=region, active=True))
+    if not rows:
+        return True  # Complete older publications use their print input contract.
+    requested = inputs(region)['bounds']
+    if not requested:
+        return True
+    extent = requested
+    for row in rows:
+        extent = expanded_bounds(row.manifest['layer']['bounds'], extent)
+    expected = {f'{max(1, round(item["resolution"]))}m' for item in inputs(region, extent)['rasters']}
+    if expected != {row.key for row in rows}:
+        return False
+    for row in rows:
+        bounds = row.manifest['layer']['bounds']
+        items = [item for item in inputs(region, bounds)['rasters'] if f'{max(1, round(item["resolution"]))}m' == row.key]
+        if not contains(bounds, requested) or numerical_fingerprint(items, bounds) != row.fingerprint:
+            return False
+    return True
 
 
 def layer_root(product):

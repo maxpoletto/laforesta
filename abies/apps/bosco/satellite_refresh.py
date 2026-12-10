@@ -153,8 +153,9 @@ def finish(job, inputs, state, now, *, revision=None, outcomes=(), through=None,
         SatelliteSeason.objects.update_or_create(region_id=job.region_id, start=start,
                                                   defaults={'date': picked, 'geometry': geometry})
     current = rows.select_related('requested_by', 'terrain_revision').get()
-    if ((state != State.FAILED and current.terrain_revision_id and current.terrain_revision.fingerprint !=
-         terrain_products.inputs(job.region)['fingerprint']) or
+    if ((inputs.bounds and state != State.FAILED and current.terrain_revision_id and
+         (current.terrain_revision.fingerprint != terrain_products.inputs(job.region)['fingerprint']
+          or not terrain_products.layers_current(job.region))) or
             (job.terrain_only and not current.terrain_only)):
         state = State.QUEUED
     fields = dict(state=state, source=inputs.source or '', finished_at=now, failure=failure or {},
@@ -201,11 +202,21 @@ def build(job, inputs, requested_at, progress):
         grid = rasters.Grid(inputs.bounds, *satellite.pixel_dims(inputs.bounds))
     if grid.width * grid.height > MAX_GRID_PIXELS:
         raise satellite.SatelliteError('Satellite grid exceeds 16 million pixels', kind='grid_size')
+    geometry = parcel_snapshot_key(inputs.parcels)
+    known = {row.start: row for row in SatelliteSeason.objects.filter(region_id=job.region_id)}
+    completed = list(queue.seasons(requested_at))
+    manifest = read_json(previous / 'manifest.json')
+    summary = read_json(previous / 'timeseries.json')
+    if (previous != root and available and grid == base_grid and not waiting
+            and sorted(available) == manifest.get('dates')
+            and summary.get('parcel_snapshot') == geometry and (previous / 'parcel-mask.tif').is_file()
+            and all(start in known and known[start].geometry == geometry
+                    and (known[start].date is None or str(known[start].date) in available)
+                    for start, _, _ in completed)):
+        return State.CURRENT, {'through': completed[-1][0] if completed else None}
     mask, _ = satellite.rasterize_parcels(inputs.parcels.copy(), grid.bounds, *grid.dimensions)
     parcel_mask = mask != 0
     del mask
-    geometry = parcel_snapshot_key(inputs.parcels)
-    known = {row.start: row for row in SatelliteSeason.objects.filter(region_id=job.region_id)}
     through = None
     outcomes = []
     with TemporaryDirectory(prefix='.staging-', dir=revisions) as directory:
@@ -217,7 +228,7 @@ def build(job, inputs, requested_at, progress):
             except CredentialsNeeded:
                 waiting = True
             progress()
-        for start, end, limit in queue.seasons(requested_at):
+        for start, end, limit in completed:
             already = known.get(start)
             stored = sorted(name for name in satellite.discover_dates(stage) if str(start) <= name < str(end))
             picked = already.date if already and str(already.date) in stored else (date.fromisoformat(stored[0]) if stored else None)

@@ -34,7 +34,7 @@ class Migration(migrations.Migration):
                     "legacy_revision",
                     models.ForeignKey(
                         null=True,
-                        on_delete=django.db.models.deletion.PROTECT,
+                        on_delete=django.db.models.deletion.RESTRICT,
                         to="base.terrainrevision",
                     ),
                 ),
