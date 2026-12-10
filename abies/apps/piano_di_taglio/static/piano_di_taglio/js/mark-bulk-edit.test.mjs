@@ -39,12 +39,18 @@ template.content = new Element('#fragment');
 const initial = new Element('form');
 initial.appendChild(new Element('h2'));
 for (const [tag, name, type] of [['input', 'change_group', 'checkbox'], ['select', 'group'],
-                               ['input', 'change_operator', 'checkbox'], ['input', 'operator', 'text']]) {
+                               ['input', 'change_operator', 'checkbox'], ['input', 'operator', 'text'],
+                               ['input', 'recalculate_heights', 'checkbox'],
+                               ['input', 'recalculate_volumes', 'checkbox'],
+                               ['input', 'recalculate_mass', 'checkbox']]) {
   const node = new Element(tag);
   node.setAttribute('name', name);
   if (type) node.setAttribute('type', type);
   initial.appendChild(node);
 }
+const measuredCount = new Element('span');
+measuredCount.dataset.role = 'measured-height-count';
+initial.appendChild(measuredCount);
 const actions = new Element();
 actions.className = 'form-actions';
 const cancel = new Element('button');
@@ -67,8 +73,8 @@ fs.copyFileSync(path.join(here, 'mark-bulk-edit.js'), path.join(root, 'piano_di_
 const {editSelectedMarks} = await import(pathToFileURL(path.join(root, 'piano_di_taglio/js/mark-bulk-edit.js')));
 const modals = await import(pathToFileURL(path.join(root, 'base/js/modals.js')));
 const S = await import(pathToFileURL(path.join(root, 'base/js/strings.js')));
-const columns = ['row_id', S.COL_GROUP, S.COL_OPERATOR, 'version'];
-const rows = [[7, 'A', 'Alice', 2], [9, 'B', 'Bob', 3]];
+const columns = ['row_id', S.COL_GROUP, S.COL_OPERATOR, 'version', S.COL_H_MEASURED];
+const rows = [[7, 'A', 'Alice', 2, true], [9, 'B', 'Bob', 3, false]];
 let posts = [], writes = [], respond = async () => ({status: 200, json: async () => ({patches: []})});
 globalThis.fetch = async (url, options) => {
   posts.push({url, body: JSON.parse(options.body), headers: options.headers});
@@ -90,6 +96,11 @@ let attempt = open();
 assert.equal(attempt.form.elements.group.value, '', 'Mixed groups have no implied common replacement');
 assert.equal(attempt.form.elements.operator.value, '');
 assert.equal(attempt.form.elements.operator.disabled, true);
+assert.equal(attempt.form.querySelector('[data-role="measured-height-count"]').textContent,
+  S.MARK_BULK_MEASURED_HEIGHTS('1'), 'The form reports measured trees in the complete selection');
+for (const key of ['recalculate_heights', 'recalculate_volumes', 'recalculate_mass']) {
+  assert.ok(!attempt.form.elements[key].checked, 'Recalculations are opt-in');
+}
 await save(attempt.form);
 assert.equal(posts.length, 0, 'No chosen fields means no request');
 assert.equal(attempt.form.querySelector('.form-error').textContent, S.MARK_BULK_FIELDS);
@@ -157,4 +168,22 @@ await late;
 assert.equal(writes.length, writesBefore + 1, 'Accepted late writes still update the cache');
 assert.ok(container.textContent.includes('Another dialog'), 'A late response cannot close another dialog');
 modals.dismiss();
+for (const keys of [['recalculate_heights'], ['recalculate_volumes'], ['recalculate_mass'],
+                    ['recalculate_heights', 'recalculate_volumes', 'recalculate_mass']]) {
+  respond = async () => ({status: 200, json: async () => ({patches: []})});
+  attempt = open();
+  for (const key of keys) attempt.form.elements[key].checked = true;
+  await save(attempt.form);
+  assert.equal(await attempt.promise, true);
+  assert.deepEqual(posts.at(-1).body.changes, Object.fromEntries(keys.map(key => [key, true])),
+    'Recalculation alone is valid and sends only explicit boolean operations');
+  for (const key of ['recalculate_heights', 'recalculate_volumes', 'recalculate_mass']) {
+    assert.ok(!(key in posts.at(-1).body), 'Checkbox form strings never leak into the payload');
+  }
+}
+attempt = open(rows.map(row => [...row.slice(0, 4), false]));
+assert.equal(attempt.form.querySelector('[data-role="measured-height-count"]').textContent,
+  S.MARK_BULK_MEASURED_HEIGHTS('0'));
+modals.dismiss();
+assert.equal(await attempt.promise, false);
 console.log('Marked-tree bulk form: payloads, retries, locking, conflicts and dismissal passed');

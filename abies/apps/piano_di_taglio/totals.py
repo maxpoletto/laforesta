@@ -20,7 +20,7 @@ def lock_plan_items(item_ids):
 
 
 @transaction.atomic
-def refresh_marked_total(item_id, *, mark_date=None):
+def refresh_marked_total(item_id, *, mark_date=None, record_history=True):
     item = lock_plan_items([item_id]).get(item_id)
     if item is None:
         return None
@@ -35,7 +35,11 @@ def refresh_marked_total(item_id, *, mark_date=None):
         item.version += 1
         fields.extend(['state', 'date_actual', 'version'])
     if fields:
-        item.save(update_fields=fields)
+        if record_history:
+            item.save(update_fields=fields)
+        else:
+            # A bulk correction records totals and all changed marks in one event.
+            item.save_without_historical_record(update_fields=fields)
     return item
 
 

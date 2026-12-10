@@ -382,11 +382,14 @@ explicitly reuses the same `tree_id`.
     | `closed → open` | manual, admin-only: `harvest_transition` (open=true) |
   - `year_planned` is the planned year.
   - The existing `base_historicalharvestplanitem` table also has nullable JSON
-    `mark_changes`, populated only for selected marked-tree metadata edits.
-    Each element contains a `row_id`, the recorded tree `number`, and
-    `before`/`after` dictionaries whose keys are `group` and/or `operator`.
-    One history event represents the whole
-    batch; the live intervention row and its edit clocks remain unchanged.
+    `mark_changes`, populated for selected marked-tree metadata edits and
+    explicit height/volume/mass recalculation. Each element contains a `row_id`,
+    the recorded tree `number`, and `before`/`after` dictionaries with `group`,
+    `operator`, `h_m`, `volume_m3` and/or `mass_q`. Measurements retain canonical
+    decimal strings or nulls. One event represents the whole batch, including
+    any updated intervention total. Metadata-only edits leave the parent
+    unchanged; a recalculated total follows the derived-write timestamp policy
+    while preserving its edit version and lifecycle.
   - `date_actual` is the date of the earliest `tree_mark` (and so the date
     of the implicit `planned → marked` transition). NULL while state is
     still `planned`. For coppice items it is set by the manual
@@ -620,8 +623,10 @@ display totals.
   - `volume_m3` is computed from (d_cm, h_m, species_id) via the configured equation
     at write time. `mass_q` is `volume_m3 × species.density`. The
     `tree_mark_no_derived_values_without_h_m` constraint requires both to
-    remain null when height is unknown. Both are also null when the species
-    has no configured volume equation.
+    remain null when height is unknown. New calculations without a configured
+    volume equation are also unavailable. Equation/density edits do not change
+    stored values; explicit bulk recalculation preserves existing values when
+    a required equation is missing.
     Aggregate volume treats null values as no volume contribution; it does not
     infer a zero-volume tree.
   - `lat`, `lon`, `acc_m`, `parcel_id`, and `operator` are populated from the

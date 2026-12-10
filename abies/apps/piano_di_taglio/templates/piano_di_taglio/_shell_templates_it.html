@@ -7,7 +7,7 @@ render context.
 <template id="tmpl-pdt-mark-bulk-edit">
   <form class="form-card pdt-mark-bulk-edit">
     <h2></h2>
-    <p>Seleziona i campi da modificare. Gli altri valori rimangono invariati.</p>
+    <p>{{ S.MARK_BULK_INTRO }}</p>
     <div class="form-group">
       <label><input type="checkbox" name="change_group"><span>{{ S.COL_GROUP }}</span></label>
       <select name="group" aria-label="{{ S.COL_GROUP }}" disabled>
@@ -18,6 +18,16 @@ render context.
       <label><input type="checkbox" name="change_operator"><span>{{ S.COL_OPERATOR }}</span></label>
       <input name="operator" type="text" maxlength="100" aria-label="{{ S.COL_OPERATOR }}" disabled>
     </div>
+    <div class="form-group">
+      <label><input type="checkbox" name="recalculate_heights"><span>{{ S.MARK_BULK_RECALCULATE_HEIGHTS }} <span data-role="measured-height-count"></span></span></label>
+    </div>
+    <div class="form-group">
+      <label><input type="checkbox" name="recalculate_volumes"><span>{{ S.MARK_BULK_RECALCULATE_VOLUMES }}</span></label>
+    </div>
+    <div class="form-group">
+      <label><input type="checkbox" name="recalculate_mass"><span>{{ S.MARK_BULK_RECALCULATE_MASS }}</span></label>
+    </div>
+    <p>{{ S.MARK_BULK_RECALCULATE_HELP }}</p>
     <div class="form-actions">
       <button type="button" class="btn" data-action="cancel">{{ S.CANCEL }}</button>
       <button type="submit" class="btn btn-save">{{ S.SAVE }}</button>

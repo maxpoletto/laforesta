@@ -13,9 +13,11 @@ This function estimates the height of marked trees (in the Abies marked-tree
 data-entry form, or via the Ipso mobile app during timber cruising), which in
 turn feeds the Tabacchi equations to estimate harvest volume and mass.
 
-The estimated `h` is captured at write time: later parameter changes never
-recompute existing rows. The downstream configured volume/mass calculation has
-two implementations: JS (`volume.js`, interactive forms) and Python
+The estimated `h` is captured at write time: later parameter changes do not
+automatically recompute existing rows. Selected marks can be explicitly
+recalculated through **Modifica selezionati (N)**; measured heights are protected.
+See [Piano di taglio](page-piano-di-taglio.md). The downstream configured
+volume/mass calculation has two implementations: JS (`volume.js`, interactive forms) and Python
 (`equations.py` using the numeric core in `tabacchi.py`, all server entry paths).
 They agree within 1 ULP (≤0.0001 m³ / ≤0.001 q)
 but cannot match exactly (JS float vs Python Decimal); the bound is locked by

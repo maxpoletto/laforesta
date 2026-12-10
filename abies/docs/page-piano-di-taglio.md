@@ -433,20 +433,40 @@ The modal displays:
    move a `marked` intervention back to `planned`.
 
    In edit mode, **Modifica selezionati (N)** opens one form for the selected
-   trees. In this form, checkboxes choose whether **Gruppo**, **Operatore**, or
-   both are changed. Unchecked fields retain their individual
-   values; **Nessun gruppo** explicitly clears grouping. No other tree fields
-   are editable in this form. Cancel preserves the selection.
+   trees. Checkboxes choose whether **Gruppo** or **Operatore** are changed;
+   unchecked fields retain their individual values. **Nessun gruppo** explicitly
+   clears grouping. Three further options start unchecked:
 
-   The server accepts only these metadata fields and verifies the complete
-   selection and its row versions under the intervention's write lock. A
+   - **Ricalcola altezze** uses the active height equation for each tree's actual
+     parcel compresa and species. Measured heights (`h_measured=true`) are
+     protected; the label shows their count in parentheses. A changed height
+     also recalculates volume and mass when a volume equation is available.
+   - **Ricalcola volumi** uses the current species equation and stored height.
+     If height is missing, it first estimates height using the active regional
+     equation. It also updates mass using the current species density.
+   - **Ricalcola masse** uses the stored volume and current species density,
+     leaving height and volume unchanged. Missing volume remains unavailable.
+
+   Missing equations or unavailable height estimates preserve existing values,
+   including nulls; they never introduce a zero height or an artificial zero
+   volume. Valid volume equations may return zero. Volume proxies share only
+   volume coefficients, never another species' height equation or density.
+   Combining these options with metadata edits updates each changed row once.
+   Cancel preserves the selection.
+
+   The server accepts only these fields and recalculation options and verifies
+   the complete selection and its row versions under the intervention's write lock. A
    closed worksite, missing row or stale version rejects the whole operation.
    Changed rows advance their versions once; unchanged rows remain untouched.
-   Stored measurements, volume, mass, import fingerprints and intervention
-   totals and edit clocks are preserved. Successful batches create one audit
-   event containing every changed tree's ID and before/after metadata. A batch
-   that changes no values creates no audit event. On a conflict, the form must
-   be closed and the trees selected again.
+   Recalculation reads one consistent configuration under the equation-edit
+   lock. Diameter, measured-height flags, GPS, identity and import fingerprints
+   are preserved. Metadata-only edits preserve all stored measurements. When
+   volume changes, the intervention total is refreshed once, including
+   unselected trees, without changing its state, actual date or edit version.
+   Successful batches create one audit event containing each changed tree's ID,
+   number and before/after values, together with the resulting parent total.
+   A batch that changes no values creates no audit event or version changes.
+   On a conflict, the form must be closed and the trees selected again.
 
    **Updating the display after changes.** Adding or editing a mark, deleting
    one or several marks, and receiving refreshed data update the existing
@@ -728,7 +748,7 @@ given `harvest_plan_item_id`):
 | Transition save (Apri/Chiudi/Riapri) | `harvest_plan_items`, `audit`, `future_production` | `harvest_plan_items` via `patches` |
 | Harvest save (from Prelievi page) | `prelievi`, `harvest_plan_items`, `audit` | `harvest_plan_items` via `patches` (cross-domain) |
 | Mark save/delete | `mark_trees_<item-id>`, `harvest_plan_items`, `future_production`, `audit` | Mark row via `patches`/`deletes`; materialized item via `patches` |
-| Mark bulk metadata edit | `mark_trees_<item-id>`, `audit` | Changed mark rows via `patches`; parent and derived values unchanged |
+| Mark bulk edit / recalculation | `mark_trees_<item-id>`, `audit`; also `harvest_plan_items`, `future_production` when volume changes | Changed marks and any updated parent total via `patches`; other dependencies invalidated |
 | Mark CSV import | same as mark save/delete | Affected mark/item caches force-refreshed (bulk path) |
 | Species save (Impostazioni) | all existing `mark_trees_*` plus shared species/Bosco/Prelievi digests and `audit` | Full `mark_trees_*` cache family evicted |
 | Parcel metadata save (Bosco) | `parcels`, `harvest_plan_items`, `future_production`, `audit` | `parcels` patched; plan-item and future caches evicted |

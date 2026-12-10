@@ -3,7 +3,10 @@ import { show, dismiss, onDismiss } from '../../base/js/modals.js';
 import { cloneTemplate } from '../../base/js/templates.js';
 import { wireCancelButtons } from '../../base/js/ui-widgets.js';
 import { fmtInt } from '../../base/js/format.js';
-import { ROW_ID, VERSION, FIELD_HARVEST_PLAN_ITEM_ID } from '../../base/js/constants.js';
+import {
+  ROW_ID, VERSION, FIELD_HARVEST_PLAN_ITEM_ID, FIELD_RECALCULATE_HEIGHTS,
+  FIELD_RECALCULATE_VOLUMES, FIELD_RECALCULATE_MASS,
+} from '../../base/js/constants.js';
 import * as S from '../../base/js/strings.js';
 
 export function editSelectedMarks({itemId, rows, columns, onWrite}) {
@@ -12,6 +15,8 @@ export function editSelectedMarks({itemId, rows, columns, onWrite}) {
   const fragment = cloneTemplate('tmpl-pdt-mark-bulk-edit');
   const form = fragment.querySelector('form');
   fragment.querySelector('h2').textContent = S.MARK_BULK_TITLE(fmtInt(rows.length));
+  const measured = rows.filter(row => row[columns.indexOf(S.COL_H_MEASURED)] === true).length;
+  form.querySelector('[data-role="measured-height-count"]').textContent = S.MARK_BULK_MEASURED_HEIGHTS(fmtInt(measured));
   const group = form.elements.group;
   for (const value of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') {
     const option = document.createElement('option');
@@ -41,6 +46,10 @@ export function editSelectedMarks({itemId, rows, columns, onWrite}) {
           if (form.elements[`change_${key}`].checked) changes[key] = form.elements[key].value.trim();
           delete body[key];
           delete body[`change_${key}`];
+        }
+        for (const key of [FIELD_RECALCULATE_HEIGHTS, FIELD_RECALCULATE_VOLUMES, FIELD_RECALCULATE_MASS]) {
+          if (form.elements[key].checked) changes[key] = true;
+          delete body[key];
         }
         if (!Object.keys(changes).length) return S.MARK_BULK_FIELDS;
         Object.assign(body, {[FIELD_HARVEST_PLAN_ITEM_ID]: itemId, rows: selection, changes});

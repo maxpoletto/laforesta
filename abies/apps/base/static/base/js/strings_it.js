@@ -662,7 +662,9 @@ export const COL_OPERATOR             = 'Operatore';
 export const COL_NUMBER               = 'Numero';
 export const COL_GROUP                = 'Gruppo';
 export const MARK_BULK_TITLE = count => `Modifica alberi martellati (${count})`;
-export const MARK_BULK_FIELDS = 'Scegli di modificare il gruppo, l’operatore o entrambi.';
+export const MARK_BULK_FIELDS = 'Scegli almeno un campo da modificare o un ricalcolo.';
+export const MARK_BULK_MEASURED_HEIGHTS = count => count === '1'
+  ? '(1 altezza misurata esclusa)' : `(${count} altezze misurate escluse)`;
 export const MARK_BULK_RESELECT = 'Chiudi e seleziona di nuovo gli alberi: uno o più dati sono cambiati.';
 export const COL_H_MEASURED           = 'h misurata';
 export const COL_FUNCTION             = 'funzione';

@@ -16,13 +16,17 @@ pytestmark = pytest.mark.django_db(transaction=True)
 
 
 @pytest.mark.parametrize('nonce_mode', ['none', 'distinct', 'shared'])
-def test_overlapping_requests_commit_one_batch(writer_user, marks, tmp_path, monkeypatch, nonce_mode):
+@pytest.mark.parametrize('recalculate', [False, True])
+def test_overlapping_requests_commit_one_batch(writer_user, marks, tmp_path, monkeypatch, nonce_mode, recalculate):
     if connection.vendor != 'sqlite':
         pytest.skip('This fixture snapshots SQLite for independent connections')
     clients = [Client(raise_request_exception=False), Client(raise_request_exception=False)]
     for client in clients:
         client.force_login(writer_user)
     bodies = [payload(marks[:2], {'group': 'C'}), payload(list(reversed(marks[1:])), {'operator': 'Second'})]
+    if recalculate:
+        bodies[0]['changes']['recalculate_volumes'] = True
+        bodies[1]['changes']['recalculate_mass'] = True
     if nonce_mode == 'shared':
         bodies = [{**bodies[0], 'nonce': 'same-batch'} for _ in range(2)]
     elif nonce_mode == 'distinct':

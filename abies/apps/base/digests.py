@@ -788,13 +788,17 @@ def _audit_rows(model, manager, table_label, field_labels, events):
 
 
 def _format_audit_mark_changes(changes, side) -> str:
-    labels = {'group': S.COL_GROUP, 'operator': S.COL_OPERATOR}
+    labels = {'group': S.COL_GROUP, 'operator': S.COL_OPERATOR,
+              'h_m': S.COL_H_M, 'volume_m3': S.COL_V_M3, 'mass_q': S.COL_MASS_Q}
+    decimals = {'h_m': 2, 'volume_m3': 4, 'mass_q': 3}
     rows = []
     for change in changes:
         fields = []
         for key, value in change[side].items():
             if key == 'group' and not value:
                 value = S.MARK_NO_GROUP
+            elif key in decimals:
+                value = '-' if value is None else formats.number_format(Decimal(value), decimals[key])
             fields.append(f'{labels[key]}: {value}')
         number = change.get('number')
         identity = S.MARK_UNNUMBERED if number is None else f'{S.COL_NUMBER} {number}'

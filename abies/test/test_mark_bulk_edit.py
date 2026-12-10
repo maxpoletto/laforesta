@@ -271,13 +271,15 @@ def test_upgrade_backfills_missing_numbers_and_refreshes_cached_audit(client, wr
 
 
 @pytest.mark.parametrize('failure', ['second_row', 'audit', 'dirty_flags', 'receipt'])
-def test_failures_roll_back_entire_batch_and_allow_same_nonce_retry(client, writer_user, marks, monkeypatch, failure):
+@pytest.mark.parametrize('recalculate', [False, True])
+def test_failures_roll_back_entire_batch_and_allow_same_nonce_retry(client, writer_user, marks, monkeypatch, failure, recalculate):
     from apps.base import responses
     from apps.piano_di_taglio import mark_bulk_edit
     from simple_history.manager import HistoryManager
 
     client.force_login(writer_user)
-    body = {**payload(marks, {'operator': 'Corrected'}), 'nonce': str(uuid4())}
+    changes = {'operator': 'Corrected', **({'recalculate_volumes': True} if recalculate else {})}
+    body = {**payload(marks, changes), 'nonce': str(uuid4())}
     before = list(TreeMark.objects.values())
     item = marks[0].harvest_plan_item
     parent = HarvestPlanItem.objects.values().get(pk=item.pk)

@@ -62,10 +62,10 @@ def coefficients_for_species(species_id, equations=None):
     return None
 
 
-def estimate_volume_and_mass(d_cm, h_m, species):
+def estimate_volume_and_mass(d_cm, h_m, species, *, equations=None):
     if d_cm is None or h_m is None:
         return None, None
-    coefficients = coefficients_for_species(species.pk)
+    coefficients = coefficients_for_species(species.pk, equations)
     if coefficients is None:
         return None, None
     volume = _volume_from_b(float(d_cm), float(h_m), [float(value) for value in coefficients])

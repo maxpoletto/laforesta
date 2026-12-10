@@ -31,7 +31,7 @@ const {chromium} = require(process.env.ABIES_PLAYWRIGHT_MODULE);
       return text ? {gap: text.left - box.right,
         offset: Math.abs((box.top + box.bottom - text.top - text.bottom) / 2)} : null;
     }));
-    assert.ok(labels.length === 2 && labels.every(label => label && label.gap >= 8 && label.offset < .5),
+    assert.ok(labels.length === 5 && labels.every(label => label && label.gap >= 8 && label.offset < .5),
       `Checkbox labels have spacing and matching centerlines: ${JSON.stringify(labels)}`);
     await form.getByRole('button', {name: 'Salva', exact: true}).click();
     await form.locator('.form-error').waitFor();
@@ -59,6 +59,43 @@ const {chromium} = require(process.env.ABIES_PLAYWRIGHT_MODULE);
     await form.getByRole('button', {name: 'Salva', exact: true}).click();
     await form.waitFor({state: 'hidden'});
     assert.deepEqual(requests[1].changes, {group: ''}, 'Clearing groups never changes the operator');
+    // Each calculation can be requested on its own, with all-page selection.
+    for (const [key, label] of [['recalculate_mass', 'Ricalcola masse'],
+                                ['recalculate_heights', 'Ricalcola altezze'],
+                                ['recalculate_volumes', 'Ricalcola volumi']]) {
+      await table.locator('.table-edit-toggle').click();
+      await table.locator('.table-select-all-checkbox').check();
+      await submit.click();
+      await form.waitFor();
+      assert.equal(await form.locator('[data-role="measured-height-count"]').innerText(),
+        '(1 altezza misurata esclusa)');
+      for (const name of ['recalculate_heights', 'recalculate_volumes', 'recalculate_mass']) {
+        assert.equal(await form.locator(`[name="${name}"]`).isChecked(), false);
+      }
+      await form.getByRole('checkbox', {name: label}).check();
+      await form.getByRole('button', {name: 'Salva', exact: true}).click();
+      await form.waitFor({state: 'hidden'});
+      assert.deepEqual(requests.at(-1).changes, {[key]: true});
+      assert.equal(requests.at(-1).rows.length, 32, 'Recalculation covers the full reviewed selection');
+      const data = await (await page.request.get(`${url}/api/piano-di-taglio/mark-trees/${process.env.TEST_ITEM}/`)).json();
+      const number = data.columns.indexOf('Numero');
+      const first = data.rows.find(row => row[number] === 1), missing = data.rows.find(row => row[number] === 32);
+      if (key === 'recalculate_mass') {
+        assert.equal(first[data.columns.indexOf('V (m³)')], 3.1234);
+        assert.equal(first[data.columns.indexOf('m (q)')], 25.768);
+        assert.equal(missing[data.columns.indexOf('h (m)')], null);
+      } else if (key === 'recalculate_heights') {
+        assert.equal(first[data.columns.indexOf('h (m)')], 20, 'Measured height is protected');
+        assert.equal(first[data.columns.indexOf('V (m³)')], 3.1234, 'Unchanged heights do not imply a volume request');
+        assert.equal(missing[data.columns.indexOf('h (m)')], 25);
+        assert.equal(missing[data.columns.indexOf('V (m³)')], 1.125);
+        assert.ok((await rows.first().locator('[data-column="h (m)"]').innerText()).includes('25,00'),
+          'Recalculation patches the visible table without navigation');
+      } else {
+        assert.equal(first[data.columns.indexOf('V (m³)')], .9);
+        assert.equal(first[data.columns.indexOf('m (q)')], 7.425);
+      }
+    }
     // A concurrent edit patches the table, but the reviewed batch cannot be silently retried.
     await table.locator('.table-edit-toggle').click();
     await rows.first().click();
@@ -75,7 +112,7 @@ const {chromium} = require(process.env.ABIES_PLAYWRIGHT_MODULE);
     await form.getByRole('button', {name: 'Salva', exact: true}).click();
     await form.getByText('Chiudi e seleziona di nuovo gli alberi: uno o più dati sono cambiati.', {exact: true}).waitFor();
     await form.getByRole('button', {name: 'Salva', exact: true}).click();
-    assert.equal(requests.length, 3, 'A stale selection requires explicit reselection');
+    assert.equal(requests.length, 6, 'A stale selection requires explicit reselection');
     await form.getByRole('button', {name: 'Annulla', exact: true}).click();
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

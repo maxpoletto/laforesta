@@ -307,7 +307,10 @@ An equation still needed by another species cannot be removed.
 Changing one species or regional equation preserves all other species and
 regions. Old height snapshots remain archived, and unchanged rows retain their
 original provenance. Renaming a species updates labels without requiring a
-second rename in an equation table. All runtime links use IDs. Equation edits do not recompute stored tree heights, volumes or masses.
+second rename in an equation table. All runtime links use IDs. Equation and
+density edits do not recompute stored tree heights, volumes or masses.
+Selected marked trees can be explicitly recalculated in
+[Piano di taglio](page-piano-di-taglio.md).
 
 Volume proxies share coefficients only: they never borrow height regressions,
 density or Pressler defaults. A proxy follows later edits to its referenced
