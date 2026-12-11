@@ -2492,8 +2492,8 @@ function paiPopup(tree) {
     [S.COL_PARCEL, paiParcelLabel(tree)],
     [S.COL_SURVEY_DATE, tree.date],
     [S.COL_ESTIMATED_BIRTH_YEAR, fmtInt(tree.estimatedBirthYear)],
-    [S.COL_D_CM, fmtInt(tree.dCm)],
-    [S.COL_H_M, tree.hM === '' || tree.hM == null ? '' : fmtDecimal2(tree.hM)],
+    [S.LABEL_D_CM, fmtInt(tree.dCm)],
+    [S.LABEL_H_M, tree.hM === '' || tree.hM == null ? '' : fmtDecimal2(tree.hM)],
     positionLabelValue(tree.lat, tree.lon, tree.accM),
     [S.COL_NOTE, tree.note],
   ];

@@ -33,4 +33,33 @@ fields.height.dispatchEvent(new Event('input'));
 fields.diameter.value = '40';
 fields.diameter.dispatchEvent(new Event('input'));
 assert.equal(fields.height.value, '23'); // Preserve a measured height while editing D.
+
+// Opening a saved tree is not a request to recalculate its captured height.
+const current = {...digest, rows: [[1, 'Serra', 'Abete', 'ln', 0, 31.94, 20, .6, 2, 17]]};
+for (const initial of ['32,00', '32.00']) {
+  for (const measured of ['0', '1']) {
+    const saved = {diameter: new Field('30'), height: new Field(initial), species: new Field('17'),
+      measured: new Field(measured), notice: {hidden: true, textContent: ''}};
+    let inputs = 0;
+    saved.height.addEventListener('input', () => inputs++);
+    wireHeightAutofill(saved, current, 2);
+    assert.equal(saved.height.value, initial, 'Opening preserves measured and estimated heights');
+    assert.equal(saved.measured.value, measured);
+    assert.equal(inputs, 0, 'Initialization does not trigger a new volume preview from a different height');
+    assert.equal(saved.notice.hidden, true);
+    saved.diameter.value = '40';
+    saved.diameter.dispatchEvent(new Event('input'));
+    assert.equal(saved.height.value, measured === '1' ? initial : '31,94',
+      'Diameter changes recalculate only an unmeasured height');
+  }
+}
+const historical = {diameter: new Field('30'), height: new Field('32,00'), species: new Field('18'),
+  measured: new Field('0'), notice: {hidden: true, textContent: ''}};
+wireHeightAutofill(historical, current, 2);
+assert.equal(historical.height.value, '32,00', 'Missing current equations do not erase a captured height on opening');
+assert.equal(historical.notice.hidden, true, 'An existing height needs no missing-height hint');
+historical.diameter.value = '40';
+historical.diameter.dispatchEvent(new Event('input'));
+assert.equal(historical.height.value, '');
+assert.equal(historical.notice.hidden, false, 'Changing D requires a new estimate or a manual height');
 console.log('Equation previews: stable identity, custom coefficients and unavailable values passed');

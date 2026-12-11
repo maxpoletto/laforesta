@@ -573,7 +573,7 @@ Title: Nuovo albero martellato. Similar to "nuovo albero campione"
 Compresa / Particella prepopulated from the plan item. Fields:
 date, numero (defaults to the intervention's max+1 across all operators),
 operator, specie (pulldown),
-D (cm), h (m), lat/lng.
+Diam (cm), Alt (m), lat/lng.
 
 This is the Abies manual-entry default. Ipso's field defaults and counter scopes
 are defined in its [tree-number contract](ipso-abies.md#tree-number-contract).
@@ -598,8 +598,13 @@ stays editable; operator overrides set `h_measured = true`. If the active set
 has no entry for the (region, species) pair — or no set is active — the
 operator must enter a positive height manually before saving. The server also
 requires height for manual, CSV and Ipso mark imports.
+Opening an existing mark preserves its captured height, including an estimated
+height; initial autofill only fills a blank field. Editing D recalculates an
+unmeasured height using the current equation, while a measured height is retained.
 Changing to a species without a height equation clears an obsolete automatic
 height and displays a hint. Diameter edits retain a manually measured height.
+The hint uses the full form width below the measurement row, wrapping only
+when the available screen width requires it.
 The Tabacchi proxy does not substitute another species' hypsometric parameters.
 
 Live V/m preview, same pattern as campionamenti: Tabacchi in JS (`volume.js`),

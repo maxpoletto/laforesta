@@ -38,5 +38,8 @@ export function wireHeightAutofill({ diameter, height, species, measured, notice
   });
   diameter.addEventListener('input', update);
   species.addEventListener('change', () => { edited = false; update(); });
-  update();
+  // An estimated height is still captured data. Opening an existing value
+  // must not replace it with a calculation from today's equations.
+  if (notice) notice.hidden = true;
+  if (!String(height.value || '').trim()) update();
 }

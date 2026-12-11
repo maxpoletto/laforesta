@@ -99,10 +99,10 @@ const S = {
   REC_PICK_SPECIE: '— scegli —',
   REC_NUMBER: 'Numero',
   REC_GRUPPO: 'Gruppo',
-  REC_D: 'D (cm)',
-  REC_H: 'h (m)',
+  REC_D: 'Diam (cm)',
+  REC_H: 'Alt (m)',
   REC_AUTO_H_MISSING:
-    'Non ci sono equazioni di altezza per questa combinazione di specie e compresa: inserisci l’altezza manualmente.',
+    'Non ci sono equazioni di altezza per questa combinazione di specie e compresa: inserisci l’altezza a mano.',
   REC_H_MEASURED: 'Altezza (h) misurata',
   REC_PRESERVED: 'Albero da preservare',
   REC_SAVE: 'Salva e prossimo',

@@ -398,7 +398,7 @@ counter scopes are defined in its
 particella, area di saggio.
 
 Fields: numero albero (pulldown — see "Cross-sample tree identity" below),
-specie, ceduo checkbox (toggles coppice shoot block), D (cm), h (m), L10 (mm,
+specie, ceduo checkbox (toggles coppice shoot block), Diam (cm), Alt (m), L10 (mm,
 optional), Pressler coeff (defaults to per-species default), lat/lon (shared
 component), PAI checkbox.
 

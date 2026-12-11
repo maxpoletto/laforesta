@@ -172,8 +172,8 @@ check(clicked?.id === 101 && clicked?.row === rows[0],
       'tree marker click reports the mapped tree row');
 check(first.tooltip.content.textContent.includes('Numero: 12')
       && first.tooltip.content.textContent.includes('Specie: Abete bianco')
-      && first.tooltip.content.textContent.includes('D (cm): 31')
-      && first.tooltip.content.textContent.includes('h (m): 18,25'),
+      && first.tooltip.content.textContent.includes('Diam (cm): 31')
+      && first.tooltip.content.textContent.includes('Alt (m): 18,25'),
       'tree marker tooltip lists number, species, diameter, and height');
 
 map.destroy();

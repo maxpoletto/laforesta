@@ -89,15 +89,14 @@ Expected context variables:
 <div class="tree-fustaia-fields">
   <div class="form-row narrow">
     <div class="form-group">
-      <label for="tf-d-cm">D (cm)</label>
+      <label for="tf-d-cm">{{ S.LABEL_D_CM }}</label>
       <input type="number" id="tf-d-cm" name="d_cm" min="1" step="1"
              value="{{ d_cm }}">
     </div>
     <div class="form-group">
-      <label for="tf-h-m">h (m)</label>
+      <label for="tf-h-m">{{ S.LABEL_H_M }}</label>
       <input type="text" inputmode="decimal" id="tf-h-m" name="h_m"
              value="{{ h_m|floatformat:2 }}">
-    <small class="text-muted" data-role="height-equation-status" hidden></small>
     </div>
     {% if show_l10 %}
       <div class="form-group">
@@ -116,6 +115,7 @@ Expected context variables:
     {% endif %}
   </div>
 
+  <small class="text-muted tree-height-status" data-role="height-equation-status" hidden></small>
   <div class="vm-preview-row">
     <span class="vm-preview" id="tf-vm-preview" hidden></span>
   </div>

@@ -96,8 +96,8 @@ export function treeTooltipContent(tree) {
   el.className = 'tree-tooltip';
   appendTooltipLine(el, S.COL_NUMBER, fmtIntOrDash(tree.number));
   appendTooltipLine(el, S.COL_SPECIES, textOrDash(tree.species));
-  appendTooltipLine(el, S.COL_D_CM, fmtIntOrDash(tree.diameter));
-  appendTooltipLine(el, S.COL_H_M, fmtDecimal2OrDash(tree.height));
+  appendTooltipLine(el, S.LABEL_D_CM, fmtIntOrDash(tree.diameter));
+  appendTooltipLine(el, S.LABEL_H_M, fmtDecimal2OrDash(tree.height));
   return el;
 }
 

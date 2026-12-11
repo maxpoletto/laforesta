@@ -132,12 +132,12 @@ coppice block.
             Matricina
           </label>
           <label>
-            D (cm)
+            {{ S.LABEL_D_CM }}
             <input type="number" class="coppice-d-cm" min="1" step="1"
                    value="{{ ts.d_cm|default_if_none:'' }}">
           </label>
           <label>
-            h (m)
+            {{ S.LABEL_H_M }}
             <input type="text" inputmode="decimal" class="coppice-h-m"
                    value="{{ ts.h_m|default_if_none:''|floatformat:2 }}">
           </label>

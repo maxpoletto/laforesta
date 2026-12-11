@@ -436,6 +436,7 @@ input:focus, select:focus, textarea:focus {
   display: block;
   margin-top: 0.25rem;
 }
+.form-group small[hidden] { display: none; }
 
 .form-section {
   margin-top: 1rem;
@@ -618,7 +619,12 @@ input:focus, select:focus, textarea:focus {
   margin-bottom: 8px;
 }
 
-/* V/m preview line shared by tree-entry forms (campionamenti + marks). */
+/* Full-width feedback below tree measurements (campionamenti + marks). */
+.tree-height-status:not([hidden]) {
+  display: block;
+  margin-bottom: 0.75rem;
+}
+
 .vm-preview-row {
   margin: 4px 0 12px;
 }

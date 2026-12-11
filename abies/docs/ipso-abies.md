@@ -611,6 +611,9 @@ recording path does not use them to classify a tree. Coppice sampling must be
 introduced later as an explicit recording workflow rather than inferred from
 the parcel.
 
+Tree recording and edit forms label the measurements **Diam (cm)** and
+**Alt (m)**, matching the Abies tree tables.
+
 Supported modes are:
 
 - `martellate` — marked trees for a harvest-plan item. Recording requires a
