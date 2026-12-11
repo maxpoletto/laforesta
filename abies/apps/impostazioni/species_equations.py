@@ -45,12 +45,19 @@ def editor_context(obj):
     current = {p.region_id: p for p in HypsoParam.objects.filter(
         param_set__superseded_at__isnull=True, species=obj,
     ).select_related('origin_set').prefetch_related('origin_set__surveys')} if obj else {}
+    points = hypsometry.computed_plot_points(current.values())
     return {
         'obj': obj, 'pressler_default': PRESSLER_DEFAULT,
         'protected_species_names': PROTECTED_SPECIES_NAMES,
         'equation_state': state,
-        'height_regions': [{'region': r, 'equation': current.get(r.pk)}
+        'height_regions': [{'region': r, 'equation': current.get(r.pk),
+                            'plot': (r.pk, obj.pk) in points if obj else False}
                            for r in Region.objects.order_by('name')],
+        'height_plot_data': {
+            'speciesId': obj.pk if obj else None, 'species': obj.common_name if obj else '',
+            'allSpeciesNames': list(Species.objects.order_by('common_name').values_list('common_name', flat=True)) if points else [],
+            'regions': {region_id: value for (region_id, _), value in points.items()},
+        },
         'volume': VolumeEquation.objects.filter(species=obj).first() if obj else None,
         'volume_choices': Species.objects.filter(volume_equation__isnull=False)
                            .exclude(pk=obj.pk if obj else None).order_by('common_name'),

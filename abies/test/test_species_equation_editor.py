@@ -6,6 +6,7 @@ from django.test import Client
 
 from apps.base import hypsometry
 from apps.base.models import HypsoParam, HypsoParamSet, VolumeEquation, Species
+from config import strings as S
 
 pytestmark = pytest.mark.django_db
 
@@ -150,3 +151,156 @@ def test_form_snapshot_precedes_loading_its_equation_values(species, regions, mo
     context = editor.editor_context(species[0])
     row = next(row for row in context['height_regions'] if row['region'].pk == regions[0].pk)
     assert row['equation'].a == 8, 'A fresh token must not accompany old displayed coefficients'
+
+
+def computed_set(samples):
+    return hypsometry.merge_active_set(
+        hypsometry.compute_params([samples['survey'].pk], min_n=5), source='computed',
+        set_options={'min_n': 5, 'survey_ids': [samples['survey'].pk]},
+    )
+
+
+def plot_payload(client, species):
+    import re
+    html = client.get(f'/api/impostazioni/species/form/{species.pk}/').json()['html']
+    match = re.search(r'<script id="species-height-plots" type="application/json">(.*?)</script>', html, re.S)
+    return html, json.loads(match.group(1)) if match else None
+
+
+def test_computed_height_plot_matches_regression_inputs(client, hypso_samples):
+    from apps.base.models import TreeSample
+    computed_set(hypso_samples)
+    html, data = plot_payload(client, hypso_samples['species'])
+    assert data['speciesId'] == hypso_samples['species'].pk
+    assert data['species'] == hypso_samples['species'].common_name
+    points = data['regions'][str(hypso_samples['region'].pk)]
+    expected = list(TreeSample.objects.filter(
+        sample__survey=hypso_samples['survey'], tree__species=hypso_samples['species'],
+        tree__coppice=False, h_measured=True,
+    ).order_by('d_cm').values_list('d_cm', 'h_m'))
+    assert sorted(points) == [[d, float(h)] for d, h in expected]
+    assert len(points) == hypso_samples['n_abete']
+    assert html.index('data-field="r2"') < html.index('data-role="height-plot"') < html.index('Fonte:')
+    assert 'height-plot-info' not in html
+    assert 'aria-describedby="species-height-info-' not in html
+
+
+def test_height_plot_uses_each_equations_original_surveys(client, hypso_samples, species, regions):
+    original = computed_set(hypso_samples)
+    hypsometry.merge_active_set([
+        hypsometry.ParamRow(regions[1], species[1], 8, -5, None, None),
+    ], source='manual', set_options={'survey_ids': []})
+    _, data = plot_payload(client, hypso_samples['species'])
+    assert len(data['regions'][str(hypso_samples['region'].pk)]) == hypso_samples['n_abete']
+    equation = HypsoParam.objects.get(param_set__superseded_at__isnull=True, species=hypso_samples['species'])
+    assert equation.origin_set_id == original.pk
+
+
+@pytest.mark.parametrize('change', ['height', 'delete', 'estimated', 'coppice'])
+def test_height_plot_explains_changed_source_data(client, hypso_samples, change):
+    from apps.base.models import TreeSample
+    computed_set(hypso_samples)
+    sample = TreeSample.objects.filter(tree__species=hypso_samples['species'], tree__coppice=False).first()
+    if change == 'height':
+        sample.h_m += 1
+        sample.save()
+    elif change == 'delete':
+        sample.delete()
+    elif change == 'estimated':
+        sample.h_measured = False
+        sample.save()
+    else:
+        sample.tree.coppice = True
+        sample.tree.save()
+    html, data = plot_payload(client, hypso_samples['species'])
+    assert data is None
+    assert 'data-role="height-plot"' not in html
+    assert S.EQUATION_PLOT_UNAVAILABLE in html
+
+
+@pytest.mark.parametrize('source', ['manual', 'imported'])
+def test_height_plots_are_only_for_computed_equations(client, hypso_samples, source):
+    hypsometry.merge_active_set(hypsometry.compute_params([hypso_samples['survey'].pk], 5),
+        source=source, set_options={'survey_ids': [hypso_samples['survey'].pk]})
+    html, data = plot_payload(client, hypso_samples['species'])
+    assert data is None
+    assert S.EQUATION_PLOT_UNAVAILABLE not in html
+
+
+def test_height_plot_json_is_canonical_and_escapes_names(client, hypso_samples):
+    computed_set(hypso_samples)
+    species = hypso_samples['species']
+    species.common_name = '</script><script>alert(1)</script>'
+    species.save()
+    html, data = plot_payload(client, species)
+    assert data['species'] == species.common_name
+    assert data['species'] in data['allSpeciesNames']
+    assert '</script><script>alert(1)</script>' not in html
+    assert isinstance(data['regions'][str(hypso_samples['region'].pk)][0][1], float)
+
+
+def test_height_plot_ids_and_integer_inputs_are_not_localized(client, hypso_samples, settings):
+    from apps.base.models import Region, TreeSample
+    settings.USE_THOUSAND_SEPARATOR = True
+    region = Region.objects.create(pk=1001, name='Nord')
+    parcel = TreeSample.objects.filter(sample__survey=hypso_samples['survey']).first().parcel
+    parcel.region = region
+    parcel.save()
+    computed_set(hypso_samples)
+    html, data = plot_payload(client, hypso_samples['species'])
+    assert 'data-region-id="1001"' in html
+    assert len(data['regions']['1001']) == hypso_samples['n_abete']
+    equation = HypsoParam.objects.get(species=hypso_samples['species'])
+    equation.n = 1200
+    equation.save()
+    html, _ = plot_payload(client, hypso_samples['species'])
+    assert 'data-field="n" value="1200"' in html
+
+
+def test_manual_height_edit_does_not_display_retained_chart_surveys(client, hypso_samples):
+    import re
+    from html import unescape
+
+    surveys = [hypso_samples['survey'].pk]
+    hypsometry.merge_active_set(hypsometry.compute_params(surveys, min_n=2), source='computed',
+        set_options={'survey_ids': surveys, 'use_for_height_plots': True})
+    species = hypso_samples['species']
+    equation = HypsoParam.objects.get(species=species, param_set__superseded_at__isnull=True)
+    response = post(client, body(client, species, height_equations=[dict(
+        region_id=equation.region_id, enabled=True, a=str(equation.a + 1), b=str(equation.b),
+        n=equation.n, r2=str(equation.r2),
+    )]))
+    assert response.status_code == 200, response.content
+    equation = HypsoParam.objects.get(species=species, param_set__superseded_at__isnull=True)
+    assert equation.source == 'manual'
+    assert list(equation.origin_set.surveys.values_list('pk', flat=True)) == surveys
+    assert equation.origin_set.use_for_height_plots is True
+    html, data = plot_payload(client, species)
+    assert data is None
+    source = unescape(re.search(r'<p class="text-muted">Fonte:(.*?)</p>', html, re.S).group(1))
+    assert equation.get_source_display() in source
+    assert re.search(r'\d{4}-\d{2}-\d{2}', source)
+    assert hypso_samples['survey'].name not in source
+
+
+@pytest.mark.parametrize('source', ['computed', 'imported'])
+def test_height_source_only_lists_surveys_for_calculated_equations(client, hypso_samples, source):
+    import re
+    from apps.base.models import Survey
+    sources = [hypso_samples['survey'], Survey.objects.create(name='Second survey'),
+               Survey.objects.create(name='Third survey')]
+    surveys = [survey.pk for survey in sources]
+    hypsometry.merge_active_set(hypsometry.compute_params(surveys, min_n=2), source='computed',
+        set_options={'survey_ids': surveys})
+    if source == 'imported':
+        hypsometry.merge_active_set([
+            row for row in hypsometry.compute_params(surveys, 2)
+            if row.species.pk == hypso_samples['species'].pk
+        ], source=source)
+    html, _ = plot_payload(client, hypso_samples['species'])
+    source_text = re.search(r'<p class="text-muted">Fonte:(.*?)</p>', html, re.S).group(1)
+    for survey in sources:
+        assert (survey.name in source_text) is (source == 'computed')
+    if source == 'computed':
+        assert source_text.endswith(' · ' + ', '.join(survey.name for survey in sources))
+        assert source_text.count(' · ') == 2

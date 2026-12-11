@@ -1,7 +1,8 @@
+{% load l10n %}
 <div class="form-card">
   <form id="settings-form">
-    <input type="hidden" name="row_id" value="{{ obj.id|default_if_none:'' }}">
-    <input type="hidden" name="version" value="{{ obj.version|default:'1' }}">
+    <input type="hidden" name="row_id" value="{{ obj.id|default_if_none:''|unlocalize }}">
+    <input type="hidden" name="version" value="{{ obj.version|default:'1'|unlocalize }}">
     <input type="hidden" name="equation_state" value="{{ equation_state }}">
 
     <h2>{% if obj %}Modifica specie{% else %}Nuova specie{% endif %}</h2>
@@ -85,7 +86,7 @@
         <label for="volume-proxy">{{ S.EQUATION_REFERENCE }}</label>
         <select name="volume_proxy_species_id" id="volume-proxy">
           <option value="">—</option>
-          {% for choice in volume_choices %}<option value="{{ choice.pk }}" data-coefficients="{{ choice.volume_coefficients_json }}" {% if choice.pk == volume.proxy_species_id %}selected{% endif %}>{{ choice.common_name }}</option>{% endfor %}
+          {% for choice in volume_choices %}<option value="{{ choice.pk|unlocalize }}" data-coefficients="{{ choice.volume_coefficients_json }}" {% if choice.pk == volume.proxy_species_id %}selected{% endif %}>{{ choice.common_name }}</option>{% endfor %}
         </select>
         <p class="text-muted" data-role="volume-reference-coefficients"></p>
       </div>
@@ -96,21 +97,31 @@
       <legend>{{ S.EQUATION_HEIGHT_TITLE }}</legend>
       <p class="text-muted">{{ S.EQUATION_HEIGHT_FORMULA }}</p>
       {% for row in height_regions %}
-        <div class="species-height-region" data-region-id="{{ row.region.pk }}">
+        <div class="species-height-region" data-region-id="{{ row.region.pk|unlocalize }}">
           <label><input type="checkbox" data-field="enabled" {% if row.equation %}checked{% endif %}> {{ row.region.name }}</label>
           <div data-role="height-coefficients">
             <div class="form-row narrow">
               <div class="form-group"><label>a<input type="text" inputmode="decimal" data-field="a" value="{{ row.equation.a|floatformat:4 }}"></label></div>
               <div class="form-group"><label>b<input type="text" inputmode="decimal" data-field="b" value="{{ row.equation.b|floatformat:4 }}"></label></div>
-              <div class="form-group"><label>N<input type="number" min="1" data-field="n" value="{{ row.equation.n|default_if_none:'' }}"></label></div>
+              <div class="form-group"><label>N<input type="number" min="1" data-field="n" value="{{ row.equation.n|default_if_none:''|unlocalize }}"></label></div>
               <div class="form-group"><label>r²<input type="text" inputmode="decimal" data-field="r2" value="{{ row.equation.r2|floatformat:4 }}"></label></div>
             </div>
-            {% if row.equation %}<p class="text-muted">{{ S.EQUATION_SOURCE }}: {{ row.equation.get_source_display }}{% if row.equation.origin_set %} · {{ row.equation.origin_set.created_at|date:'Y-m-d' }}{% for survey in row.equation.origin_set.surveys.all %} · {{ survey.name }}{% endfor %}{% endif %}</p>{% endif %}
+            {% if row.plot %}
+              <figure class="species-height-plot" data-role="height-plot">
+                <div class="dendrometry-chart-canvas">
+                  <canvas role="img" aria-label="{{ S.EQUATION_HEIGHT_PLOT }}"></canvas>
+                </div>
+              </figure>
+            {% elif row.equation.source == 'computed' %}
+              <p class="text-muted">{{ S.EQUATION_PLOT_UNAVAILABLE }}</p>
+            {% endif %}
+            {% if row.equation %}<p class="text-muted">{{ S.EQUATION_SOURCE }}: {{ row.equation.get_source_display }}{% if row.equation.origin_set %} · {{ row.equation.origin_set.created_at|date:'Y-m-d' }}{% if row.equation.source == 'computed' %}{% for survey in row.equation.origin_set.surveys.all %}{% if forloop.first %} · {% else %}, {% endif %}{{ survey.name }}{% endfor %}{% endif %}{% endif %}</p>{% endif %}
           </div>
         </div>
       {% endfor %}
     </fieldset>
 
+    {% if height_plot_data.regions %}{{ height_plot_data|json_script:"species-height-plots" }}{% endif %}
     <div class="form-actions">
       <button type="button" class="btn" data-action="cancel">{{ S.CANCEL }}</button>
       <button type="submit" class="btn btn-save">{{ S.SAVE }}</button>

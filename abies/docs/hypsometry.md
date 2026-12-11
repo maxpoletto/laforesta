@@ -35,6 +35,16 @@ harvest plans. As more measurements become available, those records can be
 included in a new fit. The sample count is stored as `n` and the coefficient
 of determination as `r2`.
 
+The species editor shows each calculated equation's source measurements and
+logarithmic regression curve between its parameters and **Fonte**. The parameter
+fields contain the sample count and R². **Fonte** shows the origin and date,
+with source surveys listed for calculated equations. Bosco and the editor
+share the chart builder and species colors.
+The measurements come from the original snapshot's surveys and must reproduce
+the saved fit at its stored precision. If source measurements have changed or
+are unavailable, the form explains that recalculation is needed. Imported and
+manual equations have no source-measurement graph.
+
 ## Ownership and lifecycle
 
 Height equations are global, independent of harvest plans. At most one

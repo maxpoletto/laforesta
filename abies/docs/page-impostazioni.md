@@ -338,6 +338,20 @@ The popup has three groups:
    the logarithmic formula and retained origin information. Disabling a row
    removes only that species/compresa equation from the next active snapshot.
 
+Calculated height equations show a diameter/height scatter plot below their
+parameters and above **Fonte**. It uses the same logarithmic fit, species
+colors and zero-based height axis as Bosco's **Altezze** chart. The parameter
+fields above each graph contain the sample count and R². **Fonte** shows the
+equation's origin and date; calculated equations also list their source surveys.
+Imported and manually entered equations have no plot of source measurements.
+
+Each plot reads its equation's original surveys, including after a partial
+update retains the equation in another snapshot. Only measured heights from
+non-coppice trees contribute. The source records are mutable: the graph is
+available when they still reproduce the saved sample count and fit at its
+stored precision. Otherwise the form explains that recalculation is needed
+to show the graph.
+
 Saving is atomic: metadata, equation coefficients, history and invalidation
 either succeed together or leave the form/data unchanged. A stale species
 version or changed equation configuration returns the current form for review.

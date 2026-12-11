@@ -15,7 +15,7 @@ import {
   DIAMETER_CLASS_SHIFTED_UP,
 } from './constants.js';
 import { columnMap, toNumber } from './digests.js';
-import { fmtDecimal1, fmtDecimal2, fmtInt, fmtVolume } from './format.js';
+import { fmtDecimal1, fmtDecimal2, fmtDecimal3, fmtInt, fmtVolume } from './format.js';
 
 export function dendrometrySpeciesColor(idx) {
   return chartSeriesColor(idx);
@@ -320,6 +320,99 @@ function dendrometryClassRange(rows) {
   const out = [];
   for (let cm = start; cm <= end; cm += 5) out.push(cm);
   return out;
+}
+
+export function dendrometryScatterChartData(points, yTitle, { minFitN = 5 } = {}) {
+  const bySpecies = new Map();
+  for (const point of points) {
+    const series = bySpecies.get(point.speciesId) || {
+      id: point.speciesId,
+      name: point.species,
+      color: point.color,
+      points: [],
+    };
+    series.points.push({ x: point.dCm, y: point.hM });
+    bySpecies.set(point.speciesId, series);
+  }
+  const species = [...bySpecies.values()]
+    .sort((a, b) => a.name.localeCompare(b.name, S.LOCALE));
+  const datasets = [];
+  for (const [idx, item] of species.entries()) {
+    const color = item.color || dendrometrySpeciesColor(idx);
+    datasets.push({
+      type: 'scatter',
+      label: item.name,
+      data: item.points,
+      backgroundColor: color,
+      borderColor: color,
+      pointRadius: 3,
+    });
+    const fit = fitLogHeight(item.points, minFitN);
+    if (fit) {
+      datasets.push({
+        type: 'line',
+        label: S.BOSCO_REGRESSION(item.name, formatR2(fit.r2), fit.n),
+        data: fitCurvePoints(fit),
+        borderColor: color,
+        backgroundColor: color,
+        borderDash: [6, 4],
+        pointRadius: 0,
+        fill: false,
+        tension: 0,
+        fit,
+      });
+    }
+  }
+  return { xTitle: S.COL_D_CM, yTitle, legend: false, datasets };
+}
+
+
+function fitLogHeight(points, minFitN) {
+  const clean = points
+    .filter(p => p.x > 0 && p.y > 0 && Number.isFinite(p.x) && Number.isFinite(p.y))
+    .map(p => ({ x: Math.log(p.x), y: p.y, d: p.x }));
+  if (clean.length < minFitN || new Set(clean.map(p => p.d)).size < 2) return null;
+
+  const xMean = average(clean.map(p => p.x));
+  const yMean = average(clean.map(p => p.y));
+  let numerator = 0;
+  let denominator = 0;
+  for (const p of clean) {
+    numerator += (p.x - xMean) * (p.y - yMean);
+    denominator += (p.x - xMean) ** 2;
+  }
+  if (!denominator) return null;
+  const a = numerator / denominator;
+  const b = yMean - a * xMean;
+  const yPred = clean.map(p => a * p.x + b);
+  const ssTot = clean.reduce((total, p) => total + (p.y - yMean) ** 2, 0);
+  const ssRes = clean.reduce((total, p, idx) => total + (p.y - yPred[idx]) ** 2, 0);
+  return {
+    a,
+    b,
+    r2: ssTot > 0 ? 1 - ssRes / ssTot : 0,
+    n: clean.length,
+    minD: Math.min(...clean.map(p => p.d)),
+    maxD: Math.max(...clean.map(p => p.d)),
+  };
+}
+
+function fitCurvePoints(fit) {
+  const steps = 24;
+  const out = [];
+  for (let i = 0; i <= steps; i++) {
+    const d = fit.minD + ((fit.maxD - fit.minD) * i / steps);
+    out.push({ x: round(d, 2), y: round(fit.a * Math.log(d) + fit.b, 3) });
+  }
+  return out;
+}
+
+function formatR2(value) {
+  return fmtDecimal3(round(value, 3));
+}
+
+function average(values) {
+  return values.reduce((total, value) => total + value, 0) / values.length;
 }
 
 function sum(values) {

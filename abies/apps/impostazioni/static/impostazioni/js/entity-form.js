@@ -1,6 +1,6 @@
 /** Modal editing for the Settings entity tables, which use local state. */
 import { interceptSubmit, renderModalForm, showFormError } from '../../base/js/forms.js';
-import { dismiss, showError } from '../../base/js/modals.js';
+import { dismiss, onDismiss, showError } from '../../base/js/modals.js';
 import { postJSON } from '../../base/js/api.js';
 import { showConfirmModal, wireCancelButtons } from '../../base/js/ui-widgets.js';
 import { parseDecimal } from '../../base/js/format.js';
@@ -51,6 +51,7 @@ export function confirmReferenceDelete(cfg, state, row) {
 export function wireSettingsForm(form, cfg, state) {
   wirePasswordToggle(form);
   const speciesForm = wireSpeciesEquations(form);
+  if (speciesForm) onDismiss(speciesForm);
   wireCancelButtons(form, dismiss);
   interceptSubmit(form, cfg.saveUrl, {
     validate(body) {
@@ -73,6 +74,7 @@ export function wireSettingsForm(form, cfg, state) {
       cache.applyResponseChanges(data);
       updateRecord(state, data[RECORD]);
       if (!data[HTML]) return;
+      if (speciesForm) speciesForm();
       const currentForm = renderModalForm(data[HTML]);
       if (!currentForm) return;
       wireSettingsForm(currentForm, cfg, state);

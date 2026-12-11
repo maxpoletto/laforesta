@@ -24,6 +24,13 @@ if TYPE_CHECKING:
 _DECIMAL_PLACES = Decimal('0.0001')
 
 
+def _clean_samples(diameters, heights):
+    d = np.asarray(diameters, dtype=float)
+    h = np.asarray(heights, dtype=float)
+    keep = (d > 0) & (h > 0) & np.isfinite(d) & np.isfinite(h)
+    return d[keep], h[keep]
+
+
 def fit_log(
     diameters: Sequence[float],
     heights: Sequence[float],
@@ -35,10 +42,7 @@ def fit_log(
     Returns ``(a, b, r2, n)`` for the cleaned sample, or ``None`` if fewer
     than ``min_n`` valid points remain.
     """
-    d = np.asarray(diameters, dtype=float)
-    h = np.asarray(heights, dtype=float)
-    keep = (d > 0) & (h > 0) & np.isfinite(d) & np.isfinite(h)
-    d, h = d[keep], h[keep]
+    d, h = _clean_samples(diameters, heights)
 
     n = len(d)
     # Need >= min_n points AND >= 2 distinct diameters: a single (or zero)
@@ -68,9 +72,10 @@ class ParamRow:
     n: int | None
     source: str | None = None
     origin_set_id: int | None = None
+    points: list[tuple[float, float]] | None = None
 
 
-def compute_params(survey_ids: Sequence[int], min_n: int) -> list[ParamRow]:
+def compute_params(survey_ids: Sequence[int], min_n: int, *, species_id=None) -> list[ParamRow]:
     """Fit a regression per (region, species) over the given surveys' samples.
 
     Coppice samples are excluded.  A (region, species) group is fit only if it
@@ -85,6 +90,8 @@ def compute_params(survey_ids: Sequence[int], min_n: int) -> list[ParamRow]:
               tree__coppice=False,
           )
           .select_related('parcel__region', 'tree__species'))
+    if species_id is not None:
+        qs = qs.filter(tree__species_id=species_id)
 
     groups: dict[tuple[int, int], dict] = {}
     for ts in qs:
@@ -95,7 +102,7 @@ def compute_params(survey_ids: Sequence[int], min_n: int) -> list[ParamRow]:
             {'region': region, 'species': species, 'd': [], 'h': []},
         )
         group['d'].append(ts.d_cm)
-        group['h'].append(float(ts.h_m))
+        group['h'].append(float(ts.h_m) if ts.h_m is not None else np.nan)
 
     out = []
     for group in groups.values():
@@ -103,9 +110,38 @@ def compute_params(survey_ids: Sequence[int], min_n: int) -> list[ParamRow]:
         if fit is None:
             continue
         a, b, r2, n = fit
-        out.append(ParamRow(group['region'], group['species'], a, b, r2, n))
+        d, h = _clean_samples(group['d'], group['h'])
+        out.append(ParamRow(group['region'], group['species'], a, b, r2, n,
+                            points=list(zip(d.tolist(), h.tolist()))))
     out.sort(key=lambda r: (r.region.name, r.species.common_name))
     return out
+
+
+def computed_plot_points(parameters):
+    """Recover source points only when they still reproduce the saved fit.
+
+    Each row's origin supplies its surveys, even after partial replacements.
+    Sample records are mutable; a changed count or rounded fit is unavailable.
+    """
+    from apps.base.models import HypsoParamSource
+
+    groups = {}
+    for parameter in parameters:
+        if parameter.source == HypsoParamSource.COMPUTED and parameter.origin_set_id:
+            groups.setdefault(parameter.origin_set, []).append(parameter)
+    points = {}
+    for origin, rows in groups.items():
+        species_ids = {row.species_id for row in rows}
+        fitted = {(row.region.pk, row.species.pk): row for row in compute_params(
+            [survey.pk for survey in origin.surveys.all()], 2,
+            species_id=next(iter(species_ids)) if len(species_ids) == 1 else None,
+        )}
+        for row in rows:
+            key = row.region_id, row.species_id
+            fit = fitted.get(key)
+            if fit and (row.a, row.b, row.r2, row.n) == (_dec(fit.a), _dec(fit.b), _dec(fit.r2), fit.n):
+                points[key] = fit.points
+    return points
 
 
 def parse_param_csv(source) -> tuple[list[ParamRow], list[str]]:

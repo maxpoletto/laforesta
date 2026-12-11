@@ -1,5 +1,8 @@
 /** Keep equation form collection separate from shared Settings modal behavior. */
 import { fmtDecimal } from '../../base/js/format.js';
+import { renderScatterChart, speciesColorMap } from '../../base/js/charts.js';
+import { dendrometryScatterChartData } from '../../base/js/dendrometry.js';
+import * as S from '../../base/js/strings.js';
 export function collectSpeciesEquations(form) {
   const value = name => form.querySelector(`[name="${name}"]`)?.value || '';
   return {
@@ -18,6 +21,10 @@ export function collectSpeciesEquations(form) {
 
 export function wireSpeciesEquations(form) {
   if (!form.querySelector('input[name="equation_state"]')) return false;
+  const charts = [];
+  const script = form.querySelector('#species-height-plots');
+  const plot = script ? JSON.parse(script.textContent) : null;
+  const color = plot && speciesColorMap([plot.species], plot.allSpeciesNames).get(plot.species);
   const mode = form.querySelector('[name="volume_mode"]');
   const reference = form.querySelector('[name="volume_proxy_species_id"]');
   const referenceValues = form.querySelector('[data-role="volume-reference-coefficients"]');
@@ -44,6 +51,15 @@ export function wireSpeciesEquations(form) {
     }
     enabled.addEventListener('change', toggleHeight);
     toggleHeight();
+    const points = plot?.regions[row.dataset.regionId];
+    if (points) {
+      const data = dendrometryScatterChartData(points.map(([dCm, hM]) => ({
+        dCm, hM, speciesId: plot.speciesId, species: plot.species, color,
+      })), S.COL_H_M, {minFitN: 2});
+      charts.push(renderScatterChart(row.querySelector('canvas'), data));
+    }
   }
-  return true;
+  return () => {
+    for (const chart of charts.splice(0)) chart.destroy();
+  };
 }
