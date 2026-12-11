@@ -285,6 +285,8 @@ Maps have the following visual structure:
 - Upper left (top to bottom): hamburger (sidebar pages only, to show/hide
   sidebar), location pin, zoom +/−, ruler.
 - Upper right: basemap selector.
+- Bottom left: metric scale ruler, flush with the corner. Use a thin border,
+  square corners and no box or text shadow, including on Ipso maps.
 
 For the **code** architecture behind these maps — the `map-common.js` Leaflet
 shim, the `ParcelMap` abstraction, the opt-in `map-tools.js`, and the parcel

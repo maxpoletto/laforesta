@@ -51,7 +51,10 @@ global.L = {
     on(name, fn) { this.handlers[name] = fn; return this; },
     addTo(map) { map.basemap = this; return this; } }; },
   layerGroup(layers) { return {layers, addTo(map) { map.basemap = this; return this; }}; },
-  control: { zoom: () => ({ addTo() {} }) },
+  control: {
+    zoom: () => ({ addTo() {} }),
+    scale: options => ({addTo(map) { (map.scales ||= []).push(options); return this; }}),
+  },
   Control: {
     extend(proto) {
       return class {
@@ -104,6 +107,9 @@ const S = await import('./strings.js');
 check(S.BASEMAP_RESOLUTION('1m') === 'LiDAR 1x1', 'one-metre badge names LiDAR');
 check(S.BASEMAP_RESOLUTION('10m') === 'LiDAR 10x10', 'ten-metre badge names LiDAR');
 const wrapper = MapCommon.create('map', { basemap: 'satellite' });
+check(leaflet.scales?.length === 1 && leaflet.scales[0].position === 'bottomleft'
+      && leaflet.scales[0].metric === true && leaflet.scales[0].imperial === false,
+      'every map starts with one bottom-left metric scale');
 check(leaflet.basemap.options.maxZoom === 20 && leaflet.basemap.options.maxNativeZoom === 19,
       'satellite zoom 20 enlarges level-19 imagery');
 check(leaflet.container.classList.contains('mc-basemap-satellite'),
@@ -128,6 +134,7 @@ check(leaflet.container.classList.contains('mc-basemap-satellite')
       'direct change fires one style event and same-basemap calls do no work');
 
 wrapper.syncBasemap('osm');
+check(leaflet.scales?.length === 1, 'basemap changes retain the existing scale');
 check(leaflet.basemap.options.maxZoom === 20 && leaflet.basemap.options.maxNativeZoom === 19,
       'OSM zoom 20 enlarges level-19 tiles');
 
@@ -155,6 +162,7 @@ const {mapTypeName, mapTypeToken} = await import('./map-common.js');
 check(mapTypeName(mapTypeToken('hillshade-1m')) === 'hillshade-1m', 'terrain selection survives URL round trips');
 
 const restored = MapCommon.create('restored', {basemap: 'hillshade-1m'});
+check(leaflet.scales?.length === 1, 'a second map owns its own scale');
 check(leaflet.basemap.options.maxZoom === 20 && leaflet.basemap.options.maxNativeZoom === 17,
       'pending hillshade preserves zoom 20 while enlarging temporary Topo tiles');
 restored.setTerrainLayers([]);

@@ -106,8 +106,7 @@ function createOrientationMap(opts) {
           mapPalette.refreshSemanticMarkers(layer, e.name);
         }
       });
-      const scale = L.control.scale({ metric: true, imperial: false }).addTo(leaflet);
-      setupColorCaption(scale.getContainer());
+      setupColorCaption(leaflet.getContainer().querySelector('.leaflet-control-scale'));
       parcelsLayer = L.geoJSON(null, {
         style: featureStyle,
         onEachFeature: bindFeature,

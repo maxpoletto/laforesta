@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const {chromium} = require(process.env.ABIES_PLAYWRIGHT_MODULE);
-const {observeMaps} = require('./map-browser.cjs');
+const {observeMaps, assertFlatMetricScale} = require('./map-browser.cjs');
 
 (async () => {
   const browser = await chromium.launch();
@@ -29,6 +29,7 @@ const {observeMaps} = require('./map-browser.cjs');
       window.testMaps.at(-1).setView([38.005, 16.005], 16, {animate: false});
     });
     await page.locator('#map-audit').scrollIntoViewIfNeeded();
+    await assertFlatMetricScale(page.locator('#map-audit'));
     assert.equal(await page.locator('#map-audit canvas').count(), 1,
       'PAI markers share the geographic Canvas instead of covering parcel clicks with empty pixels');
     const point = await page.evaluate(() => {

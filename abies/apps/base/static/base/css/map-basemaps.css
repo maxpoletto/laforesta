@@ -72,6 +72,20 @@
   --map-edit-shared-vertex: #b85c00;
 }
 
+/* Flush, flat metric scale shared by every Abies and Ipso map. */
+.leaflet-container .leaflet-control-scale {
+  margin: 0;
+}
+
+.leaflet-container .leaflet-control-scale-line {
+  font-size: 11px;
+  border-width: 1px;
+  border-top: 0;
+  border-radius: 0;
+  box-shadow: none;
+  text-shadow: none;
+}
+
 /* --- Map basemap switcher (Leaflet control) ----------------------------- */
 
 /* Horizontal row of thumbnail buttons; collapses to just the active one. */

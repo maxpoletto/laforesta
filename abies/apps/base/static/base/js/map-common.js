@@ -1,7 +1,7 @@
 // Thin Leaflet shim for abies maps.
 //
 // Provides map creation with the standard chrome every abies map shares — the
-// basemap layer + switcher, the zoom control, and an optional coordinate
+// basemap layer + switcher, zoom and metric scale, and an optional coordinate
 // readout — plus basemap get/set/sync. User choices fire `basemapchange` for
 // cross-map sync; `basemapstylechange` fires for both direct and synchronized
 // changes so vector layers can adapt their contrast. The heavier opt-in tools
@@ -243,6 +243,7 @@ const MapCommon = (function() {
 
         setupCoords();
         setupZoom();
+        L.control.scale({ position: 'bottomleft', metric: true, imperial: false }).addTo(leafletMap);
         setupBasemapControl();
 
         function setTerrainLayers(layers, desired = activeBasemapName) {

@@ -57,4 +57,26 @@ async function clickPath(page, {part, fraction = .5, offset = 0} = {}) {
   await page.mouse.click(position.x, position.y);
 }
 
-module.exports = {observeMaps, roadCount, clickPath};
+async function assertFlatMetricScale(root) {
+  const assert = require('node:assert/strict');
+  const scale = root.locator('.leaflet-control-scale');
+  assert.equal(await scale.count(), 1, 'Each map has exactly one scale');
+  assert.equal(await root.locator('.leaflet-bottom.leaflet-left .leaflet-control-scale').count(), 1,
+    'Scale is at the bottom left');
+  const line = scale.locator('.leaflet-control-scale-line');
+  await line.waitFor();
+  assert.equal(await line.count(), 1, 'Scale has only metric units');
+  assert.match(await line.innerText(), /^\d+(?:[.,]\d+)? (?:m|km)$/);
+  const appearance = await scale.evaluate(element => {
+    const ruler = element.querySelector('.leaflet-control-scale-line');
+    const style = getComputedStyle(ruler), margin = getComputedStyle(element);
+    return {marginLeft: margin.marginLeft, marginBottom: margin.marginBottom,
+      border: style.borderBottomWidth, radius: style.borderRadius,
+      shadow: style.boxShadow, textShadow: style.textShadow};
+  });
+  assert.deepEqual(appearance, {marginLeft: '0px', marginBottom: '0px',
+    border: '1px', radius: '0px', shadow: 'none', textShadow: 'none'},
+    'Scale is flush and flat like Ipso');
+}
+
+module.exports = {observeMaps, roadCount, clickPath, assertFlatMetricScale};

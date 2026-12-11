@@ -707,7 +707,10 @@ function installLeafletMock() {
     control: Object.assign(() => ({
       addTo(map) { this.map = map; map.addControl(this); return this; },
       remove() { this.map.removeControl(this); },
-    }), {zoom: () => ({ addTo(map) { map.addControl(this); return this; } })}),
+    }), {
+      zoom: () => ({ addTo(map) { map.addControl(this); return this; } }),
+      scale: () => ({ addTo(map) { map.addControl(this); return this; } }),
+    }),
     Control: {
       extend(proto) {
         return function Control(...args) {

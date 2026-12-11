@@ -674,19 +674,6 @@ body:has(#screen-map.history-detail:not([hidden])) > main { min-height: 0; }
   font-family: inherit;
 }
 
-.map-canvas .leaflet-control-scale {
-  margin: 0;
-}
-
-.map-canvas .leaflet-control-scale-line {
-  font-size: 11px;
-  border-width: 1px;
-  border-top: 0;
-  border-radius: 0;
-  box-shadow: none;
-  text-shadow: none;
-}
-
 .map-color-caption {
   position: absolute;
   z-index: 800;

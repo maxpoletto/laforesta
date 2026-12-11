@@ -399,7 +399,10 @@ function installLeafletMock() {
   globalThis.L = {
     map() { const map = fakeMap(); leafletMaps.push(map); return map; },
     tileLayer() { return { addTo(map) { this.map = map; return this; } }; },
-    control: { zoom: () => ({ addTo(map) { map.addControl(this); return this; } }) },
+    control: {
+      zoom: () => ({ addTo(map) { map.addControl(this); return this; } }),
+      scale: () => ({ addTo(map) { map.addControl(this); return this; } }),
+    },
     Control: {
       extend(proto) {
         return function Control(...args) {

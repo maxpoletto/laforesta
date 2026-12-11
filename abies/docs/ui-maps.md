@@ -64,7 +64,8 @@ module for offline use. [Dependency locks and update process](dependencies.md)
 1. **`base/js/map-common.js` — the shim.**  A thin wrapper over Leaflet:
    `MapCommon.create(el, { basemap }) → wrapper`. It wires only the standard
    chrome every map shares — the basemap layer + switcher (top-right), the
-   localized zoom control, and an optional coordinate readout — and exposes
+   localized zoom control, a bottom-left metric scale, and an optional
+   coordinate readout — and exposes
    `getLeafletMap() / getBasemap() / setBasemap() / syncBasemap()`, firing
    `basemapchange` for user-initiated cross-map sync and
    `basemapstylechange` for every actual layer change; pages round-trip the
@@ -72,6 +73,10 @@ module for offline use. [Dependency locks and update process](dependencies.md)
    for terrain resolutions). It also holds
    `BASEMAPS`. Bosco and Cartografia opt into `loadTerrain(regionId)` to add
    revision-pinned hillshade choices from the shared layer catalog. Nothing else: no measure, location, markers, or geometry.
+
+   The shim creates one scale per map, including Ipso maps; consumers use that
+   control rather than adding another. `map-basemaps.css` supplies its shared
+   flat appearance with zero outer margins and no shadows.
 
 2. **`base/js/map-tools.js` — opt-in tools.**  `attachMeasure(leaflet)`,
    `attachLocation(leaflet)`, `attachSidebarToggle(leaflet, { sidebarId,

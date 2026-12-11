@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const {chromium} = require(process.env.ABIES_PLAYWRIGHT_MODULE);
+const {assertFlatMetricScale} = require('./map-browser.cjs');
 
 (async () => {
   const browser = await chromium.launch();
@@ -43,6 +44,7 @@ const {chromium} = require(process.env.ABIES_PLAYWRIGHT_MODULE);
     await table.locator('.tree-color-dot').first().waitFor();
     let map = page.locator('.tree-detail-map');
     await map.locator('.tree-map-color-caption').waitFor();
+    await assertFlatMetricScale(map);
     const species = new Map((await colors(table)).map(row => [row.species, row.speciesColor]));
     assert.notEqual(species.get('Abete'), species.get('Faggio'));
     let current = await state();
@@ -106,6 +108,7 @@ const {chromium} = require(process.env.ABIES_PLAYWRIGHT_MODULE);
     map = page.locator('.tree-detail-map');
     await map.locator('.tree-map-color-caption').waitFor();
     const sampleColors = await colors(table);
+    await assertFlatMetricScale(map);
     for (const row of sampleColors) assert.equal(row.speciesColor, species.get(row.species));
     assert.deepEqual((await state()).markers.map(marker => marker.color), sampleColors.map(row => row.speciesColor));
     assert.equal(await map.locator('.tree-map-color-toggle').count(), 0, 'Surveys have no group coloring');
@@ -113,6 +116,7 @@ const {chromium} = require(process.env.ABIES_PLAYWRIGHT_MODULE);
     table = page.locator('.tree-measurement-table');
     await table.locator('.tree-color-dot').first().waitFor();
     await page.locator('.rilevamenti-map').waitFor();
+    await assertFlatMetricScale(page.locator('.rilevamenti-map'));
     assert.equal(await page.locator('.tree-detail-map').count(), 0, 'Structured surveys retain area maps');
     assert.equal(await page.locator('.tree-map-color-toggle').count(), 0);
     for (const row of await colors(table)) assert.equal(row.speciesColor, species.get(row.species));
