@@ -42,6 +42,7 @@ import {
 import { canModify } from '../../base/js/roles.js';
 import { downloadBlob, downloadFromURL } from '../../base/js/csv-export.js';
 import { speciesNamesFromDigest } from '../../base/js/charts.js';
+import { withTreeColorColumns } from '../../base/js/tree-colors.js';
 import { TreeDetail } from '../../base/js/tree-detail.js';
 import { SAMPLED_TREE_COLUMNS as TREES_COLS } from '../../base/js/tree-table-columns.js';
 import { cloneTemplate } from '../../base/js/templates.js';
@@ -804,7 +805,7 @@ function buildColumnDefs(columns) {
   for (const c of columns) {
     defs[c] = TREES_COLS[c] || { label: c, width: '90px' };
   }
-  return defs;
+  return withTreeColorColumns(defs, columns, speciesNames);
 }
 
 function toggleSection(s, open) {

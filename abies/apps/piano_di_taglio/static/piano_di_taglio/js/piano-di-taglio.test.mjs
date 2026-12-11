@@ -650,7 +650,7 @@ function installLeafletMock() {
     };
   }
 
-  function fakeMap() {
+  function fakeMap(container) {
     const handlers = {};
     return {
       handlers,
@@ -665,7 +665,7 @@ function installLeafletMock() {
       setView(center, zoom) { this.view = { center, zoom }; return this; },
       getCenter() { return { lat: 38.5, lng: 16.5 }; },
       getZoom() { return 12; },
-      getContainer() { return { style: {} }; },
+      getContainer() { return container; },
       getPane() { return null; },
       createPane() { return {style: {}}; },
       invalidateSize() {},
@@ -702,9 +702,12 @@ function installLeafletMock() {
   }
 
   globalThis.L = {
-    map() { const map = fakeMap(); leafletMaps.push(map); return map; },
+    map(container) { const map = fakeMap(container); leafletMaps.push(map); return map; },
     tileLayer() { return { addTo(map) { this.map = map; return this; } }; },
-    control: { zoom: () => ({ addTo(map) { map.addControl(this); return this; } }) },
+    control: Object.assign(() => ({
+      addTo(map) { this.map = map; map.addControl(this); return this; },
+      remove() { this.map.removeControl(this); },
+    }), {zoom: () => ({ addTo(map) { map.addControl(this); return this; } })}),
     Control: {
       extend(proto) {
         return function Control(...args) {

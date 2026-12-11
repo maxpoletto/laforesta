@@ -222,6 +222,11 @@ With an active survey, shows all trees from that survey's samples. The
 **Filtra** input is the single filter for the table and dendrometric summary.
 It also filters the free survey's tree map.
 
+Species labels have circular swatches using the full shared Bosco species
+palette. Free-survey map points use those same colors on every basemap, with
+**Colori per specie** in the footer. Structured surveys retain their sample-area
+maps and visited/unvisited colors; their tree tables still show species swatches.
+
 Qualified parcel filters such as `part:1` match the full parcel identifier,
 excluding `1b`, `10` and `10b`; unqualified text search remains substring-based.
 Parcel-column sorting is natural (`1`, `1b`, `2`, `2a`, …, `10`, `11`) in either

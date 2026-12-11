@@ -771,6 +771,28 @@ input:focus, select:focus, textarea:focus {
   padding-inline: 4px;
 }
 
+.tree-color-label { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; vertical-align: middle; }
+.tree-color-dot { width: 10px; height: 10px; flex: none; border-radius: 50%; border: 1px solid rgba(0, 0, 0, 0.35); background: var(--tree-color); }
+.tree-color-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.tree-map-color-toggle { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; background: white; cursor: pointer; }
+.tree-map-color-toggle img { display: block; width: 20px; height: 20px; }
+.tree-map-color-caption {
+  position: absolute;
+  z-index: 800;
+  left: var(--tree-caption-left, 50%);
+  bottom: var(--tree-caption-bottom, 0px);
+  transform: translateX(-50%);
+  max-width: calc(100% - 16px);
+  padding: 0 5px;
+  background: rgba(255, 255, 255, 0.85);
+  color: #333;
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
 .table-totals-row .sortable-table-cell {
   border-top: 2px solid var(--color-bosco-green);
   border-bottom: 0;

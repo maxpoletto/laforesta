@@ -10,6 +10,17 @@
     '#6c757d', '#8ab6d6',
   ]);
   const CHART_SERIES_COLOR_VARS = Object.freeze(CATEGORICAL_COLORS.map((_, i) => `--chart-series-${i + 1}`));
+  const GROUP_COLOR_ORDER = [0, 2, 4, 5, 8, 7, 10, 13, 15, 17, 20, 6, 14,
+    19, 22, 11, 12, 16, 18, 23, 25, 26, 27, 28, 29, 31];
+  function unassignedColor() {
+    const element = root.document?.documentElement;
+    return (element && root.getComputedStyle?.(element)
+      .getPropertyValue('--map-marker-satellite-dark').trim()) || '#d6a800';
+  }
+  function groupColor(group) {
+    return typeof group === 'string' && /^[A-Z]$/.test(group)
+      ? chartSeriesColor(GROUP_COLOR_ORDER[group.charCodeAt(0) - 65]) : unassignedColor();
+  }
   function chartSeriesColor(index) {
     const i = ((index % CATEGORICAL_COLORS.length) + CATEGORICAL_COLORS.length) % CATEGORICAL_COLORS.length;
     const element = root.document?.documentElement;
@@ -30,6 +41,6 @@
     return new Map(requested.map(name => [name, colors.get(name)]));
   }
   root.AbiesPalette = Object.freeze({ CATEGORICAL_COLORS, CHART_SERIES_COLOR_VARS,
-    chartSeriesColor, speciesColorMap, alphaUnique });
+    chartSeriesColor, speciesColorMap, alphaUnique, groupColor, unassignedColor });
   if (typeof module !== 'undefined') module.exports = root.AbiesPalette;
 })(globalThis);

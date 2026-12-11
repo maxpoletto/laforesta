@@ -322,6 +322,10 @@ The modal displays:
 
    `Gruppo` has the same column width as `Numero` and is editable in the
    marked-tree form. Changing only metadata preserves stored volume and mass.
+   Species and group labels have circular color swatches. Species use the
+   full shared Bosco species palette; groups use the same fixed A–Z palette
+   as Ipso, with yellow for unassigned trees. Filtering and sorting retain
+   each category's color.
 
    `Numero` is stored on `tree_mark.number`. Optional operational groups
    (`tree_mark.group`, blank or A–Z) survive CSV and Ipso import/export. Old
@@ -341,6 +345,10 @@ The modal displays:
    420 px height) and retains the shared `TreePointsMap` basemaps, tools,
    tooltips, and edit/delete popover. Trees without valid coordinates remain in
    the table and dendrometric calculations but do not produce map points.
+   Trees start colored by species. The palette button switches between species
+   and group colors without changing the viewport; the footer displays
+   **Colori per specie** or **Colori per gruppo**. The selected mode survives
+   filtering and mark edits. Categorical colors stay unchanged across basemaps.
 
    Below the map, **Riassunto dendrometrico** contains three stacked bar charts
    by five-centimeter diameter class, stacked by species: Numero alberi,

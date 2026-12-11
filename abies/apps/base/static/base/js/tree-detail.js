@@ -27,6 +27,7 @@ export class TreeDetail {
     geojson = null,
     basemap = undefined,
     speciesNames = [],
+    groupColors = false,
     pointColumnNames = undefined,
     onTreeClick = null,
     onExport = null,
@@ -41,6 +42,8 @@ export class TreeDetail {
     this.geojson = geojson;
     this.basemap = basemap;
     this.speciesNames = speciesNames;
+    this.groupColors = groupColors;
+    this.colorMode = 'species';
     this.pointColumnNames = pointColumnNames;
     this.onTreeClick = onTreeClick;
     this.onExport = onExport;
@@ -129,6 +132,11 @@ export class TreeDetail {
       geojson: this.geojson,
       onTreeClick: this.onTreeClick,
       basemap: this.basemap,
+      speciesNames: this.speciesNames,
+      groupColors: this.groupColors,
+      colorControls: true,
+      colorMode: this.colorMode,
+      onColorModeChange: mode => { this.colorMode = mode; },
     });
   }
 

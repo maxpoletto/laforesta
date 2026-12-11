@@ -4,6 +4,7 @@ import * as S from '../../apps/base/static/base/js/strings.js';
 import { ROW_ID, VERSION } from '../../apps/base/static/base/js/constants.js';
 import { buildMarkTreeColumnDefs, SAMPLED_TREE_COLUMNS } from '../../apps/base/static/base/js/tree-table-columns.js';
 import { buildPrelieviColumnDefs } from '../../apps/base/static/base/js/prelievi-columns.js';
+import { withTreeColorColumns } from '../../apps/base/static/base/js/tree-colors.js';
 
 const query = new URLSearchParams(location.search);
 const view = query.get('view') || 'marks';
@@ -89,13 +90,14 @@ async function run() {
   if (view === 'samples') host.dataset.target = 'trees-table-host';
   const measurements = [S.COL_D_CM, S.COL_H_M, S.COL_V_M3, S.COL_MASS_Q, S.COL_LAT, S.COL_LON, S.COL_ACC_M];
   const treeColumns = view === 'marks'
-    ? [S.COL_DATE, S.COL_PARCEL, S.COL_NUMBER, S.COL_SPECIES, S.COL_H_MEASURED, ...measurements, S.COL_OPERATOR]
+    ? [S.COL_DATE, S.COL_PARCEL, S.COL_NUMBER, S.COL_GROUP, S.COL_SPECIES, S.COL_H_MEASURED, ...measurements, S.COL_OPERATOR]
     : [S.COL_SAMPLE_DATE, S.COL_REGION, S.COL_PARCEL, S.COL_AREA_NUM, S.COL_TREE_NUM, S.COL_SPECIES,
       S.COL_TYPE, S.COL_COPPICE_SHOOT, S.COL_COPPICE_STD, S.COL_L10_MM, S.COL_PRESERVED, ...measurements];
   const values = {
     [S.COL_SAMPLE_DATE]: '2026-11-13', [S.COL_DATE]: '2026-11-13', [S.COL_PARCEL]: '2a',
     [S.COL_SPECIES]: 'Abete bianco', [S.COL_REGION]: 'Serra San Bruno', [S.COL_TYPE]: 'Ceduo',
     [S.COL_OPERATOR]: 'Nome Cognome', [S.COL_LAT]: 38.63888, [S.COL_LON]: 16.32831,
+    [S.COL_GROUP]: 'A',
     [S.COL_MASS_Q]: 12.5, [S.COL_V_M3]: 1.44, [S.COL_H_MEASURED]: true, [S.COL_PRESERVED]: false,
   };
   const dataColumns = treeTable ? treeColumns : view === 'harvests'
@@ -109,12 +111,13 @@ async function run() {
           : ['2026-11-13', String(index % 3 + 1), index + 1, 'Abete bianco']),
     ]),
   };
-  const columnDefs = view === 'marks' ? buildMarkTreeColumnDefs(digest.columns, true)
+  const baseColumnDefs = view === 'marks' ? buildMarkTreeColumnDefs(digest.columns, true)
     : view === 'samples' ? SAMPLED_TREE_COLUMNS
     : view === 'harvests' ? buildPrelieviColumnDefs(digest.columns, ['Abete bianco'])
     : { [VERSION]: { hidden: true }, [S.COL_DATE]: { type: 'date', width: '110px' },
       [S.COL_PARCEL]: { type: 'natural', width: '100px' }, [S.COL_NUMBER]: { type: 'number', width: '100px' },
       [S.COL_SPECIES]: { width: '180px' } };
+  const columnDefs = treeTable ? withTreeColorColumns(baseColumnDefs, digest.columns, ['Abete bianco'], {groups:view === 'marks'}) : baseColumnDefs;
   const table = new TableWrapper({
     container: host, digest, canModify: !reader, columnDefs,
     inlineToolbar: true,

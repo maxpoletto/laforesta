@@ -7,6 +7,7 @@
 import MapCommon from './map-common.js';
 import { ROW_ID } from './constants.js';
 import * as S from './strings.js';
+import {groupColor, speciesColorer, unassignedColor} from './tree-colors.js';
 import '../../../../../test/js/map-css.mjs';
 
 let pass = 0;
@@ -121,11 +122,12 @@ const { TreePointsMap, treePointsFromDigest } = await import('./tree-points-map.
 
 const columns = [
   ROW_ID, S.COL_NUMBER, S.COL_SPECIES, S.COL_D_CM, S.COL_H_M, S.COL_LAT, S.COL_LON,
+  S.COL_GROUP,
 ];
 const rows = [
-  [101, 12, 'Abete bianco', 31, 18.25, 38.1, 16.2],
-  [102, 13, 'Faggio', 20, 12, null, 16.3],
-  [103, 14, 'Cerro', 22, 13, '38.4', '16.5'],
+  [101, 12, 'Abete bianco', 31, 18.25, 38.1, 16.2, 'B'],
+  [102, 13, 'Faggio', 20, 12, null, 16.3, 'A'],
+  [103, 14, 'Cerro', 22, 13, '38.4', '16.5', ''],
 ];
 const points = treePointsFromDigest(rows, columns);
 check(points.length === 3, 'treePointsFromDigest keeps every source row');
@@ -152,6 +154,9 @@ const map = new TreePointsMap({
   className: 'test-tree-map',
   geojson: { type: 'FeatureCollection', features: [] },
   tools: {},
+  speciesNames: ['Abete bianco', 'Cerro', 'Faggio'],
+  groupColors: true,
+  colorControls: false,
   onTreeClick: tree => { clicked = tree; },
 });
 map.setTrees(points);
@@ -160,11 +165,28 @@ check(map.markerLayer.layers.length === 2,
 const first = map.markerLayer.layers[0];
 check(first.latlng[0] === 38.1 && first.latlng[1] === 16.2,
       'setTrees uses [lat, lon] marker coordinates');
-check(first.style.fillColor === '#d6a800' && first.style.fillOpacity === 0.85,
-      'tree marker uses the shared dark-yellow satellite style');
+const color = speciesColorer(['Abete bianco', 'Cerro', 'Faggio']);
+check(first.style.fillColor === color('Abete bianco') && first.style.fillOpacity === 0.85,
+      'tree marker uses the shared species color');
 map.wrapper.syncBasemap('topo');
-check(first.style.fillColor === '#2d5d2c',
-      'tree marker restores the shared dark-green style on topo');
+check(first.style.fillColor === color('Abete bianco'),
+      'categorical tree colors remain stable on topo');
+const fitsBefore = lastMap.fits;
+map.setColorMode('group');
+check(map.markerLayer.layers[0] === first && first.style.fillColor === groupColor('B'),
+      'group coloring recolors existing markers in place');
+check(map.markerLayer.layers[1].style.fillColor === unassignedColor(),
+      'unassigned marks use the Abies yellow');
+check(lastMap.fits === fitsBefore, 'Changing colors preserves the map viewport');
+map.wrapper.syncBasemap('satellite');
+check(first.style.fillColor === groupColor('B'), 'Satellite keeps categorical group colors');
+map.setTrees([points[2]]);
+check(map.colorMode === 'group' && map.markerLayer.layers[0].style.fillColor === unassignedColor(),
+      'Filtering retains group mode and colors');
+map.setTrees(points);
+map.setColorMode('species');
+const recolored = map.markerLayer.layers[0];
+check(recolored.style.fillColor === color('Abete bianco'), 'Returning to species restores its stable color');
 check(first.tooltip.options.sticky === true,
       'tree marker tooltip is sticky like parcel hover labels');
 first.click();

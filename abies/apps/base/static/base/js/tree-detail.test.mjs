@@ -53,16 +53,20 @@ assert.equal(defaultHost.children[0],original.mapHost,'Existing consumers retain
 original.destroy();
 
 const mapContainer=new Element(), summaryContainer=new Element();
-const detail=new TreeDetail({container:summaryContainer,mapContainer,digest,geojson});
+const detail=new TreeDetail({container:summaryContainer,mapContainer,digest,geojson,groupColors:true,speciesNames:['Abete']});
 assert.equal(mapContainer.children[0],detail.mapHost,'Map can precede a separately owned table');
 assert.equal(summaryContainer.children[0],detail.root,'Summary remains in its own host');
 const map=detail.map;
+assert.equal(map.opts.groupColors,true);
+assert.deepEqual(map.opts.speciesNames,['Abete']);
+map.opts.onColorModeChange('group');
 detail.setData({...digest,rows:[]});
 assert.equal(map.destroyed,true);
 assert.equal(mapContainer.children.length,0,'Deleting the last tree removes the external map');
 detail.syncBasemap('topo');
 detail.setData(digest,{rows:[digest.rows[1]]});
 assert.equal(detail.map.opts.basemap,'topo','A recreated map uses the latest basemap');
+assert.equal(detail.map.opts.colorMode,'group','A recreated map retains the chosen color mode');
 assert.deepEqual(detail.map.trees,[[2]],'A recreated map follows all retained rows');
 detail.destroy();
 assert.equal(mapContainer.children.length,0);

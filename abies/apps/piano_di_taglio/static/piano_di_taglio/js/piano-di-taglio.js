@@ -32,6 +32,7 @@ import { cloneTemplate } from '../../base/js/templates.js';
 import { recordIsCoppice } from '../../base/js/coppice.js';
 import { downloadBlob, downloadFromURL } from '../../base/js/csv-export.js';
 import { speciesNamesFromDigest } from '../../base/js/charts.js';
+import { withTreeColorColumns } from '../../base/js/tree-colors.js';
 import { basalAreaM2 } from '../../base/js/dendrometry.js';
 import { toNumber } from '../../base/js/digests.js';
 import { wireHeightAutofill } from '../../base/js/equations.js';
@@ -1465,7 +1466,7 @@ async function appendItemMarkTreesSection(card, itemId, state) {
   const showParcel = itemIsRegionWide(itemId);
   view.table = new TableWrapper({
     container: host, digest: data,
-    columnDefs: buildMarkTreeColumnDefs(data.columns, showParcel),
+    columnDefs: withTreeColorColumns(buildMarkTreeColumnDefs(data.columns, showParcel), data.columns, speciesNames, {groups: true}),
     canModify: showActions,
     actions: showActions ? {
       onAdd: () => showNewMarkForm(itemId),
@@ -1487,7 +1488,7 @@ async function appendItemMarkTreesSection(card, itemId, state) {
     onSearch: () => updateItemMarkTreeDependents(view),
   });
   view.detail = new TreeDetail({
-    container: body, digest: data, speciesNames, parcelSummary: true,
+    container: body, digest: data, speciesNames, parcelSummary: true, groupColors: true,
     onTreeClick: tree => {
       if (markViewIsCurrent(view)) {
         showMarkTreePopover(itemId, tree.row, view.digest.columns, showActions, showParcel);

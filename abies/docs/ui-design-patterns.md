@@ -259,6 +259,13 @@ The initial catalog gives Abete dark green (`#2e7d32`), Faggio orange
 (`#f28e2b`) and Castagno cyan (`#17becf`). This is an automatic assignment,
 not a per-species setting; changing the species catalog can shift colors.
 
+Tree tables use circular species swatches matching their map points and charts.
+Marked-tree tables also show fixed A–Z group swatches; unassigned groups use
+Abies yellow. The shared `palette-core.js` supplies this mapping to Abies and
+Ipso. Mark maps have a palette button and **Colori per specie/gruppo** footer;
+switching colors retains the viewport. Categorical colors do not change with
+the basemap.
+
 Continuous value scales range from yellow-green (for low values) to dark green
 (for high values).
 Road elevation profiles use green through yellow and orange to red for

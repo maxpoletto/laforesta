@@ -241,6 +241,20 @@ asynchronously, and page controllers check that the owning view is still active
 before applying it. Controllers dispose their table bindings and tree-detail
 components together when changing context.
 
+`TreeDetail` colors tree points using the full `speciesNames` catalog and shows
+a **Colori per specie** footer caption. Marked-tree consumers enable
+`groupColors`, adding group tooltips and a palette button that switches to
+**Colori per gruppo**. Table swatches and map points share `palette-core.js`
+with Ipso. Changing modes recolors existing markers without moving the map;
+filtering, edits and basemap changes retain the selected mode and category
+colors. Structured-survey maps continue to show sample areas.
+
+Direct `TreePointsMap` consumers opt into categorical colors with
+`speciesNames`; otherwise points use the basemap's semantic marker color.
+`colorControls` adds the caption and, when `groupColors` is enabled, its toggle.
+The caption observes footer dimensions to avoid overlapping scale and credits;
+map teardown removes its controls and observers.
+
 `ParcelMap` observes its own container dimensions, including changes caused by
 late stylesheets or showing a hidden panel. Nonzero size changes invalidate
 Leaflet's cached viewport. The first usable size fits the parcels when no saved
