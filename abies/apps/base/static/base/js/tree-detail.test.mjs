@@ -15,7 +15,7 @@ export class TreePointsMap {
   setTrees(trees) { this.trees=trees; }
   destroy() { this.destroyed=true; }
   invalidateSize() {}
-  fitParcels() {}
+  fitContent() { this.fitted=true; }
 }
 export const treePointsFromDigest=rows=>rows;
 `);
@@ -68,6 +68,8 @@ detail.setData(digest,{rows:[digest.rows[1]]});
 assert.equal(detail.map.opts.basemap,'topo','A recreated map uses the latest basemap');
 assert.equal(detail.map.opts.colorMode,'group','A recreated map retains the chosen color mode');
 assert.deepEqual(detail.map.trees,[[2]],'A recreated map follows all retained rows');
+detail.showMap();
+assert.equal(detail.map.fitted,true,'Showing a tree map frames its listed points');
 detail.destroy();
 assert.equal(mapContainer.children.length,0);
 assert.equal(summaryContainer.children.length,0);

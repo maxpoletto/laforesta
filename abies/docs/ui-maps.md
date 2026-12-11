@@ -238,8 +238,12 @@ the current table-filter result. A still-available parcel selection is retained.
 A removed selection resets to all parcels, and fewer than two source parcels
 hide the control. The selection listener is installed once per component.
 
-These updates reuse the existing map and chart instances. Updating markers
-does not refit the map, so its zoom, center and basemap remain intact. An empty
+These updates reuse the existing map and chart instances. Tree maps frame the
+geolocated filtered rows across all table pages, with the shared 20 px padding
+and a maximum automatic zoom of 20. A changed tree extent refits the map;
+sorting, recoloring and metadata changes that preserve those bounds retain its
+current view. An empty filtered result clears the points without moving the
+viewport. An empty
 source removes the map and clears the summary; adding a first source row can
 mount a map in its existing position above the summary. Geometry can arrive
 asynchronously, and page controllers check that the owning view is still active
@@ -262,8 +266,9 @@ map teardown removes its controls and observers.
 
 `ParcelMap` observes its own container dimensions, including changes caused by
 late stylesheets or showing a hidden panel. Nonzero size changes invalidate
-Leaflet's cached viewport. The first usable size fits the parcels when no saved
-view was supplied; subsequent resizing preserves the current view. Hidden and
+Leaflet's cached viewport. The first usable size calls `fitContent()` when no
+saved view was supplied. ParcelMap frames parcels; tree and survey maps frame
+their current points. Subsequent resizing preserves the current view. Hidden and
 unchanged dimensions do no work. Map teardown disconnects the observer.
 
 Ipso's orientation map also observes its container dimensions. Point recording
@@ -273,11 +278,15 @@ disconnects on Leaflet unload.
 
 ### Survey maps and visible area filters
 
-Campionamenti places a titled, 600px map above its tree table. Free surveys
+The `--tree-map-height` token gives marked-tree and survey maps the same 840px
+frame. Campionamenti places its titled map above the tree table. Free surveys
 use `TreeDetail`'s tree map in that external host, with points following the
 text filter. Structured surveys use `RilevamentiMap` in the same position:
-all grid areas remain visible, colored by visit progress, while the shared
-`TreeDetail` renders only the summary below the table.
+all grid areas remain on the map, colored by visit progress, while the shared
+`TreeDetail` renders only the summary below the table. `setListedAreas(ids)`
+frames the plot centers represented by the filtered rows without removing
+other markers. An initial saved view is retained; later changes to the listed
+plot extent reframe the existing map.
 
 Reveal the free-survey map panel before constructing `TreeDetail` or calling
 `setData()` with the first rows after an empty source. Leaflet caches the

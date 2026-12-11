@@ -1468,6 +1468,7 @@ async function appendItemMarkTreesSection(card, itemId, state) {
   const showParcel = itemIsRegionWide(itemId);
   view.table = new TableWrapper({
     container: host, digest: data,
+    rowsPerPage: 20,
     columnDefs: withTreeColorColumns(buildMarkTreeColumnDefs(data.columns, showParcel), data.columns, speciesNames, {groups: true}),
     canModify: showActions,
     actions: showActions ? {

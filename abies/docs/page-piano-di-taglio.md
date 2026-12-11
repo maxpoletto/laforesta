@@ -301,7 +301,8 @@ The modal displays:
    or POST with `row_ids` for a selection, always restricted to this item.
    This data export is separate from the dendrometric report ZIP below.
 
-   The table lists `tree_mark` rows under this item. Columns:
+   The table lists `tree_mark` rows under this item, with 20 rows per page.
+   Columns:
 
        Data / Particella / Numero / Gruppo / Specie / Diam (cm) / Alt (m) / Misura alt /
        Vol (m3) / Massa (q) / Lat / Lon / Acc (m) / Operatore
@@ -356,6 +357,10 @@ The modal displays:
    shared `TreePointsMap` basemaps, tools,
    tooltips, and edit/delete popover. Trees without valid coordinates remain in
    the table and dendrometric calculations but do not produce map points.
+   Its viewport frames the geolocated trees retained by **Filtra**, across
+   all table pages, with a 20 px margin and a maximum automatic zoom of 20.
+   A changed geographic extent reframes the map; an empty filter result keeps
+   the existing view. Pagination and color changes do not move it.
    Trees start colored by species. The palette button switches between species
    and group colors without changing the viewport; the footer displays
    **Colori per specie** or **Colori per gruppo**. The selected mode survives
@@ -493,7 +498,8 @@ The modal displays:
    from a tree's map popup. These changes do not rebuild the entire modal.
    The table keeps its sort order, search text and current page, provided that
    page still exists after the change. Sections stay open or closed as the
-   user left them, and the map keeps its current position and zoom.
+   user left them. The map keeps its position and zoom when the listed trees'
+   geographic bounds stay unchanged.
 
    The metadata pane and the totals above the table are updated too. The pane
    reports the intervention's marked volume, and the totals above the table

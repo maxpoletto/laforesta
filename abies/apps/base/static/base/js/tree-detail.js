@@ -98,7 +98,7 @@ export class TreeDetail {
   showMap() {
     if (!this.map) return;
     this.map.invalidateSize();
-    this.map.fitParcels();
+    this.map.fitContent();
   }
 
   /** Mirror a basemap change made on another map on the same page. */

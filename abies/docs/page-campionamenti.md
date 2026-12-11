@@ -25,7 +25,8 @@ No page-level filter bar. Two collapsible workspaces:
 1. **Griglie di campionamento** (grid management map, collapsed by default).
 2. **Rilevamenti** (survey overview, titled map, sampled-tree table and
    dendrometric summary; open by default). Structured surveys map sample areas;
-   free surveys map individual trees. Both maps are 600px tall.
+   free surveys map individual trees. Both maps are 840px tall, matching
+   the marked-tree map.
 
 The trees belong directly to the survey workspace, without a separate Alberi
 campionati foldable section. Selecting a survey changes its tree table;
@@ -164,7 +165,7 @@ A single metadata form edits name and description. It has no tabs. The tree
 table's **Importa CSV** button opens a separate file-import dialog naming the
 target survey, with an optional default date for files lacking `Data`.
 
-**Map** — appears above the tree table in both survey types, at 600px tall.
+**Map** — appears above the tree table in both survey types, at 840px tall.
 Its heading explains what the markers represent:
 
 - **Mappa delle aree di saggio** for a structured survey. Markers represent
@@ -177,6 +178,13 @@ Its heading explains what the markers represent:
   valid coordinates. Trees without coordinates remain in the table and
   summary. A free survey with no measurements hides the map; an empty text
   filter result keeps the map visible with no tree points.
+
+The viewport frames all measurements matching the tree-table filter, across
+table pages, with a 20 px margin and a maximum automatic zoom of 20. Free
+surveys use tree coordinates. Structured surveys use the corresponding plot
+centers; all grid markers remain available for navigation. With no matching
+measurements, the current view stays in place. A structured survey without
+measurements initially frames all its plots.
 
 Clicking a sample area **replaces** the table's text filter with its complete
 region/parcel/area identity, for example
@@ -556,8 +564,10 @@ the inputs with the device's current coordinates.
   - `mt=o|t|s`: shared map type for every active map, including a free
     survey's tree map. Defaults to `s` (Satellite).
 
-Map center and zoom are *not* encoded. Grid/sample-area maps fit their active
-grid, while a free survey's tree map fits its parcels. Pan/zoom is treated as
+Map center and zoom are *not* encoded. Grid-management maps fit their active
+grid. Survey maps frame the filtered tree coordinates or plot centers. A
+restored manual survey-map view takes precedence on refresh; subsequent
+filter changes frame the matching plots. Pan/zoom is treated as
 transient view state. This keeps URLs short and avoids the "shared link
 reproduces a stale viewport" trap.
 

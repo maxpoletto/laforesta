@@ -43,9 +43,11 @@ export class RilevamentiMap {
     globalThis.__rilevamentiMapInstances.push(this);
   }
   setAreas(areas, visited) { this.areas = areas; this.visited = visited; }
+  setListedAreas(ids) { this.listedIds = [...ids]; }
   setActiveAreaId(id) { this.activeAreaId = id; }
   invalidateSize() { this.invalidated = true; }
   fitParcels() { this.fitted = true; }
+  fitContent() { this.fitted = true; }
   destroy() { this.destroyed = true; }
 }
 `);
@@ -721,20 +723,23 @@ await flushAsyncWork();
 eq(surveyMap.hidden, false, 'switching back restores the structured survey map');
 eq(detail.destroyed, true, 'switching survey disposes the previous tree detail');
 const structuredDetail = globalThis.__treeDetailInstances.at(-1);
+const areaMap=globalThis.__rilevamentiMapInstances.at(-1);
 eq(structuredDetail.opts.mapEnabled,false,'structured summary does not create a tree map');
 eq(structuredDetail.rows.map(row=>row[0]),[301,302,303],
    'structured surveys have a summary of all trees after switching');
+eq(areaMap.listedIds,[50,51,52], 'Structured maps frame the plots represented by the tree list');
 const structuredSearch=contentEl.querySelector('.table-search');
 eq(structuredSearch.value,'','switching survey clears the previous text filter');
 structuredSearch.value='Faggio';
 structuredSearch.dispatchEvent({type:'input'});
 await new Promise(resolve=>setTimeout(resolve,550));
-const areaMap=globalThis.__rilevamentiMapInstances.at(-1);
+eq(areaMap.listedIds,[51,52], 'Species filtering frames only plots represented by matching trees');
 areaMap.opts.onAreaSelect(50);
 eq(structuredSearch.value,'compresa:Serra particella:01b area:7',
    'map selection overwrites the filter with its full area identity');
 eq(structuredDetail.rows.map(row=>row[0]),[301],
    'area filter is exact and replaces a previous species restriction');
+eq(areaMap.listedIds,[50], 'Area filtering frames its plot center');
 await structuredDetail.opts.onExport(structuredDetail.rows);
 eq(exportedDendrometryRowIds,[301],'structured dendrometry export uses the selected area');
 await contentEl.querySelector('[data-target="trees-table-host"] .btn-export').click();

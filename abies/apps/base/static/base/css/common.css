@@ -7,6 +7,7 @@
 :root {
   --header-height: 48px;
   --button-font-size: 14px;
+  --tree-map-height: 840px;
   --color-bosco-green: #006400;
   --color-bosco-green-hover: #228B22;
   --color-bosco-green-dark: #2d5d2c;
@@ -547,7 +548,7 @@ input:focus, select:focus, textarea:focus {
   background: #f5f5f5;
   border: 1px solid #888;
   border-radius: 4px;
-  height: 840px;
+  height: var(--tree-map-height);
   margin-top: 12px;
   overflow: hidden;
 }

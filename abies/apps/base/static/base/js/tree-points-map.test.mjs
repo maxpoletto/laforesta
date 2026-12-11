@@ -87,9 +87,16 @@ function fakeLayerGroup() {
 function fakeBounds(valid) {
   return { isValid: () => valid };
 }
+function treeBounds(points) {
+  const extent = points.length ? [Math.min(...points.map(p => p.lat)), Math.min(...points.map(p => p.lng)),
+    Math.max(...points.map(p => p.lat)), Math.max(...points.map(p => p.lng))] : [];
+  return {extent, isValid: () => !!points.length,
+    equals: other => JSON.stringify(extent) === JSON.stringify(other?.extent)};
+}
 function fakeMarker(latlng, style) {
   return {
     latlng,
+    getLatLng() { return {lat: latlng[0], lng: latlng[1]}; },
     style: { ...style },
     options: { ...style },
     handlers: {},
@@ -102,6 +109,7 @@ function fakeMarker(latlng, style) {
 }
 
 global.L = {
+  latLngBounds: treeBounds,
   layerGroup: () => fakeLayerGroup(),
   geoJSON(data, opts) {
     const layer = {
@@ -160,6 +168,14 @@ const map = new TreePointsMap({
   onTreeClick: tree => { clicked = tree; },
 });
 map.setTrees(points);
+check(JSON.stringify(lastMap.fitted?.bounds.extent) === JSON.stringify([38.1, 16.2, 38.4, 16.5]),
+      'The viewport fits the listed trees instead of their parcels');
+check(JSON.stringify(lastMap.fitted?.opts.padding) === '[20,20]' && lastMap.fitted?.opts.maxZoom === 20,
+      'Tree framing has the shared margin and caps singleton zoom');
+const initialTreeFits = lastMap.fits;
+map.setTrees([...points].reverse().map(tree => ({...tree, diameter: 50})));
+check(lastMap.fits === initialTreeFits, 'Sorting and metadata-only edits preserve manual pan and zoom');
+map.setTrees(points);
 check(map.markerLayer.layers.length === 2,
       'setTrees renders only rows with finite Lat/Lon');
 const first = map.markerLayer.layers[0];
@@ -181,6 +197,14 @@ check(lastMap.fits === fitsBefore, 'Changing colors preserves the map viewport')
 map.wrapper.syncBasemap('satellite');
 check(first.style.fillColor === groupColor('B'), 'Satellite keeps categorical group colors');
 map.setTrees([points[2]]);
+check(JSON.stringify(lastMap.fitted?.bounds.extent) === '[38.4,16.5,38.4,16.5]',
+      'Filtering to a single tree frames that tree');
+const singletonFits = lastMap.fits;
+map.setTrees([]);
+check(lastMap.fits === singletonFits && map.treeMarkers.length === 0,
+      'An empty filter clears points without moving the map');
+map.setTrees([points[2]]);
+check(lastMap.fits === singletonFits + 1, 'Restoring a filtered tree frames it again');
 check(map.colorMode === 'group' && map.markerLayer.layers[0].style.fillColor === unassignedColor(),
       'Filtering retains group mode and colors');
 map.setTrees(points);
@@ -209,6 +233,14 @@ globalThis.ResizeObserver=class {
 };
 const {ParcelMap}=await import('./parcel-map.js');
 const geographicContext={type:'FeatureCollection',features:[{properties:{layer:'Serra',name:'Serra-9'}}]};
+const hiddenTreeMap = new TreePointsMap({container: new MockNode('div'), geojson: geographicContext, tools: {}});
+hiddenTreeMap.setTrees(points);
+hiddenTreeMap.mapEl.clientWidth = 390;
+hiddenTreeMap.mapEl.clientHeight = 840;
+observers.at(-1).callback();
+check(JSON.stringify(lastMap.fitted?.bounds.extent) === '[38.1,16.2,38.4,16.5]',
+      'First visible sizing keeps tree framing instead of reverting to parcel bounds');
+hiddenTreeMap.destroy();
 for(const initialView of [undefined,{center:[38.1,16.2],zoom:14}]) {
   const sized=new ParcelMap({container:new MockNode('div'),geojson:geographicContext,initialView});
   const leaflet=sized.leaflet;

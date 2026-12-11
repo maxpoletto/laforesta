@@ -386,6 +386,7 @@ function installLeafletMock() {
   function marker(latlng, style) {
     return {
       latlng,
+      getLatLng() { return {lat: latlng[0], lng: latlng[1]}; },
       style,
       handlers: {},
       bindTooltip(content, options) { this.tooltip = { content, options }; return this; },
@@ -397,6 +398,12 @@ function installLeafletMock() {
   }
 
   globalThis.L = {
+    latLngBounds(points) {
+      const extent = points.length ? [Math.min(...points.map(p => p.lat)), Math.min(...points.map(p => p.lng)),
+        Math.max(...points.map(p => p.lat)), Math.max(...points.map(p => p.lng))] : [];
+      return {extent, isValid: () => !!points.length,
+        equals: other => JSON.stringify(extent) === JSON.stringify(other?.extent)};
+    },
     map() { const map = fakeMap(); leafletMaps.push(map); return map; },
     tileLayer() { return { addTo(map) { this.map = map; return this; } }; },
     control: {

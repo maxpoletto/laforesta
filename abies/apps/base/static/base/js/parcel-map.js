@@ -42,6 +42,7 @@ export function parcelTooltipContent(feature) {
 // parcels never sit flush against the map edge.  Shared by every map that
 // frames the parcels so they all open with the same framing.
 export const FIT_PADDING = [20, 20];
+export const POINT_FIT_OPTIONS = {padding: FIT_PADDING, maxZoom: 20, animate: false};
 
 export class ParcelMap {
   /**
@@ -108,7 +109,7 @@ export class ParcelMap {
     if (opts.initialView) {
       this.leaflet.setView(opts.initialView.center, opts.initialView.zoom);
     } else {
-      this.fitParcels();
+      this.fitContent();
     }
 
     if (this.onViewChange) {
@@ -130,7 +131,7 @@ export class ParcelMap {
         const previous = this.leaflet.getSize();
         if (previous.x !== box.clientWidth || previous.y !== box.clientHeight) {
           this.invalidateSize();
-          if (needsInitialFit && (!previous.x || !previous.y)) this.fitParcels();
+          if (needsInitialFit && (!previous.x || !previous.y)) this.fitContent();
         }
         needsInitialFit = false;
       });
@@ -143,7 +144,12 @@ export class ParcelMap {
     return this._toolHandles.some(h => h.capturesClicks?.());
   }
 
-  /** Frame the map on the parcel layer — the default view (no saved view). */
+  /** Frame default content; point-map subclasses supply their own bounds. */
+  fitContent() {
+    this.fitParcels();
+  }
+
+  /** Explicitly frame the parcel layer, independently of a subclass's points. */
   fitParcels() {
     if (this.parcelLayer && this.parcelLayer.getBounds().isValid()) {
       this.leaflet.fitBounds(this.parcelLayer.getBounds(),

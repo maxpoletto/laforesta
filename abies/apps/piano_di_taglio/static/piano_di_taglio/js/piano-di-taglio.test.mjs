@@ -455,6 +455,7 @@ class MockSortableTable {
     this.data = opts.data;
     this.columns = opts.columns;
     this.currentSort = opts.sort || { column: opts.columns.find(c => !c.hidden)?.key, ascending: true };
+    this.rowsPerPage = opts.rowsPerPage;
     this.onSort = opts.onSort;
     this.destroyed = false;
     appendMockControls(opts);
@@ -473,7 +474,7 @@ class MockSortableTable {
     this.currentPage = 1;
     tableInstances.push(this);
   }
-  get totalPages() { return Math.max(1, Math.ceil(this.data.length / 25)); }
+  get totalPages() { return Math.max(1, Math.ceil(this.data.length / this.rowsPerPage)); }
   updateTable() {}
   setData(rows) { this._allData = rows; this.data = rows; }
   filter(fn) { this.data = this._allData.filter(fn); }
@@ -690,6 +691,7 @@ function installLeafletMock() {
   function marker(latlng, style) {
     return {
       latlng,
+      getLatLng() { return {lat: latlng[0], lng: latlng[1]}; },
       style,
       handlers: {},
       bindTooltip(content, options) { this.tooltip = { content, options }; return this; },
@@ -702,6 +704,12 @@ function installLeafletMock() {
   }
 
   globalThis.L = {
+    latLngBounds(points) {
+      const extent = points.length ? [Math.min(...points.map(p => p.lat)), Math.min(...points.map(p => p.lng)),
+        Math.max(...points.map(p => p.lat)), Math.max(...points.map(p => p.lng))] : [];
+      return {extent, isValid: () => !!points.length,
+        equals: other => JSON.stringify(extent) === JSON.stringify(other?.extent)};
+    },
     map(container) { const map = fakeMap(container); leafletMaps.push(map); return map; },
     tileLayer() { return { addTo(map) { this.map = map; return this; } }; },
     control: Object.assign(() => ({
@@ -1400,6 +1408,7 @@ async function finish() {
   await flushSeveral();
 
   const existingTable = tableInstances.at(-1);
+  eq(existingTable.rowsPerPage, 20, 'Mark tree tables show twenty rows per page like surveys');
   const existingCard = contentEl.querySelector('.pdt-item-card');
   const existingMap = leafletMaps.at(-1);
   existingTable.sort(S.COL_NUMBER, 'number', false);

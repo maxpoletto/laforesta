@@ -6,7 +6,7 @@
  * styling and clears the active area on a click off any marker.  All the map
  * scaffolding lives in ParcelMap.
  */
-import { ParcelMap } from '../../base/js/parcel-map.js';
+import { ParcelMap, POINT_FIT_OPTIONS } from '../../base/js/parcel-map.js';
 import * as S from '../../base/js/strings.js';
 
 export class RilevamentiMap extends ParcelMap {
@@ -38,6 +38,7 @@ export class RilevamentiMap extends ParcelMap {
       },
     });
     this.onAreaSelect = opts.onAreaSelect;
+    this.preserveInitialView = !!opts.initialView;
   }
 
   /**
@@ -64,5 +65,23 @@ export class RilevamentiMap extends ParcelMap {
       });
     }
     this._refreshHighlight();
+    if (!this.preserveInitialView && !this.listedBounds) this.fitContent();
+  }
+
+  /** Frame the areas represented by the table without hiding other markers. */
+  setListedAreas(ids) {
+    const bounds = L.latLngBounds([...ids].map(id => this.markers.get(id)?.getLatLng()).filter(Boolean));
+    if (!this.preserveInitialView && bounds.isValid() && !bounds.equals(this.listedBounds)) {
+      this.leaflet.fitBounds(bounds, POINT_FIT_OPTIONS);
+    }
+    this.listedBounds = bounds;
+    this.preserveInitialView = false;
+  }
+
+  fitContent() {
+    const bounds = this.listedBounds?.isValid() ? this.listedBounds
+      : L.latLngBounds([...this.markers.values()].map(marker => marker.getLatLng()));
+    if (bounds.isValid()) this.leaflet.fitBounds(bounds, POINT_FIT_OPTIONS);
+    else super.fitContent();
   }
 }

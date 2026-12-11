@@ -2,12 +2,13 @@
  * TreePointsMap — parcel map + reusable tree point overlay.
  *
  * This is intentionally thin: ParcelMap owns basemap controls, parcel borders,
- * parcel hover labels, measure/location tools, fit/teardown, and marker layer
+ * parcel hover labels, measure/location tools, teardown, and marker layer
  * lifetime. Callers can opt into species or mark-group colors, which stay
  * unchanged across basemaps; otherwise points use the semantic marker style.
+ * The viewport frames listed trees when their geographic extent changes.
  */
 
-import { ParcelMap } from './parcel-map.js';
+import { ParcelMap, POINT_FIT_OPTIONS } from './parcel-map.js';
 import { treeMarkerStyle } from './map-palette.js';
 import { groupColor, speciesColorer } from './tree-colors.js';
 import { attachTreeMapColors } from './tree-map-colors.js';
@@ -87,6 +88,22 @@ export class TreePointsMap extends ParcelMap {
       marker.addTo(this.markerLayer);
       this.treeMarkers.push({tree, marker});
     }
+    const bounds = this._treeBounds();
+    if (bounds.isValid() && !bounds.equals(this.treeBounds)) this.fitContent();
+    this.treeBounds = bounds;
+  }
+
+  fitContent() {
+    const bounds = this._treeBounds();
+    if (bounds.isValid()) {
+      this.leaflet.fitBounds(bounds, POINT_FIT_OPTIONS);
+    } else {
+      super.fitContent();
+    }
+  }
+
+  _treeBounds() {
+    return L.latLngBounds((this.treeMarkers || []).map(({marker}) => marker.getLatLng()));
   }
 
   setColorMode(mode) {

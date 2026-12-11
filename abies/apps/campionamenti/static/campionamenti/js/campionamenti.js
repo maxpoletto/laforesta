@@ -403,7 +403,7 @@ function onSectionOpen(s) {
   if (!s.map) return;
   const hadSavedView = !!s.savedView;
   s.map.invalidateSize();
-  if (!hadSavedView) s.map.fitParcels();
+  if (!hadSavedView) s.map.fitContent();
 }
 
 function activateGrid(gridId) {
@@ -789,8 +789,11 @@ function updateTreeDetail() {
   const data = currentTreesId ? cache.get(currentTreesId) : null;
   if (!treeDetail || !data) return;
   updateSurveyMapVisibility(data);
+  const rows = table?.getFilteredRows() || [];
   const previousMap = treeDetail.map;
-  treeDetail.setData(data, {rows: table?.getFilteredRows() || []});
+  treeDetail.setData(data, {rows});
+  const areaIndex = data.columns.indexOf(S.COL_SAMPLE_AREA);
+  sections.r.map?.setListedAreas(new Set(rows.map(row => row[areaIndex]).filter(id => id != null)));
   if (treeDetail.map !== previousMap) bindBasemapEvents(treeDetail.map);
 }
 
