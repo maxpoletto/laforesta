@@ -98,6 +98,10 @@ Sorting, filtering, summary calculations and exports operate on all retained
 rows, independently of the current page. The configured size survives data
 updates and table-schema rebuilds.
 
+Compact summary tables can set `inlineToolbar: false` and
+`showPagination: false`, with a page size covering every summary category.
+They inherit their source table's filters and retain sortable columns.
+
 Tables fill the viewport height with their own scrollbar. 1px
 medium-gray borders; light gray column headers.
 

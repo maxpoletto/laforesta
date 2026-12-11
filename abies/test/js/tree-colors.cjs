@@ -73,6 +73,30 @@ const {assertFlatMetricScale} = require('./map-browser.cjs');
     const groups = new Map((await colors(table)).map(row => [row.group, row.groupColor]));
     assert.deepEqual(current.markers.map(marker => marker.color), [groups.get('A'), groups.get('B'), groups.get('-')]);
     assert.equal(groups.get('-'), '#d6a800');
+    const summary = page.locator('.pdt-mark-groups');
+    await summary.waitFor();
+    const groupRows = () => summary.locator('.sortable-table-row').evaluateAll(rows => rows.map(row =>
+      [...row.querySelectorAll('.sortable-table-cell')].map(cell => cell.textContent)));
+    const groupTotals = () => summary.locator('tfoot td').allTextContents();
+    assert.deepEqual(await groupRows(), [['A', '1', '1,00'], ['B', '1', '1,00'],
+      ['C', '1', '1,00'], ['Nessun gruppo', '1', '1,00']]);
+    assert.deepEqual(await groupTotals(), ['Totale', '4', '4,00']);
+    assert.equal(await summary.locator('.sortable-table-controls').count(), 0);
+    assert.deepEqual(await summary.locator('.tree-color-dot').evaluateAll(dots =>
+      dots.map(dot => dot.style.getPropertyValue('--tree-color'))),
+      [groups.get('A'), groups.get('B'), groups.get('C'), groups.get('-')]);
+    const summaryLayout = await summary.evaluate(root => {
+      const box = root.getBoundingClientRect();
+      const tree = root.previousElementSibling.getBoundingClientRect();
+      return {width: box.width, aligned: Math.abs(box.left - tree.left) < 1,
+        fits: root.scrollWidth <= root.clientWidth};
+    });
+    assert.ok(summaryLayout.width <= 450 && summaryLayout.aligned && summaryLayout.fits,
+      'Group summary stays compact, aligned and fits phone widths');
+    if (process.env.ABIES_BROWSER_SCREENSHOT_DIR && process.env.TEST_READER !== '1') {
+      await summary.scrollIntoViewIfNeeded();
+      await page.screenshot({path: `${process.env.ABIES_BROWSER_SCREENSHOT_DIR}/mark-groups-${process.env.TEST_WIDTH}.png`});
+    }
     const layout = await map.evaluate(root => {
       const box = root.querySelector('.tree-map-color-caption').getBoundingClientRect();
       const credit = root.querySelector('.leaflet-control-attribution').getBoundingClientRect();
@@ -86,6 +110,12 @@ const {assertFlatMetricScale} = require('./map-browser.cjs');
     await page.waitForTimeout(650);
     assert.equal((await state()).markers.length, 1);
     assert.equal((await state()).markers[0].color, groups.get('B'), 'Filtering retains stable group colors');
+    assert.deepEqual(await groupRows(), [['B', '1', '1,00'], ['C', '1', '1,00']]);
+    assert.deepEqual(await groupTotals(), ['Totale', '2', '2,00']);
+    await table.locator('.table-search').fill('no-matching-tree');
+    await page.waitForTimeout(650);
+    assert.equal(await summary.isVisible(), true, 'A filter with no matches retains the summary');
+    assert.deepEqual(await groupTotals(), ['Totale', '0', '0,00']);
     await table.locator('.table-search').fill('');
     await page.waitForTimeout(650);
     if (process.env.TEST_READER !== '1') {
@@ -101,6 +131,24 @@ const {assertFlatMetricScale} = require('./map-browser.cjs');
       assert.ok(changed);
       assert.equal((await state()).markers.find(marker => Math.abs(marker.lat - 38.602) < 1e-8).color, changed.groupColor);
       assert.equal(await map.locator('.tree-map-color-caption').innerText(), 'Colori per gruppo');
+      assert.deepEqual((await groupRows()).find(row => row[0] === 'D'), ['D', '1', '1,00']);
+      await table.locator('.table-edit-toggle').click();
+      await table.locator('.table-select-all-checkbox').check();
+      await table.locator('.table-delete-selected').click();
+      await form.getByRole('checkbox', {name: 'Gruppo', exact: true}).check();
+      await form.getByRole('combobox', {name: 'Gruppo', exact: true}).selectOption('A');
+      await form.getByRole('button', {name: 'Salva', exact: true}).click();
+      await form.waitFor({state: 'hidden'});
+      assert.equal(await summary.isVisible(), false, 'One source category hides the summary');
+      await table.locator('.table-edit-toggle').click();
+      await table.locator('.sortable-table-row').filter({has: page.locator('[data-column="Numero"]', {hasText: /^1$/})}).click();
+      await table.locator('.table-delete-selected').click();
+      await form.getByRole('checkbox', {name: 'Gruppo', exact: true}).check();
+      await form.getByRole('combobox', {name: 'Gruppo', exact: true}).selectOption('');
+      await form.getByRole('button', {name: 'Salva', exact: true}).click();
+      await form.waitFor({state: 'hidden'});
+      assert.equal(await summary.isVisible(), true, 'Unassigned plus one named group shows the summary');
+      assert.deepEqual(await groupRows(), [['A', '3', '3,00'], ['Nessun gruppo', '1', '1,00']]);
     }
     await page.goto(`${url}/campionamenti?s=${process.env.TEST_FREE}`);
     table = page.locator('.tree-measurement-table');

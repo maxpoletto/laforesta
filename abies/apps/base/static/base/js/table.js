@@ -109,6 +109,7 @@ export class TableWrapper {
    * @param {{column: string, ascending: boolean}} [opts.sort]
    * @param {string} [opts.searchText]
    * @param {number} [opts.rowsPerPage=25] — positive page size for this table.
+   * @param {boolean} [opts.showPagination=true] — render pagination controls.
    * @param {string} [opts.csvFilename]
    * @param {boolean} [opts.inlineToolbar=true] — when false, the built-in
    *   toolbar is omitted.  The caller is responsible for providing controls
@@ -134,6 +135,7 @@ export class TableWrapper {
     this.columnDefs = opts.columnDefs || {};
     this.canModify = opts.canModify || false;
     this.rowsPerPage = opts.rowsPerPage ?? DEFAULT_ROWS_PER_PAGE;
+    this.showPagination = opts.showPagination !== false;
     this.actions = opts.actions || {};
     this.csvFilename = opts.csvFilename || 'export.csv';
     this.inlineToolbar = opts.inlineToolbar !== false;
@@ -404,6 +406,7 @@ export class TableWrapper {
       data: digest.rows,
       columns: this._stColumns,
       rowsPerPage: this.rowsPerPage,
+      showPagination: this.showPagination,
       sort: initialSort,
       emptyMessage: this.labels.empty,
       pageInfo: this.labels.pageInfo,

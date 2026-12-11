@@ -33,6 +33,7 @@ import { recordIsCoppice } from '../../base/js/coppice.js';
 import { downloadBlob, downloadFromURL } from '../../base/js/csv-export.js';
 import { speciesNamesFromDigest } from '../../base/js/charts.js';
 import { withTreeColorColumns } from '../../base/js/tree-colors.js';
+import { MarkGroupSummary } from './mark-groups.js';
 import { basalAreaM2 } from '../../base/js/dendrometry.js';
 import { toNumber } from '../../base/js/digests.js';
 import { wireHeightAutofill } from '../../base/js/equations.js';
@@ -1065,6 +1066,7 @@ function destroyItemMarkView() {
   itemMarkView = null;
   view?.dispose?.();
   view?.table?.destroy();
+  view?.groups?.destroy();
   view?.detail?.destroy();
 }
 
@@ -1487,6 +1489,7 @@ async function appendItemMarkTreesSection(card, itemId, state) {
     labels: {...S.TABLE_LABELS, add: S.NEW_TREE_LABEL}, csvFormat: S.TABLE_CSV_FORMAT,
     onSearch: () => updateItemMarkTreeDependents(view),
   });
+  view.groups = new MarkGroupSummary({container: body});
   view.detail = new TreeDetail({
     container: body, digest: data, speciesNames, parcelSummary: true, groupColors: true,
     onTreeClick: tree => {
@@ -1505,6 +1508,7 @@ function refreshItemMarks(view, data, rows) {
   if (!markViewIsCurrent(view)) return;
   view.digest = data;
   renderMarkTotals(view, rows);
+  view.groups.setData(data, rows);
   const volCol = data.columns.indexOf(S.COL_V_M3);
   const hasNullVolume = data.rows.some(row => row[volCol] == null);
   view.note.textContent = hasNullVolume ? S.MARK_NULL_VOLUME_NOTE : '';
@@ -1551,6 +1555,7 @@ function updateItemMarkTreeDependents(view) {
   if (!markViewIsCurrent(view) || !view.detail) return;
   const rows = view.table.getFilteredRows();
   renderMarkTotals(view, rows);
+  view.groups.setData(view.digest, rows);
   view.detail.setRows(rows);
 }
 

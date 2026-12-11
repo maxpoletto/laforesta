@@ -714,6 +714,7 @@ export const ERR_OPERATOR_REQUIRED = 'Operatore obbligatorio.';
 export const MARK_NULL_VOLUME_NOTE =
   'volume e massa non calcolati per alcune specie rare';
 export const MARK_TOTAL_VALUES = 'Valori totali';
+export const MARK_GROUPS = 'Gruppi';
 export const MARK_FILTERED_VALUES = 'Valori filtrati';
 export const DENDROMETRY_VOLUME = 'Volume';
 export const DENDROMETRY_MASS = 'Massa';

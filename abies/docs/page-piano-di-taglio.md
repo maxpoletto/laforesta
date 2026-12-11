@@ -335,14 +335,25 @@ The modal displays:
    The standard **Filtra** input is the scope control for the whole marks
    display, as on Prelievi: after its 500 ms debounce, the same displayed-cell
    search semantics (including column selectors and numeric comparisons)
-   restrict the table rows, totals above the table, map points, dendrometric
-   charts, species legend, and dendrometric export. The totals cover all rows
+   restrict the table rows, totals above the table, group summary, map points,
+   dendrometric charts, species legend, and dendrometric export. The totals cover all rows
    retained by **Filtra**, across table pages. The summary starts with
    **Valori totali** when the filter is empty and **Valori filtrati** when a
    search is active.
 
-   Below the table is the marked-tree map. It is 840 px tall (twice the former
-   420 px height) and retains the shared `TreePointsMap` basemaps, tools,
+   When the complete martellata contains at least two group categories,
+   including unassigned trees, a compact **Gruppi** table appears below the
+   tree table and before the map. Its columns are **Gruppo**, **N. alberi** and
+   **Volume (m³)**, followed by a total row. It uses the same group colors,
+   labels unassigned trees **Nessun gruppo**, and shows `-` when all volumes
+   in a group are unknown. The table is left-aligned, at most 450 px wide,
+   and fills the available width on phones. It has sortable columns but no
+   separate search or pagination. Values follow **Filtra** across all tree
+   pages; filtering to one or zero categories keeps the summary visible.
+   Edits and deletions update both its values and visibility.
+
+   The marked-tree map follows the tables. It is 840 px tall and retains the
+   shared `TreePointsMap` basemaps, tools,
    tooltips, and edit/delete popover. Trees without valid coordinates remain in
    the table and dendrometric calculations but do not produce map points.
    Trees start colored by species. The palette button switches between species
