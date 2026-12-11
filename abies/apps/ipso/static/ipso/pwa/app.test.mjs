@@ -35,7 +35,7 @@ const appSource = fs.readFileSync(path.join(here, 'app.js'), 'utf8') + `\n` +
   `restoreCachedBootResources, refreshBootResources, fetchMapOverlays, refreshMapOverlaySnapshot, requestPersist, wireAppUpdateButton, ` +
   `registerServiceWorker, watchServiceWorkerUpdates, activatePendingAppUpdate, ` +
   `showResumeDiscardModal, confirmResumeDiscard, hideResumeDiscardModal, ` +
-  `enterDataScreen, showDataTab, showHistoryTab, renderHistoryTreesTable, exitMapScreen, refreshParcelSelect, loadBearerToken, bearerHeaders, ` +
+  `enterDataScreen, showDataTab, showHistoryTab, renderHistoryTreesTable, exitMapScreen, wirePoints, updatePointControls, refreshParcelSelect, loadBearerToken, bearerHeaders, ` +
   `renderMapRecords, updateMapColorControls, formatMapRecordText, computeNextNumberDefault };\n`;
 
 let pass = 0;
@@ -733,6 +733,7 @@ for (const history of [false, true]) {
 
   context.createPointRecorder = createPointRecorder;
   context.createGps = () => ({ start() {} });
+  context.createOrientationMap = () => ({ready: () => false, ensure: async () => { throw Error('test map unavailable'); }});
   context.Store.startSession = async (_db, fields) => ({ id: 'point-1', status: 'open', ...fields });
   const element = context.document.getElementById;
   element('in-operatore').value = 'Mario';
@@ -742,8 +743,17 @@ for (const history of [false, true]) {
   app.wirePreSession();
   const [submit] = element('pre-form')._listeners.submit;
   await submit({ preventDefault() {} });
-  eq(app.State.currentScreen, 'screen-rec', 'a point survey opens the recorder');
-  eq(element('rec-where').textContent, 'Serra', 'the point recorder shows the region in its header');
+  eq(app.State.currentScreen, 'screen-map', 'a point survey opens its recording map');
+  check(!element('point-controls').hidden && element('screen-map').classList.contains('point-recording'),
+    'point recording controls belong to the map');
+  context.Store.addPosition = async () => 1;
+  app.State.mapPointSessionId = app.State.session.id;
+  app.State.map = {ready: () => true, appendPointRecord() {throw Error('renderer failed');}};
+  app.State.pointRecorder.begin({lat: 38, lon: 16, acc: 3, t: Date.now()});
+  await app.State.pointRecorder.save('Saved point');
+  check(!app.State.pointRecorder.editing && app.State.session.tree_count === 1,
+    'a map display failure cannot offer to save an already committed point again');
+  check(element('toast').textContent.includes('renderer failed'), 'a failed map update reports a saved follow-up error');
 }
 
 // Parcel-backed sessions open the recorder and use the same names on the map.
@@ -1998,7 +2008,7 @@ for (const mode of ['martellate', 'samples', 'free_survey']) {
   check(elements.get('btn-view-groups').hidden === (mode !== 'martellate'), `${mode}: only marks offer groups`);
 }
 
-for (const mode of ['observations', 'points']) {
+for (const mode of ['observations']) {
   const {app, context, elements} = recordingHarness();
   app.State.session.mode = mode;
   context.Store.listTrees = async () => [];
@@ -2006,6 +2016,57 @@ for (const mode of ['observations', 'points']) {
   await app.enterDataScreen();
   check(!elements.get('data-panel-list').hidden && elements.get('data-panel-summary').hidden,
         `${mode}: existing data view remains available without tree charts`);
+}
+
+// Point recording stays on the map, with an exclusive Save/Cancel entry mode.
+{
+  const {app, context, elements, events} = recordingHarness();
+  app.State.session.mode = 'points';
+  app.State.currentScreen = 'screen-map';
+  app.State.lastFix = {lat: 38, lon: 16, acc: 4, t: Date.now()};
+  app.State.pointRecorder = createPointRecorder({newId: () => 'segment',
+    append: async row => events.push(['point', row]), onError() {}});
+  elements.get('modal-confirm-end').classList.add('hidden');
+  app.wireRecording();
+  app.wirePoints();
+  await elements.get('point-add').click();
+  check(!elements.get('point-entry').hidden && elements.get('point-actions').hidden &&
+    elements.get('point-end').hidden && elements.get('btn-map-back').disabled,
+    'an unfinished note replaces recording/end controls and blocks Back');
+  app.exitMapScreen();
+  check(elements.get('modal-confirm-end').classList.contains('hidden'),
+    'Back cannot discard an unfinished note');
+  await elements.get('point-cancel').click();
+  check(elements.get('point-entry').hidden && !elements.get('point-actions').hidden &&
+    !elements.get('point-end').hidden && !elements.get('btn-map-back').disabled,
+    'Cancel restores map recording controls');
+  app.exitMapScreen();
+  eq(app.State.currentScreen, 'screen-map', 'Back stays on the recording map');
+  check(!elements.get('modal-confirm-end').classList.contains('hidden'), 'Back opens the end confirmation');
+  await elements.get('end-cancel').click();
+  await elements.get('point-end').click();
+  check(!elements.get('modal-confirm-end').classList.contains('hidden'), 'Fine opens the same confirmation');
+  await elements.get('end-cancel').click();
+  await app.enterDataScreen();
+  eq(app.State.currentScreen, 'screen-map', 'point surveys have no separate list destination');
+}
+
+// Delayed map snapshots must not replace a newer survey snapshot.
+{
+  const {app, context} = recordingHarness();
+  app.State.session.mode = 'points';
+  app.State.mode = context.IpsoModes.get('points');
+  app.State.map = {ready: () => true, renderRecords() {}};
+  const reads = [];
+  context.Store.listTrees = () => new Promise(resolve => reads.push(resolve));
+  const first = app.renderMapRecords();
+  const second = app.renderMapRecords();
+  reads[1]([{seq: 2, lat: 38, lon: 16}]);
+  await second;
+  reads[0]([{seq: 1, lat: 38, lon: 16}]);
+  await first;
+  eq(app.State.mapRecords.map(row => row.seq), [2], 'a delayed read cannot discard newer mapped fixes');
+  eq(app.State.mapPointSessionId, app.State.session.id, 'the loaded map belongs to its point session');
 }
 
 {

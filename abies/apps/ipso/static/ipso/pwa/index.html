@@ -177,22 +177,6 @@
         <div id="observation-photo-list" class="photo-list"></div>
       </div>
 
-      <div id="point-controls" hidden>
-        <button type="button" id="point-add" class="btn-primary btn-big"></button>
-        <button type="button" id="trace-toggle" class="btn-primary btn-big"
-                aria-labelledby="trace-action" aria-describedby="trace-progress">
-          <span id="trace-action"></span>
-          <span id="trace-progress" hidden></span>
-        </button>
-        <div id="point-entry" hidden>
-          <label class="field">
-            <span class="lbl" id="lbl-point-note"></span>
-            <input id="point-note" type="text" maxlength="200" autocomplete="off">
-          </label>
-          <button type="button" id="point-save" class="btn-primary btn-big"></button>
-          <button type="button" id="point-cancel" class="btn-secondary btn-big"></button>
-        </div>
-      </div>
       <div id="numpad" class="numpad"></div>
 
       <button id="btn-save" class="btn-primary btn-big" type="button" disabled></button>
@@ -319,6 +303,27 @@
           </div>
         </div>
         <div id="map-color-caption" class="map-color-caption" role="status" hidden></div>
+      </div>
+      <div id="point-controls" hidden>
+        <div id="point-actions" class="point-button-row">
+          <button type="button" id="point-add" class="btn-primary btn-big"></button>
+          <button type="button" id="trace-toggle" class="btn-primary btn-big"
+                  aria-labelledby="trace-action" aria-describedby="trace-progress">
+            <span id="trace-action"></span>
+            <span id="trace-progress" hidden></span>
+          </button>
+        </div>
+        <div id="point-entry" hidden>
+          <label class="field">
+            <span class="lbl" id="lbl-point-note"></span>
+            <input id="point-note" type="text" maxlength="200" autocomplete="off">
+          </label>
+          <div class="point-button-row">
+            <button type="button" id="point-save" class="btn-primary btn-big"></button>
+            <button type="button" id="point-cancel" class="btn-secondary btn-big"></button>
+          </div>
+        </div>
+        <button id="point-end" class="btn-secondary btn-big" type="button"></button>
       </div>
     </section>
 

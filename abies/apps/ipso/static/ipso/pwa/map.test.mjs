@@ -5,7 +5,25 @@ import assert from 'node:assert/strict';
 
 const require = createRequire(import.meta.url);
 const { recordLatLng, recordLatLngs, fitRecordPoints, recordMarkerStyle } = require('./map.js');
+const {pointSurveyFeatures, pointTraceSummary, shortPointNote} = require('./map.js');
 const { IpsoMapLayers } = require('./map-layers.js');
+
+const point = (segment, lon, acc_m = 3) => ({segment, lat: 38, lon, acc_m});
+const survey = [point('a', 16), point('a', 16.001), point(null, 16.002),
+  point('b', 16.003), point('b', 16.004), {segment: 'b', lat: null, lon: 16.005},
+  point('b', 16.006)];
+assert.deepEqual(pointSurveyFeatures(survey).map(feature => [feature.segment, feature.records.length]),
+  [['a', 2], [null, 1], ['b', 2], ['b', 1]], 'Notes, segment changes and corrupt coordinates break paths');
+const distance = (_lat1, lon1, _lat2, lon2) => Math.round(Math.abs(lon2 - lon1) * 1000);
+assert.deepEqual(pointTraceSummary([point('a', 16, 2), point('a', 16.003, 8),
+  point('a', 16.007, 4)], distance), {count: 3, length: 7, accuracy: 4});
+assert.deepEqual(pointTraceSummary([point('a', 16, 0), point('a', 16, 6)], distance),
+  {count: 2, length: 0, accuracy: 3}, 'Even medians include valid zero accuracy');
+assert.deepEqual(pointTraceSummary([point('a', 16, null)], distance),
+  {count: 1, length: 0, accuracy: null}, 'Unknown accuracy stays unavailable');
+assert.equal(shortPointNote('Bosco'), 'Bosco');
+assert.equal(shortPointNote('12345678901234567'), '1234567890123456…');
+assert.equal(shortPointNote('🌳'.repeat(17)), '🌳'.repeat(16) + '…');
 
 const semanticStyle = {radius:5, fillColor:'yellow', abiesMarkerTone:'dark',
   abiesStandardFillColor:'green'};

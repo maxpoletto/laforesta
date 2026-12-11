@@ -46,6 +46,39 @@ function recordMarkerStyle(style, color) {
   return {...style, fillColor:color, abiesMarkerTone:null, abiesStandardFillColor:null};
 }
 
+function shortPointNote(note) {
+  const characters = Array.from(String(note || '').trim());
+  return characters.slice(0, 16).join('') + (characters.length > 16 ? '…' : '');
+}
+
+function pointSurveyFeatures(records) {
+  const features = [];
+  let trace = null;
+  for (const record of records) {
+    if (!recordLatLng(record)) { trace = null; continue; }
+    if (record.segment && trace?.segment === record.segment) trace.records.push(record);
+    else {
+      const feature = {segment: record.segment || null, records: [record]};
+      features.push(feature);
+      trace = record.segment ? feature : null;
+    }
+  }
+  return features;
+}
+
+function pointTraceSummary(records, distance = globalThis.AbiesGeodesy.distanceMeters) {
+  let length = 0;
+  for (let i = 1; i < records.length; i++) {
+    length += distance(records[i - 1].lat, records[i - 1].lon, records[i].lat, records[i].lon);
+  }
+  const errors = records.map(record => record.acc_m)
+    .filter(value => Number.isFinite(value) && value >= 0).sort((a, b) => a - b);
+  const middle = Math.floor(errors.length / 2);
+  const accuracy = !errors.length ? null : errors.length % 2
+    ? errors[middle] : (errors[middle - 1] + errors[middle]) / 2;
+  return {count: records.length, length, accuracy};
+}
+
 function createOrientationMap(opts) {
   const elementId = opts.elementId;
   const formatFeatureLabel = opts.formatFeatureLabel;
@@ -68,6 +101,7 @@ function createOrientationMap(opts) {
   let drawingsLayer = null;
   let recordsLayer = null;
   let recordMarkers = [];
+  let pointTrace = null;
   let sampleAreasLayer = null;
   let paiLayer = null;
   let positionLayer = null;
@@ -98,6 +132,17 @@ function createOrientationMap(opts) {
         leafletOptions: { preferCanvas: true, zoomControl: false },
       });
       leaflet = wrapper.getLeafletMap();
+      const element = leaflet.getContainer();
+      let width = 0, height = 0;
+      const resize = new ResizeObserver(() => {
+        if (!element.clientWidth || !element.clientHeight ||
+            (width === element.clientWidth && height === element.clientHeight)) return;
+        width = element.clientWidth;
+        height = element.clientHeight;
+        leaflet.invalidateSize({pan: false});
+      });
+      resize.observe(element);
+      leaflet.on('unload', () => resize.disconnect());
       leaflet.setView([38.6, 16.3], 10);
       leaflet.on('basemapchange', (e) => writeBasemap(e.name));
       leaflet.on('basemapstylechange', (e) => {
@@ -225,11 +270,18 @@ function createOrientationMap(opts) {
     if (!recordsLayer) return;
     recordsLayer.clearLayers();
     recordMarkers = [];
+    pointTrace = null;
     if (!records || !records.length) return;
+    if (kind === 'point') {
+      for (const feature of pointSurveyFeatures(records)) renderPointFeature(feature);
+      // A corrupt trailing fix must not connect the next live fix across a gap.
+      if (!recordLatLng(records.at(-1)) || !records.at(-1).segment) pointTrace = null;
+      raisePai();
+      return;
+    }
     const basemap = wrapper.getBasemap();
     const style = kind === 'observation' ? mapPalette.observationMarkerStyle(basemap)
-      : kind === 'point' ? {...mapPalette.drawingStyle(), radius: 5}
-        : mapPalette.treeMarkerStyle(basemap);
+      : mapPalette.treeMarkerStyle(basemap);
     for (const rec of records) {
       const point = recordLatLng(rec);
       if (!point) continue;
@@ -244,6 +296,100 @@ function createOrientationMap(opts) {
         marker.bindTooltip(label, { sticky: true });
       }
     }
+    raisePai();
+  }
+
+  function pointPopup(record) {
+    const content = document.createElement('div');
+    if (record.note) {
+      const note = document.createElement('div');
+      note.className = 'ipso-point-popup-note';
+      note.textContent = record.note;
+      content.appendChild(note);
+    }
+    popupFields(content, [
+      [S.POINT_LATITUDE, IpsoFormat.fmtCoord(Number(record.lat))],
+      [S.POINT_LONGITUDE, IpsoFormat.fmtCoord(Number(record.lon))],
+      [S.POINT_GPS_ERROR, formatPointError(record.acc_m)],
+    ]);
+    return content;
+  }
+
+  function tracePopup(records) {
+    const summary = pointTraceSummary(records);
+    const content = document.createElement('div');
+    const title = document.createElement('strong');
+    title.textContent = S.TRACE;
+    content.appendChild(title);
+    popupFields(content, [
+      [S.TRACE_POINT_COUNT, IpsoFormat.fmtInt(summary.count)],
+      [S.TRACE_LENGTH, summary.length < 1000
+        ? S.POINT_METRES(IpsoFormat.fmtDecimal(summary.length, 1))
+        : S.POINT_KILOMETRES(IpsoFormat.fmtDecimal2(summary.length / 1000))],
+      [S.TRACE_MEDIAN_ERROR, formatPointError(summary.accuracy)],
+    ]);
+    return content;
+  }
+
+  function formatPointError(value) {
+    return Number.isFinite(value) && value >= 0
+      ? S.POINT_ERROR_VALUE(IpsoFormat.fmtInt(value)) : S.DATA_MISSING;
+  }
+
+  function popupFields(content, fields) {
+    const list = document.createElement('dl');
+    list.className = 'ipso-point-popup-fields';
+    for (const [label, value] of fields) {
+      const key = document.createElement('dt'), detail = document.createElement('dd');
+      key.textContent = label;
+      detail.textContent = value;
+      list.append(key, detail);
+    }
+    content.appendChild(list);
+  }
+
+  function renderPointFeature(feature) {
+    const points = feature.records.map(recordLatLng);
+    if (feature.segment) {
+      feature.layer = points.length > 1 ? L.polyline(points, {
+        ...wrapper.vectorOptions('drawings'), ...mapPalette.drawingStyle(),
+        weight: 3, abiesHitTolerance: 8, className: 'ipso-point-trace',
+      }) : L.circleMarker(points[0], {...mapPalette.drawingStyle(), radius: 5});
+      feature.layer.bindPopup(() => tracePopup(feature.records)).addTo(recordsLayer);
+      pointTrace = feature;
+    } else {
+      const record = feature.records[0];
+      // A generous invisible target keeps small GPS points usable by touch.
+      L.circleMarker(points[0], {radius: 18, stroke: false, fillOpacity: 0,
+        className: 'ipso-point-hit'}).bindPopup(() => pointPopup(record)).addTo(recordsLayer);
+      const marker = L.circleMarker(points[0], {...mapPalette.drawingStyle(),
+        radius: 6, fillOpacity: .9, interactive: false}).addTo(recordsLayer);
+      const label = shortPointNote(record.note);
+      if (label) {
+        const text = document.createElement('span');
+        text.textContent = label;
+        marker.bindTooltip(text, {permanent: true, direction: 'right',
+          offset: [9, 0], className: 'ipso-point-label'});
+      }
+      pointTrace = null;
+    }
+  }
+
+  /** Append a committed fix without rereading or rebuilding the saved survey. */
+  function appendPointRecord(record) {
+    if (!recordsLayer) return;
+    const point = recordLatLng(record);
+    if (!point) { pointTrace = null; return; }
+    if (record.segment && pointTrace?.segment === record.segment) {
+      pointTrace.records.push(record);
+      if (pointTrace.records.length === 2) {
+        const open = pointTrace.layer.isPopupOpen();
+        recordsLayer.removeLayer(pointTrace.layer);
+        renderPointFeature(pointTrace);
+        if (open) pointTrace.layer.openPopup();
+      } else pointTrace.layer.addLatLng(point);
+      if (pointTrace.layer.isPopupOpen()) pointTrace.layer.setPopupContent(tracePopup(pointTrace.records));
+    } else renderPointFeature({segment: record.segment || null, records: [record]});
     raisePai();
   }
 
@@ -428,7 +574,7 @@ function createOrientationMap(opts) {
 
   return {
     ensure, ready, renderParcels, setParcelsVisible, renderOverlays,
-    renderRecords, setRecordColors, renderSampleAreas, renderPai,
+    renderRecords, appendPointRecord, setRecordColors, renderSampleAreas, renderPai,
     updatePosition, updateHeading, center, fitRecords, fitFeatures, invalidate,
   };
 }
@@ -436,5 +582,6 @@ function createOrientationMap(opts) {
 if (typeof module !== 'undefined') {
   module.exports = {
     createOrientationMap, recordLatLng, recordLatLngs, fitRecordPoints, recordMarkerStyle,
+    pointSurveyFeatures, pointTraceSummary, shortPointNote,
   };
 }

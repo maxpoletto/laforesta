@@ -266,6 +266,11 @@ Leaflet's cached viewport. The first usable size fits the parcels when no saved
 view was supplied; subsequent resizing preserves the current view. Hidden and
 unchanged dimensions do no work. Map teardown disconnects the observer.
 
+Ipso's orientation map also observes its container dimensions. Point recording
+uses the visual viewport height so opening the note keyboard keeps Save/Cancel
+visible; the map resizes as the recording controls change height. Its observer
+disconnects on Leaflet unload.
+
 ### Survey maps and visible area filters
 
 Campionamenti places a titled, 600px map above its tree table. Free surveys

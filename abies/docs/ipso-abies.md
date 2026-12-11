@@ -276,6 +276,12 @@ queued writes. **Esporta** retains the local CSV and staged-upload flow.
 A point survey uses the same required `Operatore`, `Data` and `Compresa`
 fields as a tree survey and also requires `Nome del rilevamento`. The local
 CSV includes the three session fields alongside the recorded fixes.
+Recording opens directly on the map, with the shared **Indietro**, GPS strip
+and layers header. The map fills the remaining screen above **Registra punto /
+Avvia traccia** and a full-width **Fine** button. There is no separate point
+list or map destination. **Indietro** and **Fine** open the same
+**Annulla / Pausa / Esporta** confirmation.
+
 `Registra punto` and `Avvia traccia` both start green. Starting a trace
 turns its button yellow and shows a red recording dot and the number of GPS
 positions saved since tapping `Avvia traccia`. A one-second window starts
@@ -287,13 +293,26 @@ The dot pulses unless the device requests reduced motion.
 `Pausa traccia` stops the current segment.
 `Registra punto` captures the current fresh fix (or the
 first fresh fix received in the form) and accepts an optional 200-character
-note. Opening the form interrupts an active trace. The yellow button then
-reads `Traccia in pausa` and the dot disappears. Saving or cancelling
+note. Opening the form interrupts an active trace. While entering a note, the
+recording actions and **Fine** are hidden; the map remains above the note
+field and side-by-side **Salva / Annulla** buttons. **Indietro** is disabled
+until the entry is saved or cancelled. The map resizes to keep these controls
+visible when the keyboard opens. Saving or cancelling
 resumes it at the next new fix. A discarded note adds no point. A loss of
 fresh GPS fixes or hiding the app also breaks the segment. Reopening a saved
 session starts with tracing paused. Each saved fix retains its original coordinates,
 timestamp and reported horizontal accuracy in metres in IndexedDB, the CSV
 and the staged session.
+
+Annotated points show a permanent label of up to 16 characters plus an
+ellipsis. Tapping a point shows its full annotation, latitude, longitude and
+recorded GPS error. Each uninterrupted trace segment is drawn as a path;
+tapping it shows **N. punti**, **Lunghezza** and **Errore GPS mediano**.
+Length is the sum of WGS84 distances between saved consecutive fixes, and
+median error uses their available recorded horizontal accuracies. A segment
+with one fix remains selectable as a dot. Pauses, notes and missing GPS fixes
+separate paths. New committed fixes update the existing map without moving
+its viewport. **Inquadra la mappa** frames the recorded survey positions.
 
 All recording modes and maps display the same GPS status strip: localized
 coordinates in monospace and live GPS error to the nearest whole metre,
@@ -317,7 +336,7 @@ Missing groups in old uploads remain valid without changing their checksums.
 
 Active martellate offer **Elenco / Riassunto**, **Gruppi / Mappa**, then a
 full-width **Fine** button. Tree surveys offer **Elenco / Riassunto**, then
-full-width **Mappa** and **Fine** buttons. Point surveys and observations offer
+full-width **Mappa** and **Fine** buttons. Observations offer
 **Elenco / Mappa**, then **Fine**. Each opens its destination directly, with no
 active-session tabs or **Dati raccolti** title. **Indietro** at top left returns
 to the unfinished recording entry. Lists fill the remaining viewport and scroll
@@ -327,8 +346,7 @@ Operational groups appear only for martellate. Survey recording, lists and
 navigation have no group controls. Legacy locally stored survey groups are
 ignored. The **Gruppi** view lists group, tree count and locally estimated
 volume, including unassigned trees and totals, using the same calculations as
-**Riassunto**. Opening the point list flushes its pending GPS trace window
-without ending the trace.
+**Riassunto**.
 
 The summary stacks **Numero alberi**, **Volume** and **Area basimetrica**
 vertically in its own scroll area. It reuses Abies' chart renderer, species

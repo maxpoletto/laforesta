@@ -51,6 +51,8 @@ const State = {
   mapHistory: false,
   mapColorModes: new Map(), // chosen mode per operation for this app lifetime
   mapRecords: [],
+  mapRecordGeneration: 0,
+  mapPointSessionId: null,
   historyItem: null,
   historyDetail: null,
   historyLoadGeneration: 0,
@@ -1502,12 +1504,7 @@ function wireRecording() {
   }
   document.getElementById('btn-data-back').addEventListener('click', exitDataScreen);
   configureRecordingNavigation();
-  document.getElementById('btn-end').addEventListener('click', () => {
-    if (sessionActionBlocked()) return;
-    document.getElementById('end-body').textContent =
-      endBody(State.session, State.session.tree_count);
-    showModal('modal-confirm-end');
-  });
+  document.getElementById('btn-end').addEventListener('click', confirmEndSession);
 
   document.getElementById('end-confirm').addEventListener('click', onEnd);
   document.getElementById('end-pause').addEventListener('click', onPause);
@@ -1543,10 +1540,13 @@ function onHeightMeasuredToggle() {
 
 function wirePoints() {
   const el = id => document.getElementById(id);
+  window.visualViewport?.addEventListener('resize', updatePointViewport);
   for (const [id, label] of [
     ['lbl-point-name', S.POINT_NAME], ['lbl-point-note', S.POINT_NOTE],
     ['point-add', S.POINT_ADD], ['point-save', S.POINT_SAVE], ['point-cancel', S.CANCEL],
+    ['point-end', S.REC_END],
   ]) el(id).textContent = label;
+  el('point-end').addEventListener('click', confirmEndSession);
   el('trace-toggle').addEventListener('click', () => {
     if (State.closingSession) return;
     State.pointRecorder.toggle();
@@ -1577,6 +1577,14 @@ function wirePoints() {
   window.addEventListener('pagehide', () => State.pointRecorder?.interrupt());
 }
 
+function updatePointViewport() {
+  if (!isPointRecordingMap()) return;
+  const height = window.visualViewport?.height;
+  if (Number.isFinite(height)) {
+    document.documentElement.style.setProperty('--ipso-point-viewport-height', `${height}px`);
+  }
+}
+
 function updatePointControls() {
   const recorder = State.pointRecorder;
   if (!recorder) return;
@@ -1589,6 +1597,8 @@ function updatePointControls() {
   progress.hidden = !recorder.tracing;
   progress.textContent = recorder.tracing ? S.TRACE_SAVED(recorder.savedFixes) : '';
   document.getElementById('point-entry').hidden = !recorder.editing;
+  document.getElementById('point-actions').hidden = recorder.editing;
+  document.getElementById('point-end').hidden = recorder.editing;
   document.getElementById('point-save').disabled = !recorder.canSave;
   document.getElementById('point-cancel').disabled = recorder.saving;
   for (const id of ['point-add', 'trace-toggle', 'btn-end', 'btn-view-data', 'btn-view-summary', 'btn-view-groups', 'btn-rec-map']) {
@@ -1625,6 +1635,8 @@ function wireMap() {
 
 function enterRecording(draft = null) {
   const points = isPointSession();
+  State.mapPointSessionId = null;
+  ++State.mapRecordGeneration;
   State.pointRecorder = null;
   document.getElementById('point-controls').hidden = !points;
   document.getElementById('btn-save').hidden = points;
@@ -1634,6 +1646,18 @@ function enterRecording(draft = null) {
       newId: Store.uuid,
       append: async row => {
         sess.tree_count = await Store.addPosition(State.db, sess.id, row);
+        if (State.session?.id !== sess.id || !isPointRecordingMap() || !State.map?.ready()) return;
+        try {
+          if (State.mapPointSessionId === sess.id && State.mapRecords.length === sess.tree_count - 1) {
+            ++State.mapRecordGeneration;
+            State.mapRecords.push(row);
+            State.map.appendPointRecord(row);
+          } else refreshMapRecords();
+        } catch (error) {
+          // A display failure must not turn a committed fix into a retry.
+          State.mapPointSessionId = null;
+          showToast(S.TOAST_SAVE_FOLLOWUP_ERROR(error.message));
+        }
       },
       onTraceSaved: updatePointControls,
       onError: error => {
@@ -1645,9 +1669,9 @@ function enterRecording(draft = null) {
     State.lastFix = State.locator = State.override = null;
     document.getElementById('rec-where').textContent = sess.compresa;
     updatePointControls();
-    showScreen('screen-rec');
     startGps();
     acquireWakeLock();
+    enterMapScreen('screen-rec');
     return;
   }
   for (const id of ['btn-end', 'btn-view-data', 'btn-view-summary', 'btn-view-groups', 'btn-rec-map']) {
@@ -2691,12 +2715,23 @@ function sessionActionBlocked() {
     State.photoProcessingCount > 0 || !!State.pointRecorder?.editing;
 }
 
+function confirmEndSession() {
+  if (sessionActionBlocked()) return;
+  document.getElementById('end-body').textContent = endBody(State.session, State.session.tree_count);
+  showModal('modal-confirm-end');
+}
+
+function isPointRecordingMap() {
+  return isPointSession() && !State.mapStandalone && !State.mapHistory;
+}
+
 function updateSessionActions() {
   const disabled = sessionActionBlocked();
-  for (const id of ['btn-end', 'end-pause', 'end-confirm']) {
+  for (const id of ['btn-end', 'point-end', 'end-pause', 'end-confirm']) {
     document.getElementById(id).disabled = disabled;
   }
   document.getElementById('end-cancel').disabled = State.closingSession;
+  document.getElementById('btn-map-back').disabled = isPointRecordingMap() && disabled;
 }
 
 async function onPause() {
@@ -2719,6 +2754,7 @@ async function onPause() {
     State.closingSession = false;
     if (State.currentScreen === 'screen-rec') updateSaveEnabled();
     else updateSessionActions();
+    updatePointControls();
   }
 }
 
@@ -2842,6 +2878,10 @@ async function enterMapScreen(returnScreen, options) {
 }
 
 function exitMapScreen() {
+  if (isPointRecordingMap()) {
+    confirmEndSession();
+    return;
+  }
   stopMapDirection();
   if (State.mapStandalone && State.mapGpsStandalone && State.gps) {
     State.gps.stop();
@@ -2972,6 +3012,8 @@ function refreshMapSampleAreas() {
 
 async function renderMapRecords() {
   if (!State.map || !State.map.ready()) return;
+  const generation = ++State.mapRecordGeneration;
+  State.mapPointSessionId = null;
   updateMapColorControls();
   if (State.mapHistory) {
     const trees = State.historyDetail && State.historyDetail[FIELD_TREES] || [];
@@ -2988,9 +3030,10 @@ async function renderMapRecords() {
     const sessionId = State.session.id;
     const kind = isObservationMode() ? 'observation' : isPointSession() ? 'point' : 'tree';
     const records = await Store.listTrees(State.db, sessionId);
-    if (State.session?.id !== sessionId || State.mapHistory) return;
+    if (State.session?.id !== sessionId || State.mapHistory || generation !== State.mapRecordGeneration) return;
     records.sort((a, b) => a.seq - b.seq);
     State.mapRecords = records;
+    State.mapPointSessionId = kind === 'point' ? sessionId : null;
     const colorForRecord = mapRecordColorer(records);
     State.map.renderRecords(records, {kind, popup:!!colorForRecord, colorForRecord});
   } catch (e) {
@@ -3168,6 +3211,7 @@ function frameMap() {
   if (!State.map?.ready()) return;
   State.mapPendingCenterOnFix = false;
   if (State.mapHistory && State.map.fitRecords(State.historyDetail?.[FIELD_TREES])) return;
+  if (isPointRecordingMap() && State.map.fitRecords(State.mapRecords)) return;
   if (!State.map.center() && !fitMapOverlays()) showToast(S.MAP_NO_GEOMETRY);
 }
 
@@ -3201,11 +3245,10 @@ function updateMapHeader() {
 // ---------------------------------------------------------------------------
 
 async function enterDataScreen(view = 'list') {
-  if (!State.session || State.closingSession || State.saveInProgress || State.pointRecorder?.editing) return;
+  if (!State.session || isPointSession() || State.closingSession || State.saveInProgress || State.pointRecorder?.editing) return;
   const sessionId = State.session.id;
   let trees;
   try {
-    if (isPointSession()) await State.pointRecorder?.interrupt();
     trees = await Store.listTrees(State.db, State.session.id);
   } catch (e) {
     showToast(S.TOAST_DATA_LOAD_ERROR(e.message));
@@ -3217,26 +3260,6 @@ async function enterDataScreen(view = 'list') {
   State.dataSessionId = sessionId;
   State.dataTrees = trees;
 
-  if (isPointSession()) {
-
-    document.getElementById('data-trees-h').textContent = State.session.point_set_name;
-    const table = document.getElementById('data-trees-table');
-    table.replaceChildren();
-    let lastSegment = null, countCell, count;
-    for (const fix of trees) {
-      if (!fix.segment || fix.segment !== lastSegment) {
-        const row = table.insertRow();
-        row.insertCell().textContent = fix.segment ? S.TRACE : S.POINT;
-        row.insertCell().textContent = fix.note;
-        countCell = row.insertCell();
-        count = 0;
-      }
-      countCell.textContent = S.POINT_FIX_COUNT(++count);
-      lastSegment = fix.segment;
-    }
-    showScreen('screen-data');
-    return;
-  }
   if (isObservationMode()) renderObservationsTable(trees);
   else renderTreesTable(trees);
   showScreen('screen-data');
@@ -3504,6 +3527,7 @@ function uploadFlow() {
 
 function stopRecordingSensors() {
   State.pointRecorder = null;
+  stopMapDirection();
   if (State.gps) {
     State.gps.stop();
     State.gps = null;
@@ -3780,6 +3804,10 @@ function showScreen(id) {
   if (State.currentScreen === 'screen-data' && id !== 'screen-data') destroyDataSummary();
   if (id !== 'screen-map') destroyHistorySummary();
   State.currentScreen = id;
+  const pointMap = isPointRecordingMap();
+  document.getElementById('screen-map').classList.toggle('point-recording', pointMap);
+  document.getElementById('point-controls').hidden = !pointMap;
+  if (pointMap) updatePointViewport();
   updateAppBar(id);
   document.getElementById('app-footer').hidden = id !== 'screen-mode';
   if (!['screen-map', 'screen-map-layers', 'screen-rec', 'screen-data'].includes(id)) {
