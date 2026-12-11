@@ -3,9 +3,11 @@ import { TableWrapper } from '../../apps/base/static/base/js/table.js';
 import * as S from '../../apps/base/static/base/js/strings.js';
 import { ROW_ID, VERSION } from '../../apps/base/static/base/js/constants.js';
 import { buildMarkTreeColumnDefs, SAMPLED_TREE_COLUMNS } from '../../apps/base/static/base/js/tree-table-columns.js';
+import { buildPrelieviColumnDefs } from '../../apps/base/static/base/js/prelievi-columns.js';
 
 const query = new URLSearchParams(location.search);
 const view = query.get('view') || 'marks';
+const embedded = view === 'harvests' && query.get('embedded') === '1';
 const geometryOnly = query.get('check') === 'geometry';
 const treeTable = view === 'marks' || view === 'samples';
 const reader = query.get('role') === 'reader';
@@ -20,6 +22,12 @@ const checks = [];
 const failures = [];
 const rect = element => element?.getBoundingClientRect();
 const centerX = element => { const box = rect(element); return box.x + box.width / 2; };
+const textAlign = element => {
+  const style = getComputedStyle(element);
+  if (style.textAlign === 'start') return style.direction === 'rtl' ? 'right' : 'left';
+  if (style.textAlign === 'end') return style.direction === 'rtl' ? 'left' : 'right';
+  return style.textAlign;
+};
 const near = (actual, expected, label) => {
   const ok = Math.abs(actual - expected) <= 0.25;
   checks.push({ label, ok, actual, expected });
@@ -41,9 +49,19 @@ async function run() {
     style.onerror = () => reject(new Error(`Cannot load ${style.href}`));
     document.head.appendChild(style);
   });
+  if (embedded) {
+    const planStyle = document.createElement('link');
+    planStyle.rel = 'stylesheet';
+    planStyle.href = '../../apps/piano_di_taglio/static/piano_di_taglio/css/piano-di-taglio.css';
+    await new Promise((resolve, reject) => {
+      planStyle.onload = resolve;
+      planStyle.onerror = () => reject(new Error(`Cannot load ${planStyle.href}`));
+      document.head.appendChild(planStyle);
+    });
+  }
   const fixture = document.getElementById('fixture');
   const scope = document.createElement('section');
-  if (view === 'marks') scope.className = 'pdt-item-card';
+  if (view === 'marks' || embedded) scope.className = 'pdt-item-card';
   fixture.appendChild(scope);
   const workspaceHeader = document.createElement('div');
   workspaceHeader.className = 'fixture-workspace-header';
@@ -65,7 +83,7 @@ async function run() {
     scope.appendChild(filter);
   }
   const host = document.createElement('div');
-  host.className = view === 'marks' ? 'subsection-host' : view === 'plan' ? 'pdt-table-host' : '';
+  host.className = view === 'marks' || embedded ? 'subsection-host' : view === 'plan' ? 'pdt-table-host' : '';
   if (treeTable) host.classList.add('tree-measurement-table');
   scope.appendChild(host);
   if (view === 'samples') host.dataset.target = 'trees-table-host';
@@ -80,15 +98,20 @@ async function run() {
     [S.COL_OPERATOR]: 'Nome Cognome', [S.COL_LAT]: 38.63888, [S.COL_LON]: 16.32831,
     [S.COL_MASS_Q]: 12.5, [S.COL_V_M3]: 1.44, [S.COL_H_MEASURED]: true, [S.COL_PRESERVED]: false,
   };
+  const dataColumns = treeTable ? treeColumns : view === 'harvests'
+    ? [S.COL_DATE, S.COL_PARCEL, S.COL_QUINTALS, S.COL_VOLUME_M3, 'Abete bianco', 'Trattore lungo di prova']
+    : [S.COL_DATE, S.COL_PARCEL, S.COL_NUMBER, S.COL_SPECIES];
   const digest = {
-    columns: [ROW_ID, VERSION, ...(treeTable ? treeColumns : [S.COL_DATE, S.COL_PARCEL, S.COL_NUMBER, S.COL_SPECIES])],
+    columns: [ROW_ID, VERSION, ...dataColumns],
     rows: empty ? [] : Array.from({ length: 32 }, (_, index) => [
       index + 1, 1, ...(treeTable ? treeColumns.map(column => values[column] ?? index + 1)
-        : ['2026-11-13', String(index % 3 + 1), index + 1, 'Abete bianco']),
+        : view === 'harvests' ? ['2026-11-13', String(index % 3 + 1), 12.5, 1.44, 10, 2.5]
+          : ['2026-11-13', String(index % 3 + 1), index + 1, 'Abete bianco']),
     ]),
   };
   const columnDefs = view === 'marks' ? buildMarkTreeColumnDefs(digest.columns, true)
     : view === 'samples' ? SAMPLED_TREE_COLUMNS
+    : view === 'harvests' ? buildPrelieviColumnDefs(digest.columns, ['Abete bianco'])
     : { [VERSION]: { hidden: true }, [S.COL_DATE]: { type: 'date', width: '110px' },
       [S.COL_PARCEL]: { type: 'natural', width: '100px' }, [S.COL_NUMBER]: { type: 'number', width: '100px' },
       [S.COL_SPECIES]: { width: '180px' } };
@@ -144,6 +167,15 @@ async function run() {
         `${label} and its sort indicator fit on one line`);
     }
   }
+  for (const header of host.querySelectorAll('.sortable-table-header:not(.col-actions)')) {
+    const label = columnDefs[header.dataset.column].label ?? header.dataset.column;
+    const alignment = textAlign(header);
+    check(alignment === (header.classList.contains('numeric') ? 'right' : 'left'),
+      `${label} header uses the standard column alignment`);
+    const cell = [...(host.querySelector('.sortable-table-row')?.children || [])]
+      .find(element => element.dataset.column === header.dataset.column);
+    if (cell) check(alignment === textAlign(cell), `${label} header aligns like its data cells`);
+  }
   const toggle = () => host.querySelector('.table-selection-cancel, .table-delete-toggle');
   if (reader) {
     check(!toggle(), 'Readers have no selection toggle');
@@ -159,7 +191,6 @@ async function run() {
     rowHeight: rect(firstRow())?.height, lastRowOffset: firstRow() ? rect(lastRow()).top - rect(firstRow()).top : null };
   if (view === 'marks' || view === 'plan') {
     const dataHeader = heading.querySelector('.sortable-table-header:not(.col-actions)');
-    check(getComputedStyle(dataHeader).textAlign === 'center', 'Data-header centering is retained');
     check(getComputedStyle(dataHeader).whiteSpace === (view === 'plan' ? 'normal' : 'nowrap'),
       'Data header uses the workspace wrapping rule');
   }
@@ -231,7 +262,7 @@ async function run() {
 
 try { await run(); }
 catch (error) { failures.push(error.stack || String(error)); }
-window.layoutFixtureResult = { view, width: innerWidth, reader, empty,
+window.layoutFixtureResult = { view, embedded, width: innerWidth, reader, empty,
   checks, failures, passed: failures.length === 0 };
 const output = document.getElementById('results');
 output.className = failures.length ? 'fail' : 'pass';

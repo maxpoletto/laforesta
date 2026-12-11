@@ -65,6 +65,13 @@ has a real numeric meaning, HTML tables render it as `-`. JSON digests retain
 placeholder. Page-specific documentation identifies the nullable columns.
 
 All tabular data uses sortable-table. All fields are sortable.
+
+Align numbers and dates to the right and other values to the left.
+Each column's header follows the alignment of its data cells. Action-column
+headers and controls remain right-aligned. Apply these rules across all
+domains, including wrapped headers in harvest-plan calendars and harvest
+tables.
+
 Parcel columns declare `type: 'natural'` and `searchMatch: 'exact'` in the shared
 TableWrapper metadata. Natural ordering keeps numeric chunks and letter suffixes
 in sequence (`1`, `1b`, `2`, `2a`, `10`, `11`) through header sorts, URL state,
@@ -129,7 +136,7 @@ In selection mode the row action icons are replaced by individual checkboxes.
 Header buttons, row action icons and checkboxes share fixed control geometry
 and equal action-cell horizontal padding at desktop and mobile widths.
 Switching between trash, cancel and checkbox controls preserves header and row
-heights. Page-specific header wrapping/centering applies only to data columns;
+heights. Page-specific header wrapping applies only to data columns;
 the shared table styles own action-column alignment.
 Clicking a row toggles its checkbox rather than opening its edit/detail view or
 following a parcel link. The header contains a tri-state checkbox aligned with
@@ -204,7 +211,9 @@ python3 -m http.server 8765 --bind 127.0.0.1
 ```
 
 Open `http://127.0.0.1:8765/test/js/table-layout.html`. The links choose the page
-context (`view=marks`, `plan`, `samples` or `harvests`). Add `role=reader` for a
+context (`view=marks`, `plan`, `samples` or `harvests`). Use
+`view=harvests&embedded=1` for the intervention's embedded harvest table.
+Add `role=reader` for a
 read-only table or `empty=1` for an empty writer table. Run each context at a
 1600 CSS-pixel desktop width and a 390 CSS-pixel phone width, using the browser's
 responsive viewport controls when needed.

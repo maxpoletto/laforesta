@@ -101,22 +101,12 @@
   margin-top: 4px;
 }
 
-/* Allow two-word column headers (Anno effettivo, Volume previsto, …) to
-   wrap at the space and center them, instead of forcing single-line via
-   the vendor default. */
-.pdt-table-host .sortable-table-header:not(.col-actions),
-.pdt-item-card .subsection-host .sortable-table-header:not(.col-actions) {
-  text-align: center;
-  vertical-align: middle;
-  line-height: 1.2;
-}
+/* Wrap long calendar/harvest headers while retaining the shared alignment. */
 .pdt-table-host .sortable-table-header:not(.col-actions),
 .pdt-item-card .subsection-host:not(.tree-measurement-table) .sortable-table-header:not(.col-actions) {
+  vertical-align: middle;
+  line-height: 1.2;
   white-space: normal;
-}
-.pdt-table-host .sortable-table-header.numeric:not(.col-actions),
-.pdt-item-card .subsection-host .sortable-table-header.numeric:not(.col-actions) {
-  text-align: center;
 }
 
 /* --- View/edit-item page --- */
