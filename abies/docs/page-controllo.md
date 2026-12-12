@@ -47,6 +47,12 @@ context. Subsequent tree edits or deletion do not change this frozen breakdown.
 The event records the acting user and time without changing the intervention's
 edit token, timestamps or materialized totals. No-op batches create no event.
 
+Tree recalculations record the changed heights, volumes and masses in the same
+frozen format. Marked-tree batches belong to their intervention; sampled-tree
+batches belong to their survey and include parcel, plot, date and shoot
+context. Measured heights remain unchanged. Survey recalculation leaves the
+survey's metadata edit token and timestamp unchanged.
+
 ## Deleted harvests
 
 For a deleted harvest, the previous value includes the species breakdown in
@@ -105,7 +111,7 @@ rasters and immutable product manifests remain outside the audit digest.
 | `base.SatelliteCredentials` | `base_satellitecredentials` | `base_historicalsatellitecredentials` | `Credenziali API satellitare` | Credential edits record the actor and revision. Both client ID and secret are excluded. |
 | `base.SiteSettings` | `base_sitesettings` | `base_historicalsitesettings` | `Impostazioni sito` | Site landing-page default and diameter-class convention. |
 | `base.Species` | `base_species` | `base_historicalspecies` | `Specie` | Species reference table. |
-| `base.Survey` | `base_survey` | `base_historicalsurvey` | `Rilevamento` | Survey metadata. |
+| `base.Survey` | `base_survey` | `base_historicalsurvey` | `Rilevamento` | Survey metadata and one frozen before/after event per changed tree-recalculation batch. |
 | `base.Tractor` | `base_tractor` | `base_historicaltractor` | `Trattore` | Tractor reference table. |
 | `base.User` | `base_user` | `base_historicaluser` | `Utente` | App users and roles. |
 | `base.VolumeEquation` | `base_volumeequation` | `base_historicalvolumeequation` | `Equazione di volume` | Species-owned coefficients or an explicit proxy reference. |
@@ -130,7 +136,9 @@ in the Controllo audit digest:
 - `base.Tree`: intentionally excluded; bulk CSV/PWA imports would swamp
   the log.
 - `base.TreeSample`: intentionally excluded; these are per-tree
-  measurements and are the highest-volume sampling rows.
+  measurements and are the highest-volume sampling rows. Explicit batch
+  recalculations are recorded once on their survey, including readable tree
+  numbers and parcel/plot/date/shoot context.
 - `base.TreeMark`: intentionally excluded; martellate CSV/PWA imports are
   bulk-ish; the linked `HarvestPlanItem` aggregate is audited instead.
 - Junction/detail tables such as `prelievi.HarvestSpecies`,

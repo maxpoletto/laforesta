@@ -45,6 +45,7 @@ import { speciesNamesFromDigest } from '../../base/js/charts.js';
 import { withTreeColorColumns } from '../../base/js/tree-colors.js';
 import { TreeDetail } from '../../base/js/tree-detail.js';
 import { SAMPLED_TREE_COLUMNS as TREES_COLS } from '../../base/js/tree-table-columns.js';
+import { editSelectedTrees } from '../../base/js/tree-bulk-edit.js';
 import { cloneTemplate } from '../../base/js/templates.js';
 import { RilevamentiMap } from './rilevamenti-map.js';
 import { GriglieMap } from './griglie-map.js';
@@ -79,6 +80,7 @@ const SPECIES_URL = '/api/species/data/';
 const TREES_URL_PREFIX = '/api/campionamenti/trees/';
 const TREE_FORM_URL = '/api/campionamenti/tree/form/';
 const TREE_SAVE_URL = '/api/campionamenti/tree/save/';
+const TREE_BULK_EDIT_URL = '/api/campionamenti/tree/bulk-edit/';
 const TREE_DELETE_URL_PREFIX = '/api/campionamenti/tree/delete/';
 const AREA_FORM_URL = '/api/campionamenti/area/form/';
 const AREA_SAVE_URL = '/api/campionamenti/area/save/';
@@ -640,6 +642,8 @@ function renderRilevamentiMap(surveyId) {
   bindBasemapEvents(s.map);
   s.map.setAreas(areas, visitedById);
   s.map.setActiveAreaId(activeAreaId);
+  const data = currentTreesId ? cache.get(currentTreesId) : null;
+  if (data && table) updateSurveyMapRows(data, table.getFilteredRows());
 }
 
 function destroyRilevamentiMap() {
@@ -665,13 +669,22 @@ function renderTable(data, treeState) {
     container: s.host,
     digest: data,
     rowsPerPage: 20,
+    selectable: true,
+    onSelectionChange: rows => {
+      treeDetail?.setSelectedRows(rows);
+      sections.r.map?.setSelectedAreas(sampleAreaIds(rows, data.columns));
+    },
     columnDefs: buildColumnDefs(data.columns),
     inlineToolbar: true,
     canModify: modify,
     actions: modify ? {
       onAdd: () => showAddTreeForm(),
       onEdit: (tsId) => showEditTreeForm(tsId),
-      onDelete: (tsId) => confirmDeleteTreeSample(tsId),
+      onEditSelected: rows => editSelectedTrees({
+        rows, columns:data.columns, scope:{[FIELD_SURVEY_ID]:activeSurveyId},
+        url:TREE_BULK_EDIT_URL, templateId:'tmpl-sample-tree-bulk-edit',
+        title:S.SAMPLE_BULK_TITLE, onWrite:applySideEffects,
+      }),
       onDeleteSelected: rows => confirmDeleteSelection({
         dataId: currentTreesId, rows, columns: data.columns,
         url: TREE_DELETE_URL_PREFIX,
@@ -705,6 +718,7 @@ function mountTreeDetail(data) {
   const host = treeView.detailHost;
   if (!host) return;
   updateSurveyMapVisibility(data);
+  const treeTable = table;
   treeDetail = new TreeDetail({
     container: host,
     mapContainer: sections.r.mapEl,
@@ -718,6 +732,8 @@ function mountTreeDetail(data) {
     basemap: activeBasemap(),
     speciesNames,
     pointColumnNames: { number: S.COL_TREE_NUM },
+    pointColumns: table.searchColumns,
+    onTreeClick: tree => treeTable.toggleSelection(tree.id),
     onExport: rows => exportSurveyDendrometry(data, rows),
   });
   bindBasemapEvents(treeDetail.map);
@@ -792,9 +808,19 @@ function updateTreeDetail() {
   const rows = table?.getFilteredRows() || [];
   const previousMap = treeDetail.map;
   treeDetail.setData(data, {rows});
-  const areaIndex = data.columns.indexOf(S.COL_SAMPLE_AREA);
-  sections.r.map?.setListedAreas(new Set(rows.map(row => row[areaIndex]).filter(id => id != null)));
+  updateSurveyMapRows(data, rows);
+  treeDetail.setSelectedRows(table.getSelectedRows());
   if (treeDetail.map !== previousMap) bindBasemapEvents(treeDetail.map);
+}
+
+function updateSurveyMapRows(data, rows) {
+  sections.r.map?.setListedAreas(sampleAreaIds(rows, data.columns));
+  sections.r.map?.setSelectedAreas(sampleAreaIds(table.getSelectedRows(), data.columns));
+}
+
+function sampleAreaIds(rows, columns) {
+  const areaIndex = columns.indexOf(S.COL_SAMPLE_AREA);
+  return new Set(rows.map(row => row[areaIndex]).filter(id => id != null));
 }
 
 // Leaflet must measure a visible panel when constructing or recreating its map.
@@ -1668,28 +1694,6 @@ async function showEditTreeForm(tsId) {
   }
   onDismiss(finishForm);
   wireTreeForm(form);
-}
-
-/**
- * Confirm + delete a single TreeSample.  Per spec §"Editing /
- * deletion", a tree_sample delete is non-cascading (the underlying
- * tree row is left intact) so no forced-CSV-export flow is needed —
- * just a standard confirm modal.
- */
-function confirmDeleteTreeSample(tsId) {
-  showConfirmModal(S.DELETE_CONFIRM, () => deleteTreeSample(tsId));
-}
-
-async function deleteTreeSample(tsId) {
-  if (!currentTreesId) return;
-  await deleteRowWithVersion(
-    currentTreesId, tsId, `${TREE_DELETE_URL_PREFIX}${tsId}/`,
-    {
-      confirmMessage: null,
-      onSuccess: data => applySideEffects(data),
-      onConflict: data => applySideEffects(data),
-    },
-  );
 }
 
 function wireTreeParcelByRegion(form) {

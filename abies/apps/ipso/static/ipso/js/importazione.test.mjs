@@ -389,7 +389,11 @@ function installLeafletMock() {
       getLatLng() { return {lat: latlng[0], lng: latlng[1]}; },
       style,
       handlers: {},
-      bindTooltip(content, options) { this.tooltip = { content, options }; return this; },
+      bindTooltip(content, options) {
+        this.tooltip = {options, lazy:typeof content === 'function',
+          get content() { return typeof content === 'function' ? content() : content; }};
+        return this;
+      },
       on(ev, cb) { this.handlers[ev] = cb; return this; },
       addTo(layer) { layer.addLayer(this); return this; },
       setStyle(next) { this.style = { ...this.style, ...next }; },

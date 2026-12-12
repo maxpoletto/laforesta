@@ -1006,6 +1006,14 @@ class SampleArea(TimestampedModel):
         unique_together = [('sample_grid', 'parcel', 'number')]
 
 
+class SampleEditHistoryDetails(models.Model):
+    """Frozen before/after measurements for a selected-tree recalculation."""
+    sample_changes = models.JSONField(null=True, blank=True)
+
+    class Meta:
+        abstract = True
+
+
 class Survey(TimestampedModel):
     """A high-level tree survey.
 
@@ -1019,7 +1027,7 @@ class Survey(TimestampedModel):
     )
     description = models.TextField(blank=True)
     active = models.BooleanField(default=False)
-    history = HistoricalRecords()
+    history = HistoricalRecords(bases=[SampleEditHistoryDetails])
 
     class Meta:
         verbose_name = S.SURVEY

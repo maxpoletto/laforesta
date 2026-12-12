@@ -9,7 +9,7 @@
  */
 
 import { confirmDeleteSelection } from '../../base/js/table-delete.js';
-import { editSelectedMarks } from './mark-bulk-edit.js';
+import { editSelectedTrees } from '../../base/js/tree-bulk-edit.js';
 import * as cache from '../../base/js/cache.js';
 import {
   searchTerms, tableCellForColumn, TableWrapper,
@@ -54,7 +54,7 @@ import {
   MESSAGE, ROW_ID, STATUS, STATUS_CONFLICT, VERSION,
 } from '../../base/js/constants.js';
 import {
-  fmtAccuracyM, fmtDecimal2, fmtDecimal3, fmtInt, fmtCoord,
+  fmtDecimal2, fmtInt,
   fmtVolume, fmtArea, fmtMass, localISODate, parseDecimal,
 } from '../../base/js/format.js';
 import { buildPrelieviColumnDefs } from '../../base/js/prelievi-columns.js';
@@ -92,6 +92,7 @@ const TRANSITION_SAVE_URL = '/api/piano-di-taglio/transition/save/';
 const MARK_TREES_URL = '/api/piano-di-taglio/mark-trees/';
 const MARK_FORM_URL = '/api/piano-di-taglio/mark/form/';
 const MARK_SAVE_URL = '/api/piano-di-taglio/mark/save/';
+const MARK_BULK_EDIT_URL = '/api/piano-di-taglio/mark/bulk-edit/';
 const MARK_DELETE_URL = '/api/piano-di-taglio/mark/delete/';
 const MARK_CSV_IMPORT_URL = '/api/piano-di-taglio/mark/import-csv/';
 const MARK_DENDROMETRY_EXPORT_URL = '/api/piano-di-taglio/mark/dendrometry/export/';
@@ -1469,13 +1470,16 @@ async function appendItemMarkTreesSection(card, itemId, state) {
   view.table = new TableWrapper({
     container: host, digest: data,
     rowsPerPage: 20,
+    selectable: true,
+    onSelectionChange: rows => view.detail?.setSelectedRows(rows),
     columnDefs: withTreeColorColumns(buildMarkTreeColumnDefs(data.columns, showParcel), data.columns, speciesNames, {groups: true}),
     canModify: showActions,
     actions: showActions ? {
       onAdd: () => showNewMarkForm(itemId),
       onEdit: rowId => showEditMarkForm(itemId, rowId),
-      onDelete: rowId => deleteMarkRow(itemId, rowId),
-      onEditSelected: rows => editSelectedMarks({itemId, rows, columns: view.digest.columns, onWrite: applyWriteResponse}),
+      onEditSelected: rows => editSelectedTrees({rows, columns: view.digest.columns, onWrite: applyWriteResponse,
+        scope: {[FIELD_HARVEST_PLAN_ITEM_ID]: itemId}, url: MARK_BULK_EDIT_URL,
+        templateId: 'tmpl-pdt-mark-bulk-edit', title: S.MARK_BULK_TITLE}),
       onDeleteSelected: rows => confirmDeleteSelection({
         dataId, rows, columns: view.digest.columns, url: MARK_DELETE_URL,
         body: { [FIELD_HARVEST_PLAN_ITEM_ID]: itemId },
@@ -1493,11 +1497,8 @@ async function appendItemMarkTreesSection(card, itemId, state) {
   view.groups = new MarkGroupSummary({container: body});
   view.detail = new TreeDetail({
     container: body, digest: data, speciesNames, parcelSummary: true, groupColors: true,
-    onTreeClick: tree => {
-      if (markViewIsCurrent(view)) {
-        showMarkTreePopover(itemId, tree.row, view.digest.columns, showActions, showParcel);
-      }
-    },
+    pointColumns: view.table.searchColumns,
+    onTreeClick: tree => view.table.toggleSelection(tree.id),
     onExport: rows => downloadMarkDendrometry(itemId, view.digest, rows),
   });
   view.dispose = bindTableData({ dataId, table: view.table,
@@ -1583,65 +1584,6 @@ function markTreeRowId(row, columns) {
   if (!row) return null;
   const idx = columns.indexOf(ROW_ID);
   return idx >= 0 ? row[idx] : row[0];
-}
-
-function showMarkTreePopover(
-  itemId, row, columns, showActions, showParcel,
-) {
-  if (!row) return;
-  const rowId = markTreeRowId(row, columns);
-  const frag = cloneTemplate('tmpl-pdt-mark-popover');
-  const fields = frag.querySelector('[data-target="fields"]');
-  for (const name of columns) {
-    if (name === ROW_ID || name === VERSION) continue;
-    if (name === S.COL_PARCEL && !showParcel) continue;
-    appendMarkPopoverField(
-      fields, name, formatMarkPopoverValue(name, row[columns.indexOf(name)]),
-    );
-  }
-
-  const closeBtn = frag.querySelector('[data-action="cancel"]');
-  closeBtn?.addEventListener('click', dismissModal);
-
-  const editBtn = frag.querySelector('[data-action="edit-mark"]');
-  const deleteBtn = frag.querySelector('[data-action="delete-mark"]');
-  if (showActions && rowId != null && editBtn && deleteBtn) {
-    editBtn.addEventListener('click', () => {
-      dismissModal();
-      showEditMarkForm(itemId, rowId);
-    });
-    deleteBtn.addEventListener('click', () => {
-      dismissModal();
-      deleteMarkRow(itemId, rowId);
-    });
-  } else {
-    editBtn?.remove();
-    deleteBtn?.remove();
-  }
-
-  showModal(frag);
-}
-
-function appendMarkPopoverField(root, label, value) {
-  const row = document.createElement('div');
-  const b = document.createElement('strong');
-  b.textContent = `${label}: `;
-  row.append(b, document.createTextNode(value));
-  root.appendChild(row);
-}
-
-function formatMarkPopoverValue(name, value) {
-  if (name === S.COL_ACC_M) return fmtAccuracyM(value);
-  if (value == null || value === '') return '—';
-  if (name === S.COL_DATE) return formatDate(String(value));
-  if (name === S.COL_NUMBER || name === S.COL_D_CM) return fmtInt(value);
-  if (name === S.COL_H_M || name === S.COL_MASS_Q) return fmtDecimal2(value);
-  if (name === S.COL_V_M3) return fmtDecimal3(value);
-  if (name === S.COL_LAT || name === S.COL_LON) return fmtCoord(value);
-  if (name === S.COL_H_MEASURED) {
-    return value ? S.TABLE_LABELS.boolYes : S.TABLE_LABELS.boolNo;
-  }
-  return String(value);
 }
 
 function itemIsRegionWide(itemId) {
@@ -1770,15 +1712,6 @@ async function downloadMarkCsv(view) {
     });
     downloadBlob(blob, filename);
   } catch { showError(S.ERROR_NETWORK); }
-}
-
-function deleteMarkRow(itemId, rowId) {
-  showConfirmModal(S.DELETE_CONFIRM, () => deleteRowWithVersion(
-    markTreesDataId(itemId), rowId, MARK_DELETE_URL,
-    {
-      confirmMessage: null,
-    },
-  ));
 }
 
 function _applyMarkSaveResponse(data, _itemId) {

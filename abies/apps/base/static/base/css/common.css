@@ -834,6 +834,8 @@ input:focus, select:focus, textarea:focus {
 .table-select-all-checkbox { width: 18px; height: 18px; margin: 0; cursor: pointer; }
 /* Reserve the header's cancel slot beside each row checkbox. */
 .sortable-table-row .table-delete-choice { margin-inline-end: 28px; }
+.table-scroll-selectable .sortable-table-row .table-delete-choice { margin-inline-end: 0; }
+.table-selected-first[aria-pressed="true"] { background: var(--color-bosco-green-muted); }
 .table-delete-bar {
   display: flex;
   align-items: center;
@@ -842,8 +844,7 @@ input:focus, select:focus, textarea:focus {
   font-size: 0.85rem;
 }
 .table-delete-bar[hidden] { display: none; }
-.table-delete-notice { flex-basis: 100%; color: #555; }
-.table-delete-notice:empty { display: none; }
+.table-selection-count ~ .btn { min-width: 7rem; }
 .table-scroll-delete-selection .sortable-table-row { cursor: pointer; user-select: none; }
 .table-scroll-delete-selection .sortable-table-row.is-delete-selected,
 .table-scroll-delete-selection .sortable-table-row.is-delete-selected:hover {
@@ -1112,4 +1113,15 @@ input:focus, select:focus, textarea:focus {
     width: min(330px, 92vw);
     flex-basis: auto;
   }
+}
+
+.tree-bulk-edit .form-group > label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tree-bulk-edit input[type="checkbox"] {
+  margin: 0;
+  flex-shrink: 0;
 }

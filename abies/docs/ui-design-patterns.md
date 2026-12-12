@@ -112,8 +112,10 @@ modification:
 
 - Tables that allow row addition have a `+ Nuovo X` action at the right of
   their search/pagination controls, after export and import.
-- Tables that allow row editing have a "pencil" icon on the right of each row.
-- Tables that allow row deletion also have a "garbage can" icon on the right.
+- Tables that allow row editing have a "pencil" icon on the right of each row,
+  except tree tables, which use persistent selection as described below.
+- Tables that allow row deletion also have a "garbage can" icon on the right,
+  with the same tree-table exception.
 
 ### Updating displayed tables
 
@@ -131,8 +133,8 @@ table. Successful writes, conflicts and background reads use this same path.
 
 ### Multi-row deletion
 
-Harvest records, harvest-plan interventions, marked trees and sampled trees
-support deleting an explicit selection. A neutral trash-can **button in the
+Harvest records and harvest-plan interventions enter selection mode before
+deletion. Tree tables use the persistent selection described below. A neutral trash-can **button in the
 header**, aligned with the row trash icons, enters selection mode. Its tooltip
 and accessible name are `Seleziona elementi da eliminare`; entering this mode
 does not delete anything.
@@ -169,8 +171,8 @@ select-all/none and cancel reset the range anchor; pagination preserves it.
 
 Typing into search, changing an external filter, or refreshing a selected
 record whose version changed, which was removed, or which no longer matches
-the filter/action clears the selection and shows an inline notice. An
-unchanged refresh preserves selection; newly arriving rows are not silently
+the filter/action clears the selection. An unchanged refresh preserves
+selection; newly arriving rows are not silently
 selected. Selection is local to the table instance and is discarded when that
 table is destroyed.
 
@@ -193,13 +195,35 @@ It returns a promise resolving to true only after successful deletion.
 versioned-delete request handling in `forms.js`. Plan/survey deletion retains
 its separate export safeguards.
 
-Marked-tree tables also opt into `actions.onEditSelected(rows)`. A header
-pencil enters the same selection mechanism, with a green
-**Modifica selezionati (N)** action. Pagination, version snapshots, selection
-invalidation and control locking follow the deletion rules. The domain form
-chooses the allowed fields; cancel exits selection mode before choosing another
-action. Successful edits exit selection mode, while canceling the edit form
-retains it.
+### Tree-table selection
+
+Marked-tree and sampled-tree tables use persistent checkboxes instead of row
+pencil/trash icons. Readers can select rows for inspection too. Clicking a row
+or its checkbox toggles selection; links and other interactive cells retain
+their own behavior. Selected rows highlight corresponding trees or sample
+areas with orange halos. Selection changes neither filtering nor map framing.
+
+With checked rows, the toolbar shows the selected count, **Raggruppa**,
+**Annulla**, and the permitted **Modifica** and **Elimina** actions.
+One selected row opens its ordinary edit form; several rows open the bulk
+form. Every deletion opens the shared confirmation. Canceling a form keeps
+selection; successful writes clear it. The existing version checks and busy
+control locking also apply to this workflow.
+
+The selection-action buttons share the same minimum width. **Raggruppa** has
+the tooltip **Mostra prima gli elementi selezionati**. It groups checked rows
+first and opens page 1, preserving the column sort within each group. It does
+not change totals, charts, exports
+or map contents. Header select-all and Shift-click cover the complete filtered
+dataset across pages. Typing or changing an external filter immediately clears
+selection without an explanatory notice; sorting, pagination and unchanged
+data refreshes preserve it.
+
+`TableWrapper` opts into this mode with `selectable: true`. Its
+`onSelectionChange(rows)`, `getSelectedRows()` and `toggleSelection(rowId)`
+connect the same selection state to maps. Map clicks cannot select rows outside
+the current filter. Both tree domains use `tree-bulk-edit.js` and the shared
+recalculation form fields.
 
 ### Browser layout verification
 

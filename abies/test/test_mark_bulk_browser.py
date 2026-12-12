@@ -42,8 +42,8 @@ def test_selected_mark_edit(live_server, client, writer_user, parcels, species, 
     assert result.returncode == 0, result.stdout + result.stderr
     assert item.history.count() == histories + 5
     for tm in TreeMark.objects.filter(harvest_plan_item=item):
-        assert tm.group == ('' if tm.number in (26, 27) else 'B' if tm.number == 1 else 'A')
-        assert tm.operator == ('Corretto' if tm.number in (1, 26) else 'Prima')
+        assert tm.group == ('' if tm.number in (21, 22) else 'B' if tm.number == 1 else 'A')
+        assert tm.operator == ('Corretto' if tm.number in (1, 21) else 'Prima')
         assert tm.h_m == (Decimal('20') if tm.number == 1 else Decimal('25'))
         assert tm.h_measured == (tm.number == 1)
         assert tm.volume_m3 == (Decimal('.9000') if tm.number == 1 else Decimal('1.1250'))

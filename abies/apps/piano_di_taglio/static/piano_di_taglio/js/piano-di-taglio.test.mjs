@@ -359,17 +359,6 @@ function buildCascadeTemplate() {
   return frag;
 }
 
-function buildMarkPopoverTemplate() {
-  const frag = el('fragment');
-  frag.appendChild(el('div', { className: 'pdt-mark-popover-fields', dataset: { target: 'fields' } }));
-  const actions = el('div', { className: 'form-actions' });
-  actions.appendChild(el('button', { dataset: { action: 'cancel' } }));
-  actions.appendChild(el('button', { className: 'btn btn-save', dataset: { action: 'edit-mark' } }));
-  actions.appendChild(el('button', { className: 'btn btn-delete', dataset: { action: 'delete-mark' } }));
-  frag.appendChild(actions);
-  return frag;
-}
-
 const contentEl = el('main');
 const modalEl = el('div', { id: 'modal-container' });
 const links = [];
@@ -381,7 +370,6 @@ const templates = {
   'tmpl-pdt-item-view': { content: buildItemViewTemplate() },
   'tmpl-pdt-item-subsection': { content: buildSubsectionTemplate() },
   'tmpl-tree-dendrometry-summary': { content: buildDendrometrySummaryTemplate() },
-  'tmpl-pdt-mark-popover': { content: buildMarkPopoverTemplate() },
   'tmpl-confirm-modal': { content: buildConfirmTemplate() },
   'tmpl-delete-selected-modal': { content: el('fragment', {}, [
     el('p', { dataset: { field: 'message' } }),
@@ -476,9 +464,10 @@ class MockSortableTable {
   }
   get totalPages() { return Math.max(1, Math.ceil(this.data.length / this.rowsPerPage)); }
   updateTable() {}
+  _rebuildData() { this.data=this.currentFilter ? this._allData.filter(this.currentFilter) : [...this._allData]; }
   setData(rows) { this._allData = rows; this.data = rows; }
-  filter(fn) { this.data = this._allData.filter(fn); }
-  clearFilter() { this.data = this._allData; }
+  filter(fn) { this.currentFilter=fn; this.data = this._allData.filter(fn); }
+  clearFilter() { this.currentFilter=null; this.data = this._allData; }
   sort(column, _type, ascending) {
     this.currentSort = { column, ascending };
     this.onSort?.(column, ascending);
@@ -680,7 +669,7 @@ function installLeafletMock() {
   function layerGroup() {
     const group = {
       layers: [],
-      addTo() { return this; },
+      addTo(map) { this.map=map; return this; },
       addLayer(layer) { this.layers.push(layer); layer.group = this; },
       clearLayers() { this.layers = []; },
     };
@@ -692,9 +681,13 @@ function installLeafletMock() {
     return {
       latlng,
       getLatLng() { return {lat: latlng[0], lng: latlng[1]}; },
-      style,
+      style, options:{...style},
       handlers: {},
-      bindTooltip(content, options) { this.tooltip = { content, options }; return this; },
+      bindTooltip(content, options) {
+        this.tooltip = {options, lazy:typeof content === 'function',
+          get content() { return typeof content === 'function' ? content() : content; }};
+        return this;
+      },
       on(ev, cb) { this.handlers[ev] = cb; return this; },
       addTo(layer) { layer.addLayer(this); return this; },
       setStyle(next) { this.style = { ...this.style, ...next }; },
@@ -771,7 +764,8 @@ function installLeafletMock() {
 }
 
 function latestTreeMarkers() {
-  return leafletMarkerGroups.at(-1)?.layers || [];
+  return leafletMarkerGroups.filter(group=>group.map===leafletMaps.at(-1)).flatMap(group=>group.layers)
+    .filter(marker=>marker.options?.interactive !== false);
 }
 
 globalThis.fetch = async (url, options = {}) => {
@@ -1327,10 +1321,9 @@ async function finish() {
   const tableEl = contentEl.querySelector('.table-scroll');
   const row = el('tr', { className: 'sortable-table-row' });
   row.dataset.index = '0';
-  const edit = el('span', { className: 'action-icon action-edit' });
-  row.appendChild(edit);
   tableEl.appendChild(row);
-  edit.click();
+  row.click();
+  contentEl.querySelector('.table-selection-edit').click();
   await flushAsyncWork();
 
   const markFormUrls = fetchUrls
@@ -1357,10 +1350,9 @@ async function finish() {
   const tableEl = contentEl.querySelector('.table-scroll');
   const row = el('tr', { className: 'sortable-table-row' });
   row.dataset.index = '0';
-  const del = el('span', { className: 'action-icon action-delete' });
-  row.appendChild(del);
   tableEl.appendChild(row);
-  del.click();
+  row.click();
+  contentEl.querySelector('.table-selection-delete').click();
 
   eq(browserConfirmCalls, 0, 'mark delete does not call the browser confirm');
   check(Boolean(modalEl.querySelector('[data-action="confirm"]')),
@@ -1369,7 +1361,7 @@ async function finish() {
   document.body.dataset.role = previousRole;
 }
 
-// Mark edit from the map popover must request the same digest ROW_ID as the table action.
+// Mark edit after map selection must request the same digest ROW_ID as the table action.
 {
   const previousRole = document.body.dataset.role;
   document.body.dataset.role = 'writer';
@@ -1385,7 +1377,8 @@ async function finish() {
 
   eq(latestTreeMarkers().length, 1, 'mark map renders a geolocated digest row');
   latestTreeMarkers()[0].click();
-  modalEl.querySelector('[data-action="edit-mark"]').click();
+  check(!modalEl.querySelector('[data-action="edit-mark"]'), 'map selection does not open a modal');
+  contentEl.querySelector('.table-selection-edit').click();
   await flushAsyncWork();
 
   const markFormUrls = fetchUrls
@@ -1653,10 +1646,9 @@ async function finish() {
   const tableEl = contentEl.querySelector('.table-scroll');
   const row = el('tr', { className: 'sortable-table-row' });
   row.dataset.index = '0';
-  const del = el('span', { className: 'action-icon action-delete' });
-  row.appendChild(del);
   tableEl.appendChild(row);
-  del.click();
+  row.click();
+  contentEl.querySelector('.table-selection-delete').click();
   modalEl.querySelector('[data-action="confirm"]').click();
   await flushSeveral(6);
 
@@ -1673,7 +1665,7 @@ async function finish() {
   document.body.dataset.role = previousRole;
 }
 
-// Deleting a mark from the map popover must remove it from the table.
+// Deleting a mark after map selection must remove it from the table.
 {
   const previousRole = document.body.dataset.role;
   document.body.dataset.role = 'writer';
@@ -1687,7 +1679,7 @@ async function finish() {
   await flushSeveral();
 
   latestTreeMarkers()[0].click();
-  modalEl.querySelector('[data-action="delete-mark"]').click();
+  contentEl.querySelector('.table-selection-delete').click();
   modalEl.querySelector('[data-action="confirm"]').click();
   await flushSeveral(6);
 
@@ -1745,12 +1737,11 @@ async function finish() {
   table.currentPage = 2;
   const reads = fetchUrls.length;
   const tableEl = contentEl.querySelector('.table-scroll');
-  tableEl.querySelector('.table-delete-toggle').click();
   for (const index of [0, 27]) {
     const row = el('tr', { className: 'sortable-table-row', dataset: { index: String(index) } });
     tableEl.appendChild(row); row.click();
   }
-  contentEl.querySelector('.table-delete-selected').click();
+  contentEl.querySelector('.table-selection-delete').click();
   modalEl.querySelector('[data-action="confirm"]').click();
   await flushSeveral(6);
   check(contentEl.querySelector('.pdt-item-card') === card, 'multi-row deletion preserves the card');
@@ -1783,16 +1774,15 @@ async function finish() {
   markDeleteResponse = { status: 400, data: { status: 'conflict', message: 'Aggiornato altrove',
     patches: [{ data_id: 'mark_trees_11', row_id: 1101, record: updated.rows[0] }] } };
   const tableEl = contentEl.querySelector('.table-scroll');
-  tableEl.querySelector('.table-delete-toggle').click();
   const row = el('tr', { className: 'sortable-table-row', dataset: { index: '0' } });
   tableEl.appendChild(row); row.click();
-  contentEl.querySelector('.table-delete-selected').click();
+  contentEl.querySelector('.table-selection-delete').click();
   modalEl.querySelector('[data-action="confirm"]').click(); await flushSeveral(6);
   check(tableInstances.at(-1) === table && contentEl.querySelector('.pdt-item-card') === card,
     'a version conflict retains the existing detail view');
   eq(table.data[0][1], 2, 'the visible table receives the conflict version');
   eq(table.data[0][updated.columns.indexOf(S.COL_D_CM)], 42, 'the visible table receives the conflict fields');
-  check(contentEl.querySelector('.table-delete-selected').disabled,
+  check(contentEl.querySelector('.table-selection-delete').hidden,
     'the stale multi-row selection is cleared after a conflict');
   await finish(); document.body.dataset.role = previousRole;
 }

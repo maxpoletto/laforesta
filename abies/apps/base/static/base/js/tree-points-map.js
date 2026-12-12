@@ -12,7 +12,7 @@ import { ParcelMap, POINT_FIT_OPTIONS } from './parcel-map.js';
 import { treeMarkerStyle } from './map-palette.js';
 import { groupColor, speciesColorer } from './tree-colors.js';
 import { attachTreeMapColors } from './tree-map-colors.js';
-import { ROW_ID } from './constants.js';
+import { ROW_ID, VERSION } from './constants.js';
 import { fmtDecimal2, fmtInt } from './format.js';
 import * as S from './strings.js';
 
@@ -57,6 +57,7 @@ export class TreePointsMap extends ParcelMap {
     this.speciesColor = speciesColorer(opts.speciesNames || []);
     this.onColorModeChange = opts.onColorModeChange;
     this.treeMarkers = [];
+    this.selectedTreeIds = new Set();
     if (opts.colorControls === true) {
       this.colorControls = attachTreeMapColors(this.leaflet, {
         groups: this.groupColors, mode: this.colorMode,
@@ -78,9 +79,10 @@ export class TreePointsMap extends ParcelMap {
       const lon = numericValue(tree.lon);
       if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
       const marker = L.circleMarker([lat, lon], this._treeStyle(tree));
-      marker.bindTooltip(treeTooltipContent(tree, {groups: this.groupColors}), { sticky: true, direction: 'top' });
+      marker.bindTooltip(() => treeTooltipContent(tree, {groups: this.groupColors}), { sticky: true, direction: 'top' });
       if (this.onTreeClick) {
         marker.on('click', (e) => {
+          if (this.capturesClicks()) return;
           L.DomEvent.stopPropagation(e);
           this.onTreeClick(tree);
         });
@@ -91,6 +93,12 @@ export class TreePointsMap extends ParcelMap {
     const bounds = this._treeBounds();
     if (bounds.isValid() && !bounds.equals(this.treeBounds)) this.fitContent();
     this.treeBounds = bounds;
+    this.setSelectedTreeIds(this.selectedTreeIds);
+  }
+
+  setSelectedTreeIds(ids) {
+    this.selectedTreeIds = new Set(ids);
+    this.setMarkerSelection(this.treeMarkers.filter(({tree}) => ids.has(tree.id)).map(({marker}) => marker));
   }
 
   fitContent() {
@@ -122,7 +130,7 @@ export class TreePointsMap extends ParcelMap {
   }
 }
 
-export function treePointsFromDigest(rows, columns, names = DEFAULT_COLUMN_NAMES) {
+export function treePointsFromDigest(rows, columns, names = DEFAULT_COLUMN_NAMES, tooltipColumns = []) {
   names = { ...DEFAULT_COLUMN_NAMES, ...names };
   const index = (name) => columns.indexOf(name);
   const iId = index(names.id);
@@ -143,12 +151,23 @@ export function treePointsFromDigest(rows, columns, names = DEFAULT_COLUMN_NAMES
     height: valueAt(row, iHeight),
     lat: valueAt(row, iLat),
     lon: valueAt(row, iLon),
+    details: tooltipColumns.filter(col => !col.hidden && ![ROW_ID, VERSION, '_actions'].includes(col.key))
+      .map(col => {
+        const value = row[columns.indexOf(col.key)];
+        return [col.label, value == null || value === '' ? '—'
+          : typeof value === 'boolean' ? (value ? S.TABLE_LABELS.boolYes : S.TABLE_LABELS.boolNo)
+          : col.formatter ? col.formatter(value) : String(value)];
+      }),
   }));
 }
 
 export function treeTooltipContent(tree, {groups = false} = {}) {
   const el = document.createElement('div');
   el.className = 'tree-tooltip';
+  if (tree.details?.length) {
+    for (const [label, value] of tree.details) appendTooltipLine(el, label, value);
+    return el;
+  }
   appendTooltipLine(el, S.COL_NUMBER, fmtIntOrDash(tree.number));
   appendTooltipLine(el, S.COL_SPECIES, textOrDash(tree.species));
   if (groups) appendTooltipLine(el, S.COL_GROUP, tree.group || S.TREE_GROUP_UNASSIGNED);

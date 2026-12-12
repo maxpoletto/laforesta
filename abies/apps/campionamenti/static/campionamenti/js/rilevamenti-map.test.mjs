@@ -17,6 +17,7 @@ export class ParcelMap {
   _addAreaMarker(area) { this.markers.set(area.id,{getLatLng:()=>({lat:area.lat,lng:area.lon})}); }
   _areaTooltip() { return ''; }
   _refreshHighlight() {}
+  setMarkerSelection(markers) { this.selectedMarkers=markers; }
   fitContent() { this.fallback=true; }
 }
 `);
@@ -34,6 +35,11 @@ assert.deepEqual(map.fits.at(-1).bounds.extent, [38.2,16.2,38.4,16.4], 'Empty su
 map.setListedAreas(new Set([1,2]));
 assert.deepEqual(map.fits.at(-1).bounds.extent, [38.2,16.2,38.21,16.21]);
 assert.equal(map.markers.size,3,'Unvisited plots remain available outside the listed-tree extent');
+map.setSelectedAreas(new Set([1,2]));
+assert.equal(map.selectedMarkers.length,2, 'Selected trees highlight each corresponding plot');
+map.setSelectedAreas(new Set([2]));
+assert.equal(map.selectedMarkers.length,1, 'A plot halo disappears after its last tree is unchecked');
+assert.equal(map.activeAreaColor,'plot-filter', 'The active plot filter has its own blue color');
 const before=map.fits.length;
 map.setAreas(areas,new Map([[1,{treeCount:20}]]));
 map.setListedAreas(new Set([2,1]));

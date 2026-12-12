@@ -2,7 +2,7 @@
 
 from django.urls import path
 
-from apps.campionamenti import views
+from apps.campionamenti import views, sample_bulk_edit
 
 urlpatterns = [
     path('grids/data/', views.grids_data, name='campionamenti-grids-data'),
@@ -24,6 +24,7 @@ urlpatterns = [
     path('tree/form/<int:ts_id>/', views.tree_form_view,
          name='campionamenti-tree-form-edit'),
     path('tree/save/', views.tree_save_view, name='campionamenti-tree-save'),
+    path('tree/bulk-edit/', sample_bulk_edit.save, name='campionamenti-tree-bulk-edit'),
     path('tree/delete/', views.tree_delete_view,
          name='campionamenti-trees-delete'),
     path('tree/delete/<int:ts_id>/', views.tree_delete_view,

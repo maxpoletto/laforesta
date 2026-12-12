@@ -5,7 +5,7 @@ render context.
 {% endcomment %}
 
 <template id="tmpl-pdt-mark-bulk-edit">
-  <form class="form-card pdt-mark-bulk-edit">
+  <form class="form-card tree-bulk-edit">
     <h2></h2>
     <p>{{ S.MARK_BULK_INTRO }}</p>
     <div class="form-group">
@@ -18,16 +18,7 @@ render context.
       <label><input type="checkbox" name="change_operator"><span>{{ S.COL_OPERATOR }}</span></label>
       <input name="operator" type="text" maxlength="100" aria-label="{{ S.COL_OPERATOR }}" disabled>
     </div>
-    <div class="form-group">
-      <label><input type="checkbox" name="recalculate_heights"><span>{{ S.MARK_BULK_RECALCULATE_HEIGHTS }} <span data-role="measured-height-count"></span></span></label>
-    </div>
-    <div class="form-group">
-      <label><input type="checkbox" name="recalculate_volumes"><span>{{ S.MARK_BULK_RECALCULATE_VOLUMES }}</span></label>
-    </div>
-    <div class="form-group">
-      <label><input type="checkbox" name="recalculate_mass"><span>{{ S.MARK_BULK_RECALCULATE_MASS }}</span></label>
-    </div>
-    <p>{{ S.MARK_BULK_RECALCULATE_HELP }}</p>
+    {% include "base/_partials/_tree_recalculation_fields.html" %}
     <div class="form-actions">
       <button type="button" class="btn" data-action="cancel">{{ S.CANCEL }}</button>
       <button type="submit" class="btn btn-save">{{ S.SAVE }}</button>
@@ -156,19 +147,7 @@ render context.
 </template>
 
 
-<template id="tmpl-pdt-mark-popover">
-  <div class="pdt-mark-popover-fields" data-target="fields"></div>
-  <div class="form-actions">
-    <button type="button" class="btn"
-            data-action="cancel">{{ S.DISMISS }}</button>
-    {% if user.can_modify %}
-    <button type="button" class="btn btn-save"
-            data-action="edit-mark">{{ S.ACTION_EDIT }}</button>
-    <button type="button" class="btn btn-delete"
-            data-action="delete-mark">{{ S.ACTION_DELETE }}</button>
-    {% endif %}
-  </div>
-</template>
+
 
 <template id="tmpl-pdt-item-subsection">
   {% include "base/_partials/_collapsible_header.html" with section="" title="" %}

@@ -121,9 +121,10 @@ async function run() {
   const table = new TableWrapper({
     container: host, digest, canModify: !reader, columnDefs,
     inlineToolbar: true,
-    rowsPerPage: view === 'samples' ? 20 : undefined,
+    selectable: treeTable,
+    rowsPerPage: treeTable ? 20 : undefined,
     actions: reader ? {} : { onAdd() {}, onEdit() {}, onDelete() {},
-      ...(view === 'marks' ? { onEditSelected: async () => false } : {}),
+      ...(treeTable ? { onEditSelected: async () => false } : {}),
       onDeleteSelected: async () => false },
     toolbar: { search: view !== 'harvests',
       actions: reader ? [] : [{ label: S.IMPORT_CSV, className: 'btn btn-import' }] },
@@ -180,6 +181,35 @@ async function run() {
     if (cell) check(alignment === textAlign(cell), `${label} header aligns like its data cells`);
   }
   const toggle = () => host.querySelector('.table-selection-cancel, .table-delete-toggle');
+  if (treeTable) {
+    const all = host.querySelector('.table-select-all-checkbox');
+    const heading = host.querySelector('.sortable-table-head');
+    const firstRow = () => host.querySelector('.sortable-table-row');
+    const rowBoxes = () => [...host.querySelectorAll('.table-delete-checkbox')];
+    const headingHeight = rect(heading).height;
+    check(Boolean(all), 'Tree selection is available without entering a mode');
+    check(!host.querySelector('.action-edit,.action-delete'), 'Tree rows contain checkboxes instead of actions');
+    check(all.disabled === empty, 'Empty tree tables disable select-all');
+    if (!empty) {
+      const rowHeight = rect(firstRow()).height;
+      near(centerX(all), centerX(rowBoxes()[0]), 'Tree header and row checkboxes align');
+      firstRow().click();
+      rowBoxes()[3].dispatchEvent(new MouseEvent('click', {bubbles:true, shiftKey:true}));
+      check(rowBoxes().slice(0,4).every(box=>box.checked), 'Tree selection supports ranges');
+      near(rect(firstRow()).height, rowHeight, 'Selecting trees retains row height');
+      near(rect(heading).height, headingHeight, 'Selecting trees retains header height');
+      const buttons = [...host.querySelectorAll('.table-delete-bar > .btn')].filter(button => !button.hidden);
+      for (const button of buttons) near(rect(button).width, rect(buttons[0]).width,
+        'Tree-selection buttons have matching widths');
+      all.click();
+      check(table.getSelectedRows().length === 32, 'Tree select-all spans every page');
+      check(Boolean(host.querySelector('.table-selection-edit')) === !reader, 'Readers have no edit action');
+      check(Boolean(host.querySelector('.table-selection-delete')) === !reader, 'Readers have no delete action');
+      host.querySelector('.table-selection-clear').click();
+      check(table.getSelectedRows().length === 0 && !all.checked, 'Clear retains the persistent checkboxes');
+    }
+    return;
+  }
   if (reader) {
     check(!toggle(), 'Readers have no selection toggle');
     check(!host.querySelector('.table-delete-bar'), 'Readers have no destructive toolbar');

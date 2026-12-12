@@ -7,6 +7,74 @@ import { TABLE_LABELS } from './strings.js';
 installDOM();
 const require = createRequire(import.meta.url);
 globalThis.window = { SortableTable: require('../../vendor/sortable-table/sortable-table.js') };
+
+// Tree workspaces select records before choosing an action, for readers too.
+for (const canModify of [true, false]) {
+  const host = new Element();
+  const changes = [], edits = [], deletes = [];
+  const data = {columns:['row_id', 'version', 'Number'],
+    rows:Array.from({length:25}, (_, i) => [i + 1, 1, i + 1])};
+  const treeTable = new TableWrapper({container:host, digest:data, canModify,
+    selectable:true, rowsPerPage:20, labels:TABLE_LABELS,
+    columnDefs:{version:{hidden:true}, Number:{type:'number'}},
+    sort:{column:'Number', ascending:true},
+    onSelectionChange:rows => changes.push(rows.map(row => row[0])),
+    actions:canModify ? {onEdit:id => { edits.push(id); },
+      onEditSelected:async rows => { edits.push(rows.map(row => row[0])); return false; },
+      onDeleteSelected:async rows => { deletes.push(rows.map(row => row[0])); return false; }} : {},
+  });
+  const rowChecks = () => host.querySelectorAll('.table-delete-checkbox');
+  const selected = () => treeTable.getSelectedRows().map(row => row[0]);
+  assert.equal(rowChecks().length, 20, 'Tree checkboxes are always present');
+  assert.equal(host.querySelectorAll('.action-edit,.action-delete').length, 0);
+  assert.equal(host.querySelector('.table-selection-count').hidden, true);
+  await host.querySelectorAll('.sortable-table-row')[0].dispatch();
+  treeTable.toggleSelection(25); // Map clicks can select an off-page record.
+  assert.deepEqual(selected(), [1,25]);
+  assert.deepEqual(changes.at(-1), [1,25]);
+  assert.equal(treeTable._table.currentPage, 1, 'Map selection does not change pages');
+  assert.equal(treeTable.getFilteredRows().length, 25);
+  assert.equal(host.querySelector('.table-selected-first').textContent, 'Raggruppa');
+  assert.equal(host.querySelector('.table-selected-first').title, 'Mostra prima gli elementi selezionati');
+  assert.equal(host.querySelector('.table-selection-clear').textContent, 'Annulla');
+  await host.querySelector('.table-selected-first').dispatch();
+  assert.deepEqual(treeTable.getFilteredRows().slice(0,2).map(row => row[0]), [1,25]);
+  assert.deepEqual(treeTable.getSort(), {column:'Number', ascending:true});
+  document.activeElement = rowChecks()[1];
+  treeTable.toggleSelection(25);
+  assert.equal(host.querySelector('.table-select-all-checkbox').focused, true,
+    'If reordering moves the focused checkbox off-page, keyboard focus returns to select-all');
+  document.activeElement = null;
+  treeTable.toggleSelection(25);
+  if (canModify) {
+    await host.querySelector('.table-selection-edit').dispatch();
+    assert.deepEqual(edits, [[1,25]], 'Several checked rows use the bulk form');
+    treeTable.toggleSelection(25);
+    await host.querySelector('.table-selection-edit').dispatch();
+    assert.deepEqual(edits, [[1,25],1], 'One checked row uses the existing single form');
+    await host.querySelector('.table-selection-delete').dispatch();
+    assert.deepEqual(deletes, [[1]], 'Deletion always uses the confirmation callback');
+  } else {
+    assert.equal(host.querySelector('.table-selection-edit'), null);
+    assert.equal(host.querySelector('.table-selection-delete'), null);
+  }
+  treeTable.setSearchText('number:>20');
+  assert.deepEqual(selected(), [], 'Any filter change clears selection');
+  assert.deepEqual(changes.at(-1), [], 'Map highlights clear with table selection');
+  assert.equal(host.querySelector('.table-delete-notice'), null,
+    'Filter changes clear tree selection without an explanatory notice');
+  assert.equal(host.querySelector('.table-delete-bar').hidden, true);
+  treeTable.toggleSelection(1);
+  assert.deepEqual(selected(), [], 'Map selection cannot check a filtered-out record');
+  treeTable.toggleSelection(24);
+  treeTable.setData({...data, rows:data.rows.map(row => row[0] === 24 ? [24,2,24] : row)});
+  assert.deepEqual(selected(), [], 'A changed version invalidates the selection');
+  assert.equal(rowChecks().length, 5, 'Selection controls survive a refresh');
+  assert.equal(host.querySelector('.table-delete-notice'), null,
+    'Changed records clear tree selection without an explanatory notice');
+  treeTable.destroy();
+}
+
 const digest = { columns: ['row_id', 'Name', 'version'],
   rows: Array.from({ length: 32 }, (_, i) => [i + 1, `Tree ${i + 1}`, 1]) };
 let edited = [], deleted = [], batches = [], outcome = false;
@@ -58,7 +126,8 @@ assert.ok(batches[0].includes(1) && batches[0].includes(2));
 assert.equal(wrapper.deleteSelectionActive, true, 'Rejected/canceled deletion retains selection');
 wrapper.setSearchText('Tree 1');
 assert.equal(submit().disabled, true, 'Filtering clears the complete selection');
-assert.ok(container.textContent.includes(TABLE_LABELS.selectionCleared));
+assert.equal(selectAll().checked, false, 'Filter changes clear the header checkbox without an explanatory notice');
+assert.equal(container.querySelector('.table-delete-notice'), null);
 assert.equal(wrapper.deleteSelectionActive, true);
 wrapper.setSearchText('');
 await rows()[0].dispatch();

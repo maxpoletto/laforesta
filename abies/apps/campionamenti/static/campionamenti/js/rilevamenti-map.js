@@ -38,6 +38,8 @@ export class RilevamentiMap extends ParcelMap {
       },
     });
     this.onAreaSelect = opts.onAreaSelect;
+    this.activeAreaColor = 'plot-filter';
+    this.selectedAreaIds = new Set();
     this.preserveInitialView = !!opts.initialView;
   }
 
@@ -65,7 +67,13 @@ export class RilevamentiMap extends ParcelMap {
       });
     }
     this._refreshHighlight();
+    this.setSelectedAreas(this.selectedAreaIds);
     if (!this.preserveInitialView && !this.listedBounds) this.fitContent();
+  }
+
+  setSelectedAreas(ids) {
+    this.selectedAreaIds = new Set(ids);
+    this.setMarkerSelection([...ids].map(id => this.markers.get(id)).filter(Boolean));
   }
 
   /** Frame the areas represented by the table without hiding other markers. */

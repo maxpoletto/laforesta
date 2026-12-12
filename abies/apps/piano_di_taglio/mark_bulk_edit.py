@@ -1,7 +1,4 @@
 """Explicit, atomic metadata corrections and recalculation of selected marks."""
-from decimal import Decimal, ROUND_HALF_UP
-from math import isfinite, log
-
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.http import JsonResponse
@@ -10,12 +7,12 @@ from django.views.decorators.http import require_POST
 from apps.base.auth import require_writer
 from apps.base.deletion import lock_delete_rows, parse_delete_rows
 from apps.base.digests import build_harvest_plan_item_record, build_tree_mark_record, mark_stale
-from apps.base.equations import estimate_volume_and_mass, lock_species
+from apps.base.equations import lock_species
 from apps.base.idempotency import begin_nonce_write
 from apps.base.models import (
-    HYPSO_FUNC_LN, HarvestPlanItem, HarvestPlanItemState, HypsoParam, TreeMark,
-    VolumeEquation, tree_mass_q,
+    HarvestPlanItem, HarvestPlanItemState, TreeMark,
 )
+from apps.base.tree_recalculation import RECALCULATION_FIELDS, recalculated_values, recalculation_inputs, snapshot_values
 from apps.base.numparse import int_or_none
 from apps.base.responses import parse_json_body, row_patch, success_response, validation_error
 from apps.piano_di_taglio.mark_import import normalize_mark_group
@@ -23,48 +20,12 @@ from apps.piano_di_taglio.dependencies import marked_tree_dependencies
 from apps.piano_di_taglio.totals import lock_plan_items, refresh_marked_total
 from config import strings as S
 from config.constants import (
-    FIELD_DATA_IDS, FIELD_GROUP, FIELD_HARVEST_PLAN_ITEM_ID, FIELD_H_M,
-    FIELD_MASS_Q, FIELD_OPERATOR, FIELD_RECALCULATE_HEIGHTS,
-    FIELD_RECALCULATE_MASS, FIELD_RECALCULATE_VOLUMES, FIELD_VOLUME_M3,
+    FIELD_DATA_IDS, FIELD_GROUP, FIELD_HARVEST_PLAN_ITEM_ID,
+    FIELD_OPERATOR, FIELD_VOLUME_M3,
     ROWS, STATUS, STATUS_NOT_FOUND,
 )
 
-RECALCULATION_FIELDS = (FIELD_RECALCULATE_HEIGHTS, FIELD_RECALCULATE_VOLUMES, FIELD_RECALCULATE_MASS)
 METADATA_FIELDS = (FIELD_GROUP, FIELD_OPERATOR)
-
-
-def _estimated_height(mark, parameters):
-    parameter = parameters.get((mark.parcel.region_id, mark.tree.species_id))
-    if parameter is None or parameter.func != HYPSO_FUNC_LN or mark.d_cm <= 0:
-        return None
-    value = float(parameter.a) * log(mark.d_cm) + float(parameter.b)
-    if not isfinite(value) or value <= 0:
-        return None
-    height = Decimal(str(value)).quantize(Decimal('.01'), rounding=ROUND_HALF_UP)
-    return height if height > 0 else None
-
-
-def _recalculated_values(mark, requested, parameters, equations):
-    values = {}
-    height = mark.h_m
-    if not mark.h_measured and (requested[FIELD_RECALCULATE_HEIGHTS]
-            or (requested[FIELD_RECALCULATE_VOLUMES] and height is None)):
-        estimate = _estimated_height(mark, parameters)
-        if estimate is not None and estimate != height:
-            height = values[FIELD_H_M] = estimate
-    if mark.d_cm > 0 and (requested[FIELD_RECALCULATE_VOLUMES] or FIELD_H_M in values):
-        volume, mass = estimate_volume_and_mass(mark.d_cm, height, mark.tree.species, equations=equations)
-        if volume is not None:
-            values.update({FIELD_VOLUME_M3: volume, FIELD_MASS_Q: mass})
-    volume = values.get(FIELD_VOLUME_M3, mark.volume_m3)
-    if requested[FIELD_RECALCULATE_MASS] and volume is not None:
-        values[FIELD_MASS_Q] = tree_mass_q(volume, mark.tree.species.density)
-    return {key: value for key, value in values.items() if getattr(mark, key) != value}
-
-
-def _snapshot(values):
-    # JSON audit snapshots retain canonical stored precision, including nulls.
-    return {key: str(value) if isinstance(value, Decimal) else value for key, value in values.items()}
 
 
 @login_required
@@ -94,8 +55,8 @@ def save(request):
         return validation_error([S.ERR_MARK_BULK_OPERATOR])
     item_id = int_or_none(body.get(FIELD_HARVEST_PLAN_ITEM_ID))
     if not item_id or ROWS not in body:
-        return validation_error([S.ERR_MARK_BULK_SELECTION])
-    rows, error = parse_delete_rows(body, selection_error=S.ERR_MARK_BULK_SELECTION)
+        return validation_error([S.ERR_TREE_BULK_SELECTION])
+    rows, error = parse_delete_rows(body, selection_error=S.ERR_TREE_BULK_SELECTION)
     if error:
         return error
     begin_nonce_write(request)
@@ -114,25 +75,17 @@ def save(request):
         objects, error = lock_delete_rows(queryset, rows, data_id=data_id, record_fn=build_tree_mark_record)
         if error:
             return error
-        parameters, equations = {}, {}
-        if requested[FIELD_RECALCULATE_HEIGHTS] or requested[FIELD_RECALCULATE_VOLUMES]:
-            parameters = {(p.region_id, p.species_id): p for p in HypsoParam.objects.filter(
-                param_set__superseded_at__isnull=True,
-                region_id__in={tm.parcel.region_id for tm in objects},
-                species_id__in={tm.tree.species_id for tm in objects},
-            )}
-            # Include proxy targets, which can be species outside the selection.
-            equations = {eq.species_id: eq for eq in VolumeEquation.objects.all()}
+        parameters, equations = recalculation_inputs(objects, requested)
         snapshots, patches = [], []
         volume_changed = False
         for tm in objects:
-            updates = {**changes, **_recalculated_values(tm, requested, parameters, equations)}
+            updates = {**changes, **recalculated_values(tm, requested, parameters, equations)}
             before = {key: getattr(tm, key) for key in updates}
             if before == updates:
                 continue
             volume_changed |= FIELD_VOLUME_M3 in updates
             snapshots.append({'row_id': tm.pk, 'number': tm.number,
-                              'before': _snapshot(before), 'after': _snapshot(updates)})
+                              'before': snapshot_values(before), 'after': snapshot_values(updates)})
             for key, value in updates.items():
                 setattr(tm, key, value)
             tm.version += 1

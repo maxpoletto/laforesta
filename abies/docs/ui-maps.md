@@ -258,6 +258,16 @@ with Ipso. Changing modes recolors existing markers without moving the map;
 filtering, edits and basemap changes retain the selected mode and category
 colors. Structured-survey maps continue to show sample areas.
 
+Tree pages use persistent table checkboxes. `TreeDetail.setSelectedRows(rows)`
+and `RilevamentiMap.setSelectedAreas(ids)` display orange halos using
+`ParcelMap.setMarkerSelection(markers)`. Halos are noninteractive and retain
+the underlying marker colors. Tree clicks toggle the same table selection;
+they do not open an edit/detail modal. Tooltips use the table's shared display
+metadata, omitting internal columns. Filter changes clear selection, while
+selection changes do not affect filtering or the viewport. A structured
+survey's active plot filter uses a separate blue outline and may coexist with
+its orange selection halo.
+
 Direct `TreePointsMap` consumers opt into categorical colors with
 `speciesNames`; otherwise points use the basemap's semantic marker color.
 `colorControls` adds the caption and, when `groupColors` is enabled, its toggle.

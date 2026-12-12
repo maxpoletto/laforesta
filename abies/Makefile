@@ -148,7 +148,7 @@ test-js:
 	node apps/base/static/base/js/tree-colors.test.mjs
 	node apps/base/static/base/js/map-edit-session.test.mjs
 	node apps/impostazioni/static/impostazioni/js/map-list-state.test.mjs
-	node apps/piano_di_taglio/static/piano_di_taglio/js/mark-bulk-edit.test.mjs
+	node apps/base/static/base/js/tree-bulk-edit.test.mjs
 	node apps/impostazioni/static/impostazioni/js/drawing-parts.test.mjs
 	node apps/impostazioni/static/impostazioni/js/draft-edits.test.mjs
 	node apps/impostazioni/static/impostazioni/js/cartography-import.test.mjs

@@ -44,6 +44,7 @@ export class RilevamentiMap {
   }
   setAreas(areas, visited) { this.areas = areas; this.visited = visited; }
   setListedAreas(ids) { this.listedIds = [...ids]; }
+  setSelectedAreas(ids) { this.selectedIds=[...ids]; }
   setActiveAreaId(id) { this.activeAreaId = id; }
   invalidateSize() { this.invalidated = true; }
   fitParcels() { this.fitted = true; }
@@ -53,6 +54,7 @@ export class RilevamentiMap {
 `);
 fs.writeFileSync(path.join(staticRoot, 'base', 'js', 'tree-detail.js'), `
 export class TreeDetail {
+  setSelectedRows(rows) { this.selectedRows=rows; }
   constructor(opts) {
     this.opts = opts;
     this.rows = [...opts.digest.rows];
@@ -177,10 +179,11 @@ class MockElement {
     return true;
   }
   async click() {
-    const event = { target: this, preventDefault() {} };
+    const event = { target:this, stopped:false, preventDefault() {}, stopPropagation() { this.stopped=true; } };
     let node = this;
     while (node) {
       for (const fn of node._listeners?.click || []) await fn(event);
+      if (event.stopped) break;
       node = node.parentNode;
     }
   }
@@ -392,8 +395,10 @@ class MockSortableTable {
     tableInstances.push(this);
   }
   setData(rows) { this._allData = rows; this.data = rows; }
-  filter(fn) { this.data = this._allData.filter(fn); }
-  clearFilter() { this.data = this._allData; }
+  updateTable() {}
+  _rebuildData() { this.data=this.currentFilter ? this._allData.filter(this.currentFilter) : [...this._allData]; }
+  filter(fn) { this.currentFilter=fn; this.data = this._allData.filter(fn); }
+  clearFilter() { this.currentFilter=null; this.data = this._allData; }
   sort(column, _type, ascending) {
     this.currentSort = { column, ascending };
     this.onSort?.(column, ascending);
@@ -680,16 +685,18 @@ eq(detail.opts.pointColumnNames, { number: S.COL_TREE_NUM },
 eq(detail.opts.speciesNames, ['Abete bianco', 'Faggio'],
    'tree detail receives the global species palette');
 
-const editIcon = contentEl.querySelector(
-  '[data-target="trees-table-host"] .action-edit',
-);
+const selectedRow=document.createElement('tr');
+selectedRow.className='sortable-table-row';selectedRow.dataset.index='0';
+contentEl.querySelector('[data-target="trees-table-host"] .table-scroll').appendChild(selectedRow);
+selectedRow.click();
+const editIcon=contentEl.querySelector('.table-selection-edit');
 fetches.length = 0;
 await editIcon.click();
 await flushAsyncWork();
 eq(fetches, ['/api/campionamenti/tree/form/201/'],
-   'tree pencil fetches the edit form for its tree-sample row_id');
+   'selected-tree edit fetches the edit form for its tree-sample row_id');
 eq(modalEl.querySelector('form'), null,
-   'tree pencil refuses an add-shaped form with an empty row_id');
+   'selected-tree edit refuses an add-shaped form with an empty row_id');
 
 payloads.set('/api/campionamenti/tree/form/201/', {
   html: '<form data-test-tree-row-id="201"></form>',
@@ -697,7 +704,7 @@ payloads.set('/api/campionamenti/tree/form/201/', {
 await editIcon.click();
 await flushAsyncWork();
 eq(modalEl.querySelector('[name="row_id"]').value, '201',
-   'tree pencil accepts a form carrying the requested row_id');
+   'selected-tree edit accepts a form carrying the requested row_id');
 await modalEl.querySelector('[data-action="cancel"]').click();
 
 const search = contentEl.querySelector('.table-search');

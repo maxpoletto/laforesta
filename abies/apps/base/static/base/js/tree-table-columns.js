@@ -31,6 +31,7 @@ export const SAMPLED_TREE_COLUMNS = {
   [S.COL_L10_MM]: { label: S.COL_L10_MM, type: 'number', width: '85px', formatter: fmtInt },
   [S.COL_PRESERVED]: { label: S.COL_PRESERVED, type: 'boolean', width: '50px', formatter: fmtBool },
   [S.COL_SAMPLE_AREA]: { hidden: true },
+  [S.COL_H_MEASURED]: { hidden: true },
   [COL_COPPICE]: { hidden: true },
   [S.COL_PRESSLER]: { hidden: true },
   [VERSION]: { hidden: true },

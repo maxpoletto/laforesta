@@ -96,3 +96,10 @@ render context.
     </form>
   </div>
 </template>
+<template id="tmpl-sample-tree-bulk-edit">
+  <form class="form-card tree-bulk-edit">
+    <h2></h2>
+    {% include "base/_partials/_tree_recalculation_fields.html" %}
+    {% include "base/_partials/_form_actions.html" with submit_label=S.SAVE %}
+  </form>
+</template>

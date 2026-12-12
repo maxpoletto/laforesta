@@ -516,6 +516,18 @@ invalidation list; other dependents, including future production and audit,
 are evicted. CSV and staged-upload controllers apply the response envelope
 before reloading their own data, so a loaded SPA and a cold reader converge.
 
+## Selected-tree recalculation
+
+Marked-tree and sampled-tree tables use persistent selection for edit and
+delete actions. Recalculation shares `apps.base.tree_recalculation` between the
+two domains. Survey batches use `/api/campionamenti/tree/bulk-edit/` with
+`survey_id`, explicit versioned `rows`, and boolean recalculation `changes`.
+The operation validates the whole selection before writing, skips unchanged
+rows, returns complete changed-row patches, and stores one historical survey
+event. Its transaction includes PAI cache patches, digest invalidation and the
+nonce receipt. A failure leaves the complete batch unchanged. Mark batches
+retain the same contract with their intervention scope and metadata options.
+
 ## Multi-row deletion
 
 Multi-row deletion removes an explicit list of records in one operation. It is

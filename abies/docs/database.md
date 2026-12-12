@@ -547,6 +547,11 @@ explicitly reuses the same `tree_id`.
     observation, when present. `operator`, `note`, and `import_fingerprint`
     carry row-level provenance and idempotency metadata.
   - Trees are decoupled from tree_samples to track growth over time.
+  - Explicit bulk recalculation writes one historical survey event with
+    `sample_changes`, a JSON snapshot of the changed measurements' numbers,
+    region/parcel/plot/date/shoot identity and before/after values. It does not
+    advance the survey's edit version or timestamp. Ordinary sampled-tree
+    measurements remain individually untracked; a no-op batch adds no event.
 
 #### Deletion semantics
 

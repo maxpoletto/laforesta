@@ -215,6 +215,7 @@ export class ParcelMap {
     const m = L.circleMarker([area.lat, area.lon], style);
     if (tooltip) m.bindTooltip(tooltip, { direction: 'top', offset: [0, -5] });
     m.on('click', (e) => {
+      if (this.capturesClicks()) return;
       L.DomEvent.stopPropagation(e);
       this.activeAreaId = area.id;
       this._refreshHighlight();
@@ -244,8 +245,21 @@ export class ParcelMap {
     for (const [id, m] of this.markers) {
       const isActive = id === this.activeAreaId;
       m.setStyle({ weight: isActive ? ACTIVE_WEIGHT : INACTIVE_WEIGHT,
-                   color: mapColor(isActive ? 'selection-marker' : 'marker-outline') });
+                   color: mapColor(isActive ? (this.activeAreaColor || 'selection-marker') : 'marker-outline') });
       if (isActive) m.bringToFront();
+    }
+  }
+
+  /** Noninteractive orange halos shared by tree and plot selection. */
+  setMarkerSelection(markers) {
+    if (!this.selectionLayer && !markers.length) return;
+    this.selectionLayer ||= L.layerGroup().addTo(this.leaflet);
+    this.selectionLayer.clearLayers();
+    for (const marker of markers) {
+      L.circleMarker(marker.getLatLng(), {
+        radius: marker.options.radius + 4, color: mapColor('tree-selection'),
+        weight: 3, opacity: 1, fill: false, interactive: false,
+      }).addTo(this.selectionLayer);
     }
   }
 

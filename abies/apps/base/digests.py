@@ -756,9 +756,11 @@ def _audit_rows(model, manager, table_label, field_labels, events):
         label = timezone.localtime(entry.history_date).strftime('%Y-%m-%d %H:%M:%S')
         action = _ACTION_MAP.get(ht, ht)
 
-        if getattr(entry, 'mark_changes', None):
+        changes = getattr(entry, 'mark_changes', None) or getattr(entry, 'sample_changes', None)
+        if changes:
             context = _format_fields(model, entry, field_labels, value_cache)
-            row = tuple(_append_audit_note(context, _format_audit_mark_changes(entry.mark_changes, side))
+            label = S.AUDIT_SAMPLE_MEASUREMENTS if getattr(entry, 'sample_changes', None) else S.AUDIT_MARK_METADATA
+            row = tuple(_append_audit_note(context, _format_audit_tree_changes(changes, side, label))
                         for side in ('before', 'after'))
         elif ht == '+':
             row = ('', _format_fields(model, entry, field_labels, value_cache))
@@ -787,7 +789,7 @@ def _audit_rows(model, manager, table_label, field_labels, events):
         prev_map[pk] = entry
 
 
-def _format_audit_mark_changes(changes, side) -> str:
+def _format_audit_tree_changes(changes, side, label) -> str:
     labels = {'group': S.COL_GROUP, 'operator': S.COL_OPERATOR,
               'h_m': S.COL_H_M, 'volume_m3': S.COL_V_M3, 'mass_q': S.COL_MASS_Q}
     decimals = {'h_m': 2, 'volume_m3': 4, 'mass_q': 3}
@@ -802,8 +804,14 @@ def _format_audit_mark_changes(changes, side) -> str:
             fields.append(f'{labels[key]}: {value}')
         number = change.get('number')
         identity = S.MARK_UNNUMBERED if number is None else f'{S.COL_NUMBER} {number}'
+        context = change.get('context', {})
+        context_labels = {'region': S.COL_REGION, 'parcel': S.COL_PARCEL,
+                          'area': S.COL_AREA_NUM, 'date': S.COL_DATE, 'shoot': S.COL_COPPICE_SHOOT}
+        details = [f'{context_labels[key]} {value}' for key, value in context.items() if value not in (None, '', 0)]
+        if details:
+            identity = f"{identity} ({', '.join(details)})"
         rows.append(f"{identity}: {', '.join(fields)}")
-    return f"{S.AUDIT_MARK_METADATA}: {'; '.join(rows)}"
+    return f"{label}: {'; '.join(rows)}"
 
 
 def _format_audit_harvest_species(entry) -> str:
@@ -1139,7 +1147,8 @@ SAMPLED_TREE_COLUMNS = [ROW_ID, VERSION, S.COL_SAMPLE_AREA,
                         S.COL_COPPICE_SHOOT,
                         S.COL_COPPICE_STD, S.COL_D_CM, S.COL_H_M, S.COL_L10_MM,
                         S.COL_PRESSLER, S.COL_V_M3, S.COL_MASS_Q,
-                        S.COL_PRESERVED, S.COL_LAT, S.COL_LON, S.COL_ACC_M]
+                        S.COL_PRESERVED, S.COL_LAT, S.COL_LON, S.COL_ACC_M,
+                        S.COL_H_MEASURED]
 
 
 def build_tree_sample_record(ts) -> list:
@@ -1173,7 +1182,7 @@ def build_tree_sample_record(ts) -> list:
         float(ts.volume_m3) if ts.volume_m3 is not None else None,
         float(ts.mass_q) if ts.mass_q is not None else None,
         ts.preserved_number is not None,
-        lat, lon, ts.acc_m,
+        lat, lon, ts.acc_m, ts.h_measured,
     ]
 
 

@@ -13,7 +13,7 @@ import {
   renderDendrometryBarCharts, renderDendrometryLegend,
   renderDendrometrySummaryInfo,
 } from './dendrometry.js';
-import { FIELD_DIAMETER_CLASS_MODE } from './constants.js';
+import { FIELD_DIAMETER_CLASS_MODE, ROW_ID } from './constants.js';
 import { compareParcelNames } from './natural-sort.js';
 import { TreePointsMap, treePointsFromDigest } from './tree-points-map.js';
 import * as S from './strings.js';
@@ -29,6 +29,7 @@ export class TreeDetail {
     speciesNames = [],
     groupColors = false,
     pointColumnNames = undefined,
+    pointColumns = [],
     onTreeClick = null,
     onExport = null,
     parcelSummary = false,
@@ -45,6 +46,8 @@ export class TreeDetail {
     this.groupColors = groupColors;
     this.colorMode = 'species';
     this.pointColumnNames = pointColumnNames;
+    this.pointColumns = pointColumns;
+    this.selectedTreeIds = new Set();
     this.onTreeClick = onTreeClick;
     this.onExport = onExport;
     this.emptyMessage = emptyMessage;
@@ -89,9 +92,16 @@ export class TreeDetail {
   setRows(rows) {
     this.rows = [...(rows || [])];
     this.map?.setTrees(treePointsFromDigest(
-      this.rows, this.columns, this.pointColumnNames,
+      this.rows, this.columns, this.pointColumnNames, this.pointColumns,
     ));
+    this.map?.setSelectedTreeIds(this.selectedTreeIds);
     this._renderSummary();
+  }
+
+  setSelectedRows(rows) {
+    const idColumn = this.columns.indexOf(ROW_ID);
+    this.selectedTreeIds = new Set(rows.map(row => row[idColumn]));
+    this.map?.setSelectedTreeIds(this.selectedTreeIds);
   }
 
   /** Reflow a map that was initially mounted inside a hidden section. */

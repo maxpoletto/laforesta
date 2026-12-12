@@ -118,7 +118,7 @@ def test_selection_errors_use_localized_catalog_message(client, writer_user, mar
     body['rows'] = rows
     result = post(client, body)
     assert result.status_code == 400
-    assert result.json()['errors'] == [S.ERR_MARK_BULK_SELECTION]
+    assert result.json()['errors'] == [S.ERR_TREE_BULK_SELECTION]
 
 
 def test_missing_scope_or_selection_cannot_apply_to_all_rows(client, writer_user, marks):

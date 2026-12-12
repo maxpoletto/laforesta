@@ -355,7 +355,7 @@ The modal displays:
 
    The marked-tree map follows the tables. It is 840 px tall and retains the
    shared `TreePointsMap` basemaps, tools,
-   tooltips, and edit/delete popover. Trees without valid coordinates remain in
+   tooltips, and synchronized table/map selection. Trees without valid coordinates remain in
    the table and dendrometric calculations but do not produce map points.
    Its viewport frames the geolocated trees retained by **Filtra**, across
    all table pages, with a 20 px margin and a maximum automatic zoom of 20.
@@ -433,20 +433,20 @@ The modal displays:
    retained rows. Without a filter it leaves row IDs unspecified and the
    server exports all marks; the endpoint also accepts GET for integrations.
 
-   **Editing and deleting marks.** Each row has pencil and trash icons for
-   editing or deleting that mark. The action-column header has a pencil for
-   bulk editing and a trash icon for bulk deletion. Clicking the header trash
-   icon enters selection mode; it does not delete any marks.
+   **Editing and deleting marks.** Each row has a persistent checkbox.
+   Clicking a row or its map tree toggles the same selection, displayed with
+   an orange map halo. Tree tooltips show the table fields using the shared
+   labels and numeric formatting. Selection changes neither the filter nor
+   the map view. Readers and closed worksites retain selection for inspection
+   without edit/delete actions.
 
-   In either mode, checkboxes replace the row action icons, and clicking a row
-   selects or deselects it. The header shows a tri-state checkbox and `×`. The
-   checkbox selects all eligible trees matching the current filters across
-   every page, or clears selection when all are selected. Shift-click selects
-   or deselects a range in the current sorted order. `×` exits selection mode.
-   The action button above the table alone shows the selected count.
-
-   In deletion mode, **Elimina selezionati (N)** opens one confirmation listing
-   all selected marks before sending the deletion request.
+   The header's tri-state checkbox selects all filtered trees across every
+   page or clears selection. Shift-click selects a range. With checked rows,
+   the toolbar shows their count, **Raggruppa**, **Modifica**,
+   **Elimina**, and **Annulla**. Selected-first ordering preserves
+   the column sort within each group. Filter changes clear selection; sorting,
+   pagination and unchanged refreshes preserve it. **Elimina** always opens
+   one confirmation listing all selected marks.
 
    The server verifies that every selected mark belongs to this intervention
    and that none has changed since it was selected. It refuses deletion in a
@@ -456,8 +456,8 @@ The modal displays:
    intervention's lifecycle state unchanged: deleting the last mark does not
    move a `marked` intervention back to `planned`.
 
-   In edit mode, **Modifica selezionati (N)** opens one form for the selected
-   trees. Checkboxes choose whether **Gruppo** or **Operatore** are changed;
+   **Modifica** opens the ordinary form for one selected tree and the bulk
+   form for several trees. Checkboxes choose whether **Gruppo** or **Operatore** are changed;
    unchecked fields retain their individual values. **Nessun gruppo** explicitly
    clears grouping. Three further options start unchecked:
 
@@ -847,7 +847,7 @@ missing from the HTML table. Their CSV fields are empty rather than containing
 that display placeholder.
 
 `Particella` carries `tree_mark.parcel.name`. The client displays it in the
-table and map popover only for region-wide plan items and hides the redundant
+table and map tooltip only for region-wide plan items and hides the redundant
 field for parcel-scoped items.
 
 The browser aggregates the filtered rows in this digest for the map and

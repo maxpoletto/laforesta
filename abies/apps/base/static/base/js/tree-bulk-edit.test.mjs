@@ -67,10 +67,8 @@ body.appendChild(template);
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'abies-mark-bulk-'));
 process.on('exit', () => fs.rmSync(root, {recursive: true, force: true}));
-fs.mkdirSync(path.join(root, 'piano_di_taglio/js'), {recursive: true});
-fs.cpSync(path.resolve(here, '../../../../base/static/base/js'), path.join(root, 'base/js'), {recursive: true});
-fs.copyFileSync(path.join(here, 'mark-bulk-edit.js'), path.join(root, 'piano_di_taglio/js/mark-bulk-edit.js'));
-const {editSelectedMarks} = await import(pathToFileURL(path.join(root, 'piano_di_taglio/js/mark-bulk-edit.js')));
+fs.cpSync(here, path.join(root, 'base/js'), {recursive:true});
+const {editSelectedTrees} = await import(pathToFileURL(path.join(root, 'base/js/tree-bulk-edit.js')));
 const modals = await import(pathToFileURL(path.join(root, 'base/js/modals.js')));
 const S = await import(pathToFileURL(path.join(root, 'base/js/strings.js')));
 const columns = ['row_id', S.COL_GROUP, S.COL_OPERATOR, 'version', S.COL_H_MEASURED];
@@ -81,7 +79,8 @@ globalThis.fetch = async (url, options) => {
   return respond();
 };
 function open(source = rows) {
-  const promise = editSelectedMarks({itemId: 12, rows: source, columns, onWrite: data => writes.push(data)});
+  const promise = editSelectedTrees({scope:{harvest_plan_item_id:12}, rows:source, columns, onWrite:data=>writes.push(data),
+    url:'/api/piano-di-taglio/mark/bulk-edit/', templateId:'tmpl-pdt-mark-bulk-edit', title:S.MARK_BULK_TITLE});
   return {promise, form: container.querySelector('form')};
 }
 function choose(form, key, value) {
@@ -91,13 +90,13 @@ function choose(form, key, value) {
 }
 const save = form => form.dispatch('submit');
 
-assert.equal(await editSelectedMarks({rows: []}), false);
+assert.equal(await editSelectedTrees({rows: []}), false);
 let attempt = open();
 assert.equal(attempt.form.elements.group.value, '', 'Mixed groups have no implied common replacement');
 assert.equal(attempt.form.elements.operator.value, '');
 assert.equal(attempt.form.elements.operator.disabled, true);
 assert.equal(attempt.form.querySelector('[data-role="measured-height-count"]').textContent,
-  S.MARK_BULK_MEASURED_HEIGHTS('1'), 'The form reports measured trees in the complete selection');
+  S.TREE_BULK_MEASURED_HEIGHTS('1'), 'The form reports measured trees in the complete selection');
 for (const key of ['recalculate_heights', 'recalculate_volumes', 'recalculate_mass']) {
   assert.ok(!attempt.form.elements[key].checked, 'Recalculations are opt-in');
 }
@@ -148,7 +147,7 @@ attempt = open();
 choose(attempt.form, 'operator', 'Corrected');
 respond = async () => ({status: 400, json: async () => ({status: 'conflict', patches: []})});
 await save(attempt.form);
-assert.equal(attempt.form.querySelector('.form-error').textContent, S.MARK_BULK_RESELECT);
+assert.equal(attempt.form.querySelector('.form-error').textContent, S.TREE_BULK_RESELECT);
 const conflicts = posts.length;
 await save(attempt.form);
 assert.equal(posts.length, conflicts, 'A conflict requires an explicitly reviewed new selection');
@@ -183,7 +182,29 @@ for (const keys of [['recalculate_heights'], ['recalculate_volumes'], ['recalcul
 }
 attempt = open(rows.map(row => [...row.slice(0, 4), false]));
 assert.equal(attempt.form.querySelector('[data-role="measured-height-count"]').textContent,
-  S.MARK_BULK_MEASURED_HEIGHTS('0'));
+  S.TREE_BULK_MEASURED_HEIGHTS('0'));
 modals.dismiss();
 assert.equal(await attempt.promise, false);
 console.log('Marked-tree bulk form: payloads, retries, locking, conflicts and dismissal passed');
+
+const sampleTemplate = new Element('template');
+sampleTemplate.id = 'tmpl-sample-tree-bulk-edit';
+sampleTemplate.content = template.content.cloneNode(true);
+for (const name of ['change_group','group','change_operator','operator']) {
+  sampleTemplate.content.querySelector(`[name="${name}"]`).remove();
+}
+body.appendChild(sampleTemplate);
+const sample = editSelectedTrees({rows, columns, scope:{survey_id:42},
+  url:'/api/campionamenti/tree/bulk-edit/', templateId:'tmpl-sample-tree-bulk-edit',
+  title:S.SAMPLE_BULK_TITLE, onWrite:data=>writes.push(data)});
+const sampleForm=container.querySelector('form');
+await save(sampleForm);
+assert.equal(sampleForm.querySelector('.form-error').textContent,S.TREE_RECALCULATION_FIELDS);
+sampleForm.elements.recalculate_heights.checked=true;
+await save(sampleForm);
+assert.equal(await sample,true);
+assert.equal(posts.at(-1).url,'/api/campionamenti/tree/bulk-edit/');
+assert.equal(posts.at(-1).body.survey_id,42);
+assert.deepEqual(posts.at(-1).body.changes,{recalculate_heights:true});
+assert.equal(sampleForm.querySelector('[data-role="measured-height-count"]').textContent,
+  S.TREE_BULK_MEASURED_HEIGHTS('1'));

@@ -45,13 +45,15 @@ export const TABLE_LABELS = {
   selectForDelete: 'Seleziona elementi da eliminare',
   selectForEdit: 'Seleziona elementi da modificare',
   cancelSelection: 'Annulla selezione',
+  clearSelection: CANCEL,
   selectAll: 'Seleziona tutte le righe filtrate, su tutte le pagine',
   deselectAll: 'Deseleziona tutte le righe',
   selectRow: 'Seleziona riga {id}',
   selectedCount: '{count} selezionati',
   deleteSelected: 'Elimina selezionati ({count})',
   editSelected: 'Modifica selezionati ({count})',
-  selectionCleared: 'Selezione azzerata: i filtri o i dati sono cambiati.',
+  selectedFirst: 'Raggruppa',
+  selectedFirstTitle: 'Mostra prima gli elementi selezionati',
   boolYes: 'Sì',
   boolNo: 'No',
   pageInfo: 'Pagina {current} di {total}',
@@ -668,10 +670,12 @@ export const COL_OPERATOR             = 'Operatore';
 export const COL_NUMBER               = 'Numero';
 export const COL_GROUP                = 'Gruppo';
 export const MARK_BULK_TITLE = count => `Modifica alberi martellati (${count})`;
+export const SAMPLE_BULK_TITLE = count => `Modifica alberi campione (${count})`;
+export const TREE_RECALCULATION_FIELDS = 'Scegli almeno un valore da ricalcolare.';
 export const MARK_BULK_FIELDS = 'Scegli almeno un campo da modificare o un ricalcolo.';
-export const MARK_BULK_MEASURED_HEIGHTS = count => count === '1'
+export const TREE_BULK_MEASURED_HEIGHTS = count => count === '1'
   ? '(1 altezza misurata esclusa)' : `(${count} altezze misurate escluse)`;
-export const MARK_BULK_RESELECT = 'Chiudi e seleziona di nuovo gli alberi: uno o più dati sono cambiati.';
+export const TREE_BULK_RESELECT = 'Chiudi e seleziona di nuovo gli alberi: uno o più dati sono cambiati.';
 export const COL_H_MEASURED           = 'h misurata';
 export const COL_FUNCTION             = 'funzione';
 export const COL_A                    = 'a';

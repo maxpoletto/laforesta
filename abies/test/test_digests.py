@@ -688,10 +688,10 @@ class TestGenerateBoscoDigests:
             ts.id, ts.version, None, '2026-07-16',
             parcels[0].region.name, parcels[0].name, '',
             12, species[0].common_name, S.TYPE_HIGHFOREST, False,
-            0, False, 30, 17.5, 0, 2.0, None, None, False, 38.1, 16.2, 6,
+            0, False, 30, 17.5, 0, 2.0, None, None, False, 38.1, 16.2, 6, False,
         ]]
         assert cols[2] == S.COL_SAMPLE_AREA
-        assert cols[-3:] == [S.COL_LAT, S.COL_LON, S.COL_ACC_M]
+        assert cols[-4:] == [S.COL_LAT, S.COL_LON, S.COL_ACC_M, S.COL_H_MEASURED]
 
     def test_unstructured_samples_are_excluded_from_dendrometry(
             self, parcels, species, tmp_path, settings,

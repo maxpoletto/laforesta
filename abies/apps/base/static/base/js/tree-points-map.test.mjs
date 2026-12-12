@@ -100,7 +100,11 @@ function fakeMarker(latlng, style) {
     style: { ...style },
     options: { ...style },
     handlers: {},
-    bindTooltip(content, options) { this.tooltip = { content, options }; return this; },
+    bindTooltip(content, options) {
+      this.tooltip = {options, lazy:typeof content === 'function',
+        get content() { return typeof content === 'function' ? content() : content; }};
+      return this;
+    },
     on(event, handler) { this.handlers[event] = handler; return this; },
     addTo(layer) { layer.addLayer(this); return this; },
     setStyle(update) { Object.assign(this.style, update); Object.assign(this.options, update); },
@@ -126,7 +130,7 @@ global.L = {
   DomEvent: { stopPropagation() {} },
 };
 
-const { TreePointsMap, treePointsFromDigest } = await import('./tree-points-map.js');
+const { TreePointsMap, treePointsFromDigest, treeTooltipContent } = await import('./tree-points-map.js');
 
 const columns = [
   ROW_ID, S.COL_NUMBER, S.COL_SPECIES, S.COL_D_CM, S.COL_H_M, S.COL_LAT, S.COL_LON,
@@ -155,6 +159,17 @@ check(samplePoints[0].number === 12 && samplePoints[0].species === 'Abete bianco
       && samplePoints[0].lat === 38.1,
       'a partial column override preserves the shared tree field defaults');
 
+const detailed = treePointsFromDigest(rows, columns, {}, [
+  {key:ROW_ID,label:'Internal identity',hidden:true},
+  {key:S.COL_SPECIES,label:'Species name'},
+  {key:S.COL_H_M,label:'Height',formatter:value=>String(value).replace('.',',')},
+  {key:S.COL_GROUP,label:'Group'},
+])[0];
+const tooltip = treeTooltipContent(detailed).textContent;
+check(tooltip.includes('Species name: Abete bianco') && tooltip.includes('Height: 18,25')
+  && tooltip.includes('Group: B') && !tooltip.includes('Internal identity'),
+  'Detailed tooltips reuse supplied display labels and formatters, excluding internal columns');
+
 const host = new MockNode('div');
 let clicked = null;
 const map = new TreePointsMap({
@@ -167,6 +182,15 @@ const map = new TreePointsMap({
   colorControls: false,
   onTreeClick: tree => { clicked = tree; },
 });
+map.setSelectedTreeIds(new Set([101]));
+map.setTrees(points);
+check(map.selectionLayer.layers.length === 1, 'Selected geolocated trees have a halo');
+check(map.selectionLayer.layers[0].options.interactive === false,
+  'Selection halos do not capture clicks from the underlying tree');
+check(map.selectionLayer.layers[0].options.color === getComputedStyle(document.documentElement).getPropertyValue('--map-tree-selection'),
+  'Tree selection uses the shared orange color');
+map.setSelectedTreeIds(new Set([102]));
+check(map.selectionLayer.layers.length === 0, 'Rows without coordinates remain selectable without a map halo');
 map.setTrees(points);
 check(JSON.stringify(lastMap.fitted?.bounds.extent) === JSON.stringify([38.1, 16.2, 38.4, 16.5]),
       'The viewport fits the listed trees instead of their parcels');
@@ -216,6 +240,7 @@ check(first.tooltip.options.sticky === true,
 first.click();
 check(clicked?.id === 101 && clicked?.row === rows[0],
       'tree marker click reports the mapped tree row');
+check(first.tooltip.lazy, 'Tooltip DOM is built on hover rather than for every mapped tree');
 check(first.tooltip.content.textContent.includes('Numero: 12')
       && first.tooltip.content.textContent.includes('Specie: Abete bianco')
       && first.tooltip.content.textContent.includes('Diam (cm): 31')

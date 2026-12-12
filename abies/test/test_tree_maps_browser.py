@@ -15,7 +15,8 @@ from test.test_cartography_browser import live_server  # noqa: F401
 @pytest.mark.parametrize('width', [1280, 390])
 def test_tree_maps_frame_listed_rows(live_server, client, writer_user, parcels, species, settings, width):
     from apps.base.models import (HarvestPlan, HarvestPlanItem, MapFeature, Sample, SampleArea,
-                                 SampleGrid, Species, Survey, Tree, TreeMark, TreeSample)
+                                 SampleGrid, Species, Survey, Tree, TreeMark, TreeSample, VolumeEquation)
+    from apps.base import hypsometry
 
     parcel = parcels[0]
     MapFeature.objects.create(parcel=parcel, geometry={'type': 'Polygon',
@@ -39,8 +40,15 @@ def test_tree_maps_frame_listed_rows(live_server, client, writer_user, parcels, 
             coordinates.append([lat,lon])
         values = dict(tree=tree, parcel=parcel, number=number, d_cm=30, h_m=20, volume_m3=1, mass_q=9)
         TreeMark.objects.create(harvest_plan_item=item, date=date(2026,12,1), lat=lat, lon=lon, **values)
-        TreeSample.objects.create(sample=free_sample, lat=lat, lon=lon, **values)
-        TreeSample.objects.create(sample=samples[number > 13], lat=39, lon=17, **values)
+        TreeSample.objects.create(sample=free_sample, lat=lat, lon=lon, h_measured=number == 1, **values)
+        TreeSample.objects.create(sample=samples[number > 13], lat=39, lon=17, h_measured=number == 1, **values)
+    hypsometry.replace_active_set([
+        hypsometry.ParamRow(parcel.region, tree_species, 0, 25, None, None)
+        for tree_species in (species[0], beech)
+    ], source='manual', min_n=None, survey_ids=[])
+    for tree_species in (species[0], beech):
+        VolumeEquation.objects.update_or_create(species=tree_species,
+            defaults={'proxy_species':None, 'b0':0, 'b1':.05, 'b2':None})
     client.force_login(writer_user)
     result = subprocess.run(['node', str(Path(__file__).with_name('js') / 'tree-maps.cjs')],
         env={**os.environ, 'TEST_URL': live_server.url, 'TEST_WIDTH': str(width),

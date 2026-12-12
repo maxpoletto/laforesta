@@ -13,6 +13,7 @@ fs.writeFileSync(path.join(temporary,'tree-points-map.js'), `
 export class TreePointsMap {
   constructor(opts) { this.opts=opts; this.wrapper={syncBasemap:name=>this.basemap=name}; }
   setTrees(trees) { this.trees=trees; }
+  setSelectedTreeIds(ids) { this.selected=new Set(ids); }
   destroy() { this.destroyed=true; }
   invalidateSize() {}
   fitContent() { this.fitted=true; }

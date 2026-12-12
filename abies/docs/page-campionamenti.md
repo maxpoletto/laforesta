@@ -203,9 +203,16 @@ first measurement to that area. The separate selected-area description is
 unnecessary because the scope is visible in the filter input.
 
 For a free survey, editing the table filter updates the map's tree points.
+Clicking a tree toggles its table checkbox and orange selection halo without
+changing the filter or map view. Its tooltip shows the table fields with their
+display labels and number formats.
 For a structured survey, filtering leaves all area markers and their visit
 progress visible; the markers are a survey-navigation surface, not a map of
 individual filtered trees.
+The active area filter has a blue outline. An orange halo marks each area
+containing at least one checked tree; it disappears when the last checked
+tree in that area is unchecked. These indicators are independent. Clicking
+an area changes the filter and clears the checked-tree selection.
 
 Changing survey **from the dropdown** clears the text/area filter, retaining
 the sort order. Opening a shared URL honors its supplied filter instead. The
@@ -287,7 +294,7 @@ estimates — see `database.md`).
 
 L10 column is blank if value is 0.
 
-Writers see "+ Nuovo albero", pencil and trash icons. Creating a tree requires
+Writers see "+ Nuovo albero" and edit/delete actions for checked rows. Creating a tree requires
 a survey. A predefined survey also requires a selected sample area, while a free survey
 does not. It opens the manual tree-entry flow (below).
 
@@ -496,16 +503,23 @@ possono essere recuperati") and forces an "Esporta" of the affected rows
 before the delete button is enabled.
 
 Deleting `tree_sample` rows leaves both their `sample` and underlying `tree`
-rows intact. The sampled-tree table's header trash can enters multi-row
-deletion mode. Select individual measurements, Shift-click a range in the
-current sorted order, or use the header's tri-state checkbox to select all
-eligible measurements matching the current filters across every page. The
-**Elimina selezionati (N)** button shows the count; `×` exits selection mode.
-Review the listed records in one confirmation and delete them together.
-Selecting replaces the pencil/trash icons with checkboxes and suspends row
-editing. Search and area
-filter changes clear selection; sorting, pagination and unchanged background
-refreshes preserve it.
+rows intact. Persistent checkboxes select measurements for editing or deletion.
+Rows and map points share selection; structured surveys highlight the
+corresponding plots. **Raggruppa** groups checked rows across pages
+without changing the filter. **Modifica** opens the usual form for one row or
+the recalculation form for several rows. **Elimina** opens a confirmation
+listing every selected measurement. Search and area-filter changes clear
+selection; sorting, pagination and unchanged background refreshes preserve it.
+
+Bulk editing recalculates heights, volumes and masses using the current
+regional/species equations. Heights marked as measured are protected. An
+updated height recalculates volume and mass; a requested volume recalculation
+updates mass too. Mass-only recalculation uses stored volume and current
+density. Missing equations leave the corresponding values unchanged. Coppice
+measurements retain null volume and mass. Every selected edit version is
+checked before any write. A changed batch creates one survey audit entry,
+including tree numbers, plot/parcel/date context and before/after values;
+unchanged batches do not create audit entries.
 
 The server confines a batch to its survey and checks every selected version
 before deleting anything. A rejected selection leaves every measurement in
@@ -674,7 +688,9 @@ caches are evicted.
 Columns: `row_id`, `version`, `Sample area`, `Data campione`,
 `Compresa`, `Particella`, `N. area`, `N. albero`, `Specie`, `Tipo`,
 `Coppice`, `Pollone`, `Matricina`, `D (cm)`, `h (m)`, `L10 (mm)`, `V (m³)`,
-`m (q)`, `PAI`, `Lat`, `Lon`, `Acc. (m)`. Structured rows derive parcel/area
+`m (q)`, `PAI`, `Lat`, `Lon`, `Acc. (m)`, `h misurata`. The final height flag
+is hidden in the table and supplies the bulk form's measured-height count.
+Structured rows derive parcel/area
 display from the sample area, with row coordinates falling back to area
 coordinates.
 Unstructured rows derive parcel display and coordinates from the `TreeSample`

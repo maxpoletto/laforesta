@@ -17,9 +17,8 @@ const {chromium} = require(process.env.ABIES_PLAYWRIGHT_MODULE);
     await page.goto(`${url}/piano-di-taglio?p=${process.env.TEST_PLAN}&i=${process.env.TEST_ITEM}`);
     const table = page.locator('.tree-measurement-table');
     const rows = table.locator('.sortable-table-row');
-    const submit = table.locator('.table-delete-selected');
-    const form = page.locator('.pdt-mark-bulk-edit');
-    await table.locator('.table-edit-toggle').click();
+    const submit = table.locator('.table-selection-edit');
+    const form = page.locator('.tree-bulk-edit');
     await rows.first().click();
     await table.locator('[data-action=next]').click();
     await rows.first().click();
@@ -37,7 +36,7 @@ const {chromium} = require(process.env.ABIES_PLAYWRIGHT_MODULE);
     await form.locator('.form-error').waitFor();
     assert.equal(requests.length, 0, 'An edit with no chosen fields cannot be submitted');
     await form.getByRole('button', {name: 'Annulla', exact: true}).click();
-    assert.equal(await submit.textContent(), 'Modifica selezionati (2)', 'Cancel retains the reviewed selection');
+    assert.equal(await table.locator('.table-selection-count').innerText(), '2 selezionati', 'Cancel retains the reviewed selection');
     await submit.click();
     await form.getByRole('checkbox', {name: 'Gruppo', exact: true}).check();
     await form.getByRole('combobox', {name: 'Gruppo', exact: true}).selectOption('B');
@@ -49,7 +48,6 @@ const {chromium} = require(process.env.ABIES_PLAYWRIGHT_MODULE);
     assert.equal(requests[0].rows.length, 2);
     assert.ok(requests[0].rows.every(row => Number.isInteger(row.version)));
     assert.equal(await rows.first().getByText('Corretto', {exact: true}).count(), 1, 'Patched rows stay on the same page');
-    await table.locator('.table-edit-toggle').click();
     await rows.nth(0).click();
     await rows.nth(1).click();
     await submit.click();
@@ -63,8 +61,7 @@ const {chromium} = require(process.env.ABIES_PLAYWRIGHT_MODULE);
     for (const [key, label] of [['recalculate_mass', 'Ricalcola masse'],
                                 ['recalculate_heights', 'Ricalcola altezze'],
                                 ['recalculate_volumes', 'Ricalcola volumi']]) {
-      await table.locator('.table-edit-toggle').click();
-      await table.locator('.table-select-all-checkbox').check();
+        await table.locator('.table-select-all-checkbox').check();
       await submit.click();
       await form.waitFor();
       assert.equal(await form.locator('[data-role="measured-height-count"]').innerText(),
@@ -97,13 +94,13 @@ const {chromium} = require(process.env.ABIES_PLAYWRIGHT_MODULE);
       }
     }
     // A concurrent edit patches the table, but the reviewed batch cannot be silently retried.
-    await table.locator('.table-edit-toggle').click();
     await rows.first().click();
+    await rows.nth(1).click();
     await submit.click();
     await form.getByRole('checkbox', {name: 'Operatore', exact: true}).check();
     await form.getByRole('textbox', {name: 'Operatore', exact: true}).fill('Retry');
     const digest = await (await page.request.get(`${url}/api/piano-di-taglio/mark-trees/${process.env.TEST_ITEM}/`)).json();
-    const record = digest.rows.find(row => row[digest.columns.indexOf('Numero')] === 26);
+    const record = digest.rows.find(row => row[digest.columns.indexOf('Numero')] === 21);
     record[digest.columns.indexOf('version')]++;
     await page.route(/\/mark\/bulk-edit\/$/, route => route.fulfill({status: 400, json: {
       status: 'conflict', message: 'Il record è stato modificato da un altro utente.',
